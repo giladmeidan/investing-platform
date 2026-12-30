@@ -75,13 +75,13 @@ Built in the project thread itself, as T001 to T003 were. Reviewer and verifier 
 **Compared**
 - Nine companies listed in both places: the Tel Aviv price in dollars against New York's, about 976 days each. The middle ratio is 1.000 to 1.002, the extremes 0.89 and 1.22. No unit error on any day. Both sides are from Yahoo.
 - Bezeq with other public pages: Investing.com gives 724.2, 723.7 and 743.0 agorot for 20 and 15 October and 24 September 2026, Google Finance 780.00 for 1 June. The app has 7.242, 7.237, 7.43 and 7.80 shekels.
-
 - The dollar rate with exchange-rates.org, 61 days of September, November and December 2026: 0.03% apart on average and 0.05% at most. As Yahoo dates it, it was 0.63% and 1.96%. The separate reader found that and gathered the days.
 - The separate reader compared US closes with other public pages, 33 days: all equal.
+- Ten years of 232 Tel Aviv shares, replayed as one refresh a week for five years with the reader's script: no right answer was refused for lost older prices. The 21 shares it refused for a week or two at a time had a real change or slip of the unit.
 
 **Not done, or not verified**
 - When Yahoo rewrites a day of the dollar rate was not seen, only that it had after 18 hours (`LATER.md`).
-- Some very thin Tel Aviv shares slip to a hundredth again and again, also on days with sales. They lose older prices, and the page says so.
+- 8 of 232 Tel Aviv shares, very thin ones, slip to a hundredth also on days with sales. They lose older prices, and the page says so.
 - A wrong unit that is the same in the whole first answer cannot be seen by code. It would show as a price 100 times off.
 - Yahoo may change or stop at any time. Not run on a Mac.
 

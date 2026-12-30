@@ -5,7 +5,7 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 ## Data sources (seen on 30 December 2026)
 
 - **Tel Aviv prices are in agorot** (`ILA`). Divide by 100 for shekels.
-- **Some are not, although they say so.** About one in ten Tel Aviv shares, mostly small ones, had shekels before 18 May 2026 and agorot after, all marked `ILA`. `yahoo_answers.py` leaves out what is before such a jump.
+- **Some are not, although they say so.** 13 of 232 Tel Aviv shares tried, mostly small ones, had shekels before 18 May 2026 and agorot after, all marked `ILA`. `yahoo_answers.py` leaves out what is before such a jump.
 - **Days without a value are common** in Tel Aviv price series: every Friday before 2026, and nearly all Sundays are not there at all. Skip them; never draw them as zero.
 - **A day without sales (volume 0) that repeats the price before it** was a closed market, and is left out. On three days nearly all Tel Aviv shares have volume 0 and a new price; those count.
 - **A few thin Tel Aviv shares slip to a hundredth** for two or three days without sales, then back. Those days are left out.
