@@ -62,3 +62,26 @@ Unit: doubles, link and text safety, times. Database: repeating a refresh. Brows
 
 ### Questions for the owner
 Only if the comparison ends in "an account is needed".
+
+## Build log
+
+**Step 1 (30 December 2026).** Built as in the design: interface, rules, fake, migration 0004, storing, page data, routes, Refresh and `make refresh`, the News part, tests. No news site was contacted.
+
+Choices the design left open:
+- Until step 2 a real setting reads nothing: `NoNews` in `sources/news_readers.py` fails with `unreachable` ("could not be reached"). Marked `STEP 2`.
+- The page shows only stories of the source of the last good reading, so invented ones never stay beside real ones.
+- A story needs a headline and a publisher. Cut text ends in `…`. A link over 2000 bytes is left out (the database's index takes about 2700).
+- One headline: words compared, so punctuation and spaces do not matter but `1.5` is not `15`. Compared with the last one shown, so a daily headline does not vanish for good.
+- The fake knows AAPL, KO and BEZQ.TA; any other company gets an empty answer (the empty state).
+- The failure line moved to `components/failed.tsx`, for prices and news.
+- Changed tests: `test_the_whole_list` and two in `api.test.ts` now also expect the news requests.
+
+For step 2: the reader and its url and time limit settings; check `REFRESH_TIMEOUT_MS`; decide whether `make refresh` stops after `refused`. `Makefile` help and `CLAUDE.md` (Commands) still say `make refresh` reads reports and prices only.
+
+```
+$ make format-check lint types api-types-check tasks private secrets   -> all exit 0
+$ make test            354 passed, 69 deselected; vitest 28 passed
+$ make test-database   69 passed, 354 deselected
+$ make journey         13 passed (16.1s)
+upgrade from 0003 with a company stored, by hand: version 0004, the company still there
+```
