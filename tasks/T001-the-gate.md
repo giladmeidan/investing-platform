@@ -4,12 +4,12 @@ title: A failing check stops a merge
 phase: 1
 track: fast
 depends:
-status: building
+status: done
 branch: task/T001-the-gate
-pr:
-done:
+pr: 2
+done: 2026-12-30
 waits:
-spend:
+spend: 0
 ---
 # T001: The gate
 
@@ -51,3 +51,52 @@ Unit tests of both scripts with sample task files and GitHub answers. The plante
 
 ### Questions for the owner
 None.
+
+## Build log
+Built in the project thread itself, not by a `builder` agent. The reviewer was separate.
+
+**Choices**
+- Python 3.13, Node 24, pnpm 12, TypeScript 6 (the lint tools do not take 7 yet). gitleaks is downloaded by `make setup` and checked against a checksum written in the script.
+- Each tool's settings are in one named file, so that adding a package to an app does not make a task Guarded. `package.json` and `pyproject.toml` at the top choose the gate's tools and are Guarded; those of the apps are not.
+- `land_check.py` and `tasks.py` use only the standard library and also run on Python 3.9, which a Mac has. The gate loads them with 3.9.
+- Tests cannot reach the network, in Python and in the web app. This computer stays reachable, for PostgreSQL.
+- `apps/web` holds only that network block and its test. `apps/api` starts with T002.
+
+**Planted failures, each run once with `make verify` in a clean clone**
+```
+lint error (unused import)        RESULT: fail (lint)
+type error, Python and TypeScript RESULT: fail (types)
+failing test                      RESULT: fail (test)
+broken task block                 tasks: T001-the-gate.md: track must be fast or full
+                                  RESULT: fail (tasks)
+tracked .env                      private: .env is tracked by git and must not be. ...
+                                  RESULT: fail (private)
+fake key, committed or not        RuleID: github-pat ... RESULT: fail (secrets)
+nothing planted                   RESULT: pass
+```
+On GitHub, a planted failing test: [red](https://github.com/giladmeidan/investing-platform/actions/runs/52790865207).
+
+**Not done, or not verified**
+- Criterion 5 waits for the owner to protect `main`.
+- Not run on a Mac.
+- `land_check.py` does not warn when only a lock file changes. Reviewers read those.
+
+## Review
+
+| # | Severity | Where | What is wrong | How to see it fail | Status |
+|---|---|---|---|---|---|
+| 1 | major | `land_check.py`, `verify.sh`, `ci.yml` | Files that replace or loosen the gate are not Guarded: `GNUmakefile`, `package.json`, `.ignore`, `.gitattributes` and others | A `GNUmakefile` whose `verify` prints pass; `land_check` says Green, READY | fixed |
+| 2 | major | `land_check.py`, reading the review | An open blocker can go unseen: table without its heading, text beside the table, "fixed partly" | Each of these gives READY | fixed |
+| 3 | major | `secrets.sh` | A key passes with an allow comment, in a file marked `-diff`, or added in a merge commit | A fake key in each of the three ways | fixed |
+| 4 | major | `conftest.py` | A proxy on this computer lets a test reach the internet | A test that opens a page, with `HTTPS_PROXY` set | fixed |
+| 5 | minor | `eslint.config.mjs` | Ignored local folders fail the lint check | `playwright-report/x.js` with `var a=1;` | fixed |
+| 6 | minor | `secrets.sh` | A key on any other branch fails this branch | A fake key on a second local branch | fixed |
+| 7 | minor | `secrets.sh` | New files not yet added are not scanned | An untracked file with a fake key | fixed |
+| 8 | minor | `pytest.ini`, `mypy.ini` | Python under `apps/` is not checked | A failing test in `apps/api/tests` | fixed |
+| 9 | minor | `land_check.py`, `tasks.py` | Nothing checks that they still run on Python 3.9 | By reading | fixed |
+
+## Outcome
+- Every pull request to `main` runs `make verify` on GitHub, as the job `verify`.
+- `python3 scripts/land_check.py <N>` says whether a pull request may be merged, and what is missing.
+- Learned: the first review found four ways round the gate that the planted failures did not show.
+- Next: the owner protects `main`, then a red pull request shows that GitHub refuses the merge.
