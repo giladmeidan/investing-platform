@@ -4,10 +4,10 @@ title: Make one AI call, see its cost, and see the limit refuse the next
 phase: 2
 track: full
 depends: T005
-status: verifying
+status: done
 branch: task/T006-spending-limit
 pr: 10
-done:
+done: 2026-12-30
 waits:
 spend: 0.0000285 USD
 ---
@@ -149,7 +149,7 @@ credit    There is no credit left in the Claude Console, or its payment ...   0
 ```
 One gap: a 429 with `contract_spend_limit_reached` (also a type in the SDK) says "ask too much at once. Try again in a few minutes", not that a spend limit is reached. It is for contract customers; cost 0 is right.
 
-AC8: the call is done, the comparison with the Console waits for the owner. On the owner's Mac at 370c29f, 30 December 2026, 21:03 UTC, one paid call, made by the builder's session with `make ai-record`: the same call as `make ai-check`, and it keeps the answer. The recording is `apps/api/tests/recordings/ai-check.json`, and `test_llm.py` replays it.
+AC8: the call was made and worked; its cost was not compared with the Console. The owner was asked to compare the tokens there (230 in, 11 out), gave no numbers, and said on 30 December 2026 that it is OK to continue. So the cost rests on the token counts in Anthropic's own answer and its published prices. On the owner's Mac at 370c29f, 30 December 2026, 21:03 UTC, one paid call, made by the builder's session with `make ai-record`: the same call as `make ai-check`, and it keeps the answer. The recording is `apps/api/tests/recordings/ai-check.json`, and `test_llm.py` replays it.
 ```
 The call worked: Anthropic answered.
 This call: 0.000028 USD (230 tokens in, 11 out).
@@ -187,5 +187,5 @@ The app can ask a Claude model, and only through a limit. Before each call the m
 - **For T007 to T010:** ask with `asker(engine, settings).ask(run, question)`. `tests/ways_to_a_model.py` fails for any other way.
 - **Known limits:** a wiped database forgets the month; the Console's limit is the second stop. A mistyped limit in `.env` stops `make start`, and the app that runs keeps the old limit.
 - **After the verification:** four fixes from the separate reader (rows 9 to 12) and the real call.
-- **Put off:** nothing.
+- **Not checked:** the ledger against the Console (AC8). The owner said to continue without it. It is in `LATER.md`.
 - **Learned:** a test for a race must fail when the lock is taken out. The first one did not.
