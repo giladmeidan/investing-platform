@@ -111,7 +111,7 @@ ITEM = re.compile(
     r"(?P<more>(?:[ .,]*(?:AND|&|,|-)[ .]*(?:ITEM )?\d{1,2}(?: ?[A-C]\b)?)*)"
     r"[ .:;|)-]*(?P<title>.*)"
 )
-SUB_RISKS = re.compile(rf"(?:3 ?\.? ?\(?D\b|\(?D ?[.):-])[ .):-]*{RISKS}\W*(?:\d+)?")
+SUB_RISKS = re.compile(rf"(?:3 ?\.? ?\(?D\b|3\.\d{{1,2}}\b|\(?D ?[.):-])[ .):-]*{RISKS}\W*(?:\d+)?")
 FIRST_SECTION = re.compile(
     r"(?:3 ?\.? ?\(?A\b|\(?A ?[.):-])[ .):-]*\W?(RESERVED|SELECTED|REMOVED|DIRECTORS|NOT APPLIC)"
 )
@@ -190,6 +190,10 @@ def named(text: str, order: tuple[Item, ...]) -> tuple[str, str, bool, int] | No
     for item in own:
         if re.match(item.title, title):
             return item.key, text[begins:], True, begins
+    if order is FOREIGN and letter and own and "STAFF" not in title and len(text) < 150:
+        # "Item 4.A History" is a section of item 4, and not item 4A.
+        inside = [item for item in order if item.number == number]
+        return inside[0].key, text[begins:], False, begins
     return None
 
 
@@ -202,6 +206,8 @@ def marks_of(page: Page, order: tuple[Item, ...]) -> tuple[list[Mark], set[int]]
     while at < len(blocks):
         mark = with_whole_title(mark_at(blocks, at, order), blocks)
         mark = mark or unsure_at(blocks, at, order, last)
+        if mark and at and not blocks[at].bold and is_cut(blocks[at - 1]):
+            mark = None  # the end of the sentence before it, such as "as reported under"
         if mark:
             found[at] = mark
             last = mark.key
@@ -216,6 +222,12 @@ def marks_of(page: Page, order: tuple[Item, ...]) -> tuple[list[Mark], set[int]]
     heads = page_heads(list(found.values()), blocks)
     marks = [found[at] for at in sorted(found) if at not in heads]
     return with_risks(marks, heads, blocks, order)
+
+
+def is_cut(block: Block) -> bool:
+    """A paragraph that stops in the middle of a sentence."""
+    text = block.text
+    return block.kind == "text" and len(text) >= 100 and bool(re.search(r"[a-z,]$", text))
 
 
 def with_whole_title(mark: Mark | None, blocks: tuple[Block, ...]) -> Mark | None:
@@ -306,7 +318,11 @@ TITLE_WORDS = frozenset(
     "factors financial holders information issuer legal management market matters of on operations "
     "or proceedings properties prospects purchases qualitative quantitative registrant's related "
     "results review reviews risk securities security staff statements stockholder's stockholders "
-    "supplementary the to unregistered with".split()
+    "supplementary the to unregistered with "
+    # and those of the sections of form 20-F
+    "board capital compensation development employees equipment history liquidity organizational "
+    "overview ownership patents plants practices resources share shareholders structure trend "
+    "transactions".split()
 )
 
 
@@ -317,7 +333,7 @@ def after_title(block: Block, begins: int, titled: bool) -> str | None:
     if len(title) <= AFTER_TITLE and is_title(title):
         return ""
     if not titled:
-        return None
+        return "" if block.kind == "heading" else None
     # A heading that runs on into its text: the heading is bold, or in capitals, or a sentence.
     if begins < block.bold < len(block.text) and is_title(block.text[begins : block.bold]):
         return block.text[block.bold :].lstrip(" .:-\u2013\u2014")
@@ -352,7 +368,8 @@ def linked(page: Page, order: tuple[Item, ...]) -> Iterator[Mark]:
             if block.kind != "heading":
                 continue
             title = next(item.title for item in order if item.key == name)
-            if is_only_title(title, plain(block.text)):
+            # The number can stand there without the word "Item".
+            if is_only_title(title, re.sub(r"^\d{1,2}[A-C]?[.):]? ", "", plain(block.text))):
                 yield Mark(at, name, at + 1, "", True, numbered=False)
                 break
 
@@ -408,7 +425,7 @@ def risks_in(start: int, end: int, blocks: tuple[Block, ...]) -> int | None:
     ]
     # After a list of the sections, they begin again with the first one.
     firsts = [at for at, text in lines if FIRST_SECTION.match(text)]
-    listed = max(firsts, default=start)
+    listed = max(firsts, default=start - 1)
     lettered = [at for at, text in lines if SUB_RISKS.fullmatch(text) and at > listed]
     bold = [at for at in lettered if blocks[at].bold]
     if bold and bold[0] != lettered[0]:
@@ -462,6 +479,18 @@ def groups_of(marks: list[Mark], page: Page) -> list[Group]:
 def start_in(run: list[Mark], page: Page) -> int | None:
     """The first mark, unless it is only the top of a page, or a line that names the item."""
     first = run[0]
+    if not first.titled:
+        # The item's own heading is not there. Its first section can stand for it, no other.
+        found = ITEM.match(plain(page.blocks[first.at].text))
+        return 0 if found and found["letter"] == "A" else None
+    tops = Counter(page.blocks[mark.at].text for mark in run if on_top(mark.at, page))
+    repeated = {text for text, times in tops.items() if times >= PAGE_HEADS}
+    if page.blocks[first.at].text in repeated and on_top(first.at, page):
+        # The same line on top of every page, also of the one where the item before it ends.
+        for at, mark in enumerate(run):
+            is_head = page.blocks[mark.at].text in repeated and on_top(mark.at, page)
+            if mark.titled and mark.sure and page.blocks[mark.at].bold and not is_head:
+                return at if size_of(page.blocks, first.after, mark.at) <= MOVED else None
     later = next(
         (
             at
@@ -470,7 +499,7 @@ def start_in(run: list[Mark], page: Page) -> int | None:
         ),
         None,
     )
-    if later is None or not first.titled:
+    if later is None:
         return 0
     second = run[later]
     top, second_top = on_top(first.at, page), on_top(second.at, page)
@@ -596,6 +625,8 @@ def part_of(
         heading = heading.removesuffix(first.rest).strip()
     if not passages:
         return Part(name, "not_found", "", "", ())
+    if is_cut(blocks[end - 1]) and not re.match(r"\W", blocks[end - 1].text):
+        return Part(name, "not_found", "", "", ())  # there is more of it somewhere
     size = sum(len(one.text) for one in passages)
     said = " ".join(one.text for one in passages)
     is_short = size < ONLY_A_REFERENCE

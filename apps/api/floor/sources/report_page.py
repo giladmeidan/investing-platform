@@ -490,7 +490,7 @@ def without_furniture(
     def can_be(block: Block) -> bool:
         return (
             block.kind != "table"
-            and len(block.text) <= 100
+            and len(block.text) <= (100 if shape(block) == block.text.lower() else 200)
             and not ITEM_LINE.match(block.text)
             and not re.search(r"[a-z]{3}[.;:]$", block.text)  # a sentence
         )

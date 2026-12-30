@@ -743,3 +743,73 @@ def test_the_heading_of_the_risks_that_is_also_on_top_of_each_of_their_pages() -
     )
     assert found["risks"].state == "found"
     assert len(found["risks"].passages) == 64
+
+
+FOREIGN = (
+    b("Item 3. Key Information") + b("D. Risk Factors") + words("Risk"),
+    b("Item 4 - Information on the company") + words("Business"),
+    b("Item 5 - Operating and financial review and prospects") + words("View"),
+    b("Item 6 - Directors, senior management and employees") + p("Names."),
+)
+
+
+def test_the_end_of_a_sentence_that_names_an_item_is_not_a_heading() -> None:
+    cut = "The awards within the schemes of the company, and what they are worth, as reported under"
+    line = p(cut + " the heading of") + p("Item 6.B - Compensation.") + words("More")
+    found = parts("20-F", *FOREIGN[:2], FOREIGN[2] + line, FOREIGN[3])
+    assert found["management"].passages[-1].text.startswith("More 29.")
+
+
+@pytest.mark.parametrize("item", ["", b("Item 4 - Information on the company")])
+def test_the_first_section_of_an_item_belongs_to_it(item: str) -> None:
+    sections = b("Item 4.A - History and development of the company") + words("History")
+    sections += b("Item 4.B - Business overview") + words("Shops")
+    staff = b("Item 4A. Unresolved staff comments") + p("None.")
+    found = parts("20-F", FOREIGN[0], item + sections, staff, *FOREIGN[2:])
+    texts = [one.text for one in found["business"].passages]
+    assert any(text.startswith("History 0.") for text in texts)
+    assert texts[-1].startswith("Shops 29.")
+
+
+def test_an_item_that_begins_with_a_later_section_is_not_found() -> None:
+    later = b("Item 4.B - Business overview") + words("Shops")
+    assert states(parts("20-F", FOREIGN[0], later, *FOREIGN[2:]))["business"] == "not_found"
+
+
+def test_the_same_bold_line_on_every_page_also_before_the_heading() -> None:
+    top = "<hr>" + b("Item 1. Business")
+    pages = "".join(words(f"Shops {n}", 8) + top for n in range(5))
+    foreword = top + b("Part I") + words("Foreword", 12) + top + b("ITEM 1. BUSINESS")
+    found = parts("10-K", foreword + pages + p(LONG), *WHOLE[1:])
+    assert found["business"].passages[0].text.startswith("Shops 0 0.")
+
+
+def test_a_heading_with_its_number_but_not_the_word_item() -> None:
+    contents = "<p><a href='#m'>Item 2. Management's Discussion and Analysis</a></p>"
+    found = parts(
+        "10-Q",
+        contents,
+        b("Item 1. Financial Statements") + words("Figures"),
+        "<p id='m'><b>2. MANAGEMENT'S DISCUSSION AND ANALYSIS</b></p>" + words("View"),
+        b("Item 3. Quantitative and Qualitative Disclosures") + p("None."),
+    )
+    assert found["management"].passages[0].text.startswith("View 0.")
+    assert found["management"].passages[-1].text.startswith("View 29.")
+
+
+def test_risks_with_a_number_of_the_companys_own_that_point_elsewhere() -> None:
+    said = p("They are in chapter 3 of the document, incorporated herein by reference.")
+    item = b("Item 3. Key Information") + b("3.1 Risk factors") + said
+    assert states(parts("20-F", item, *FOREIGN[1:]))["risks"] == "elsewhere"
+
+
+def test_a_part_that_stops_in_the_middle_of_a_sentence_is_not_found() -> None:
+    cut = p(LONG + "And here the page goes over to another place, where the rest of it is, and")
+    assert states(parts("10-K", WHOLE[0] + cut, *WHOLE[1:]))["business"] == "not_found"
+
+
+def test_a_long_line_with_the_page_number_on_every_page() -> None:
+    menu = "Invented Group Annual Report on Form 20-F Contents Part I Part II Part III "
+    menu += "Additional information Financial statements {}"
+    pages = "".join(p(LONG) + p(menu.format(n)) + "<hr>" for n in range(9, 16))
+    assert blocks(pages) == [("text", LONG.strip())] * 7
