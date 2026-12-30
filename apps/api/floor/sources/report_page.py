@@ -425,6 +425,7 @@ LONE_NUMBER = re.compile(r"[-\u2013\u2014]?\s*(\d{1,3})\s*[-\u2013\u2014]?")
 PAGE_NAME = re.compile(r"page\s*\d{1,3}|[A-Z]-\d{1,3}", re.I)
 SMALL_ROMAN = re.compile(r"[ivxl]{1,6}")
 ITEM_LINE = re.compile(r"(part [iv]+\W*)?items? ?\d", re.I)  # report_parts.py deals with these
+SECTION_LINE = re.compile(r"(3\s?\.?\s?)?\(?d\s?[.):-]+\s*(certain )?risk factors\W*", re.I)
 BACK = re.compile(r"\(?(back to |return to )?(the )?(table of contents|index|contents)\)?", re.I)
 DASHED = re.compile(r"([-\u2013\u2014])\s*\d{1,3}\s*\1")
 ONLY_A_LINE = re.compile(r"[-_=*.\s\u2013\u2014]{4,}")
@@ -523,6 +524,10 @@ def without_furniture(
             )
         )
     }
+    # Form 20-F: the section's own heading, and the same line again on each of its pages.
+    first = next((at for at, one in enumerate(blocks) if SECTION_LINE.fullmatch(one.text)), None)
+    if first is not None:
+        gone.discard(first)
     kept: list[Block] = []
     now_at: list[int] = []
     places: tuple[str, ...] = ()

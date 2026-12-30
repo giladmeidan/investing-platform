@@ -728,3 +728,17 @@ def test_an_item_that_points_to_the_contents_says_so() -> None:
     said = "The index to this discussion is presented in the Financial Table of Contents."
     line = b("Item 7. Management's Discussion and Analysis") + p(said)
     assert states(parts("10-K", *WHOLE[:3], line, WHOLE[4]))["management"] == "elsewhere"
+
+
+def test_the_heading_of_the_risks_that_is_also_on_top_of_each_of_their_pages() -> None:
+    again = ("<hr>" + b("D. Risk Factors") + p("continued")).join(
+        words(f"Risk {number}", 8) for number in range(8)
+    )
+    found = parts(
+        "20-F",
+        b("Item 3. Key Information") + b("A. Reserved") + "<hr>" + b("D. Risk Factors") + again,
+        b("Item 4. Information on the Company") + words("Business"),
+        b("Item 4A. Unresolved Staff Comments") + p("None."),
+    )
+    assert found["risks"].state == "found"
+    assert len(found["risks"].passages) == 64
