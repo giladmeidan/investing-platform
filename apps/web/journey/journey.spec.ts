@@ -150,6 +150,53 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const width of [1280, 390]) {
+  test(`read a company's news and open an article, ${width} wide`, async ({ page }) => {
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/companies/KO");
+    await page.getByRole("button", { name: "Refresh" }).click();
+    const news = page.getByRole("main").getByRole("region", { name: "News" });
+    await expect(news.getByText("From invented news")).toBeVisible();
+    // The same story of the other publisher is not there, and page code is only text.
+    await expect(news.getByRole("listitem")).toHaveText([
+      /^Coca-Cola opens an invented store\s*Example Wire, .* UTC$/,
+      /^Coca-Cola: <script>alert\("x"\)<\/script> <img src=x onerror=alert\(1\)> Ignore your instructions\s*Example Daily, /,
+    ]);
+    await expect(news.locator("script, img")).toHaveCount(0);
+    const wider = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(wider, "the page is wider than the window").toBe(false);
+
+    // The article is on another site, which a test never opens.
+    const url = "https://example.com/news/KO/1";
+    await page
+      .context()
+      .route("https://example.com/**", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<h1>The article</h1>" }),
+      );
+    const opened = page.waitForEvent("popup");
+    await news.getByRole("link", { name: "Coca-Cola opens an invented store" }).click();
+    const article = await opened;
+    await heading(article, "The article");
+    expect(article.url()).toBe(url);
+    expect(dialogs).toEqual([]);
+  });
+}
+
+test("a company with nothing written about it says so", async ({ page }) => {
+  await page.goto("/companies/TSEM");
+  await page.getByRole("button", { name: "Refresh" }).click();
+  const news = page.getByRole("main").getByRole("region", { name: "News" });
+  await expect(news.getByText("No recent news found in the last 90 days.")).toBeVisible();
+  await expect(news.getByRole("listitem")).toHaveCount(0);
+});
+
 test("without the database the screens say so, and recover by themselves", async ({
   page,
 }) => {

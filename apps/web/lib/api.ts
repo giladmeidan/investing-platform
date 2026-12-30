@@ -37,6 +37,7 @@ export function readCompany(
 export type Span = "month" | "year" | "five_years";
 export type Currency = "USD" | "ILS";
 type Prices = Answer<"/companies/{ticker}/prices", "get">;
+type NewsPath = "/companies/{ticker}/news";
 
 export function readPrices(
   ticker: string,
@@ -48,6 +49,11 @@ export function readPrices(
   return known(ask("GET", path, timeoutMs()));
 }
 
+export function readNews(ticker: string): Promise<Result<Answer<NewsPath, "get">>> {
+  const path = `/companies/${encodeURIComponent(ticker)}/news`;
+  return known(ask("GET", path, timeoutMs()));
+}
+
 /**
  * Waits for the outside sources, so it may take much longer than reading. A problem with one
  * source never stops the others. False: the API never said how one of them went.
@@ -56,7 +62,7 @@ export async function refreshCompany(ticker: string, reports: boolean): Promise<
   const wait = Number(process.env.REFRESH_TIMEOUT_MS ?? 100000);
   const path = `/companies/${encodeURIComponent(ticker)}`;
   const answers = await Promise.all(
-    [...(reports ? [path] : []), `${path}/prices`, "/dollar"].map((one) =>
+    [...(reports ? [path] : []), `${path}/prices`, "/dollar", `${path}/news`].map((one) =>
       ask<Refreshed>("POST", `${one}/refresh`, wait),
     ),
   );

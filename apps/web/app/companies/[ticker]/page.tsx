@@ -2,6 +2,7 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { FiguresChart } from "../../../components/figures-chart";
+import { News } from "../../../components/news";
 import { Prices } from "../../../components/prices";
 import { RefreshButton } from "../../../components/refresh";
 import { Retry } from "../../../components/retry";
@@ -10,6 +11,7 @@ import { Time } from "../../../components/time";
 import {
   type Currency,
   readCompany,
+  readNews,
   readPrices,
   refreshCompany,
   type Span,
@@ -47,9 +49,10 @@ export default async function Page(props: Props) {
   const ticker = await tickerOf(props);
   const asked = await props.searchParams;
   const { span, currency } = choiceOf(asked);
-  const [company, prices] = await Promise.all([
+  const [company, prices, news] = await Promise.all([
     readCompany(ticker),
     readPrices(ticker, span, currency),
+    readNews(ticker),
   ]);
   if (!company.ok) {
     if (company.problem === "not_found") notFound();
@@ -87,8 +90,8 @@ export default async function Page(props: Props) {
         </form>
         <p className="text-dim">
           {data.reports === "none"
-            ? "Reads the prices"
-            : "Reads the prices and the company's reports"}
+            ? "Reads the prices and the news"
+            : "Reads the prices, the news and the company's reports"}
         </p>
       </div>
       {asked.refresh === "failed" && (
@@ -115,6 +118,11 @@ export default async function Page(props: Props) {
         </Reading>
       ) : (
         <Figures company={data} />
+      )}
+      {news.ok ? (
+        <News news={news.data} />
+      ) : (
+        <Note>The news cannot be read right now. Open the page again in a moment.</Note>
       )}
     </Screen>
   );
