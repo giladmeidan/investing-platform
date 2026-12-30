@@ -1,0 +1,11 @@
+# An example list, chosen to cover each kind of company the platform must handle.
+# Your own list goes in companies.local.yaml, which git ignores.
+#
+# reports: domestic = files with the SEC every quarter
+#          foreign  = files with the SEC once a year in full
+#          none     = no SEC reports, so the app shows prices and news only
+companies:
+  - { name: Apple, ticker: AAPL, market: US, sec_id: 320193, reports: domestic }
+  - { name: Coca-Cola, ticker: KO, market: US, sec_id: 21344, reports: domestic }
+  - { name: Tower Semiconductor, ticker: TSEM, market: US, sec_id: 928876, reports: foreign }
+  - { name: Bezeq, ticker: BEZQ.TA, market: IL, reports: none }
