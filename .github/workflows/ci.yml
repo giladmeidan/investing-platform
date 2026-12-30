@@ -1,0 +1,39 @@
+# The gate on GitHub: the same `make verify` as on a laptop.
+#
+# The job `verify` is the check that protects `main`. It must have no `if:`, and the workflow no
+# path filter: GitHub counts a skipped job as passed. scripts/tests/test_ci.py guards this.
+name: CI
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  verify:
+    name: verify
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0 # the scan for keys reads the whole history
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - uses: astral-sh/setup-uv@36300bab3f61b84e19f32b6bd26b7897f3c7e951 # v10.4.2
+        with:
+          version: 0.12.16
+          enable-cache: false
+      - name: Install pnpm at the version in package.json
+        run: npm install -g "$(node -p "require('./package.json').packageManager")"
+      - run: make setup
+      - run: make verify

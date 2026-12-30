@@ -4,7 +4,7 @@ title: A failing check stops a merge
 phase: 1
 track: fast
 depends:
-status: planned
+status: building
 branch: task/T001-the-gate
 pr:
 done:

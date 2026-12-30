@@ -1,0 +1,4 @@
+packages:
+  - apps/*
+# `pnpm exec` never installs by itself: run `make setup`.
+verifyDepsBeforeRun: error

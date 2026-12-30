@@ -9,15 +9,17 @@ An agent's claim is not evidence. Command output is.
 | Check | From |
 |---|---|
 | Format, lint, types | T001 |
+| Unit tests, with the network blocked | T001 |
 | Task files are valid | T001 |
-| Secret and private-content scan | T001 |
-| Unit tests | T001 |
+| No private file is tracked, no key in the history or in uncommitted changes | T001 |
 | Tests against a real PostgreSQL | T002 |
 | API types are up to date | T002 |
 | Web build and one browser journey | T002 |
 | Recorded model answers | T006 |
 
-A check that does not exist yet is not listed as passed.
+A check that does not exist yet is not listed as passed. The last line is `RESULT: pass`, or `RESULT: fail` with the check's name.
+
+The settings of the tools are in their own files (`ruff.toml`, `mypy.ini`, `pytest.ini`, `eslint.config.mjs` and so on), which are Guarded. Settings put anywhere else are ignored.
 
 ## Rules
 

@@ -4,17 +4,17 @@ One page, 60 lines at most. Rewritten, never appended to. Finished work is in gi
 
 ## Where we are
 
-Nothing is built. The rules, the plan and the briefs of phase 1 are here. The owner approved phase 1 on 30 December 2026.
+The gate is built (T001): `make setup`, `make verify`, the same check on GitHub, and `land_check.py`. There is no app yet. The owner approved phase 1 on 30 December 2026.
 
 ## What a new session would get wrong
 
-- The commands in the docs do not exist until T001 and T002 are merged.
+- `make start` and `make stop` do not exist until T002 is merged.
 - The company list in the repository is only an example. The owner's real list is a local file and never goes into git, a task file or a pull request.
 - Phase 1 has no AI in it, so it needs no key.
 
 ## Next
 
-1. T001, then T002. They run one after the other.
+1. T002.
 2. T003, then T004, then T005.
 
 ## Waiting on the owner
