@@ -91,7 +91,7 @@ Not done: no real report was opened in the app itself, only in its reader. That 
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
 AC1 to AC7: commit 81bd8e8, 30 December 2026, cloud machine, images built from it, a throw-away copy (ports 8171/3171, not `make start`): invented samples, own pages, a local fake SEC. No real report was read here. First seen at 3ed3e3c. Screens from then: `/mnt/project-files/screens/T007/`.
 
-AC1: met (432aa6e, reader run directly in Python), with the holes below. Not met at 81bd8e8 and ac39d20: a part ran on over items under titles without a number. The two pages that showed it are now right. Judged on own pages here and on the 237 real reports of AC8.
+AC1: met (432aa6e, reader run directly in Python), with the holes below. Failed at 81bd8e8 and ac39d20: a part ran on over items under titles without a number. The two pages that showed it are now right. Judged on own pages here and on the 237 real reports of AC8.
 - fs-title | business: found 30 Businessx30 | risks: found 30 Riskx30 | management: not_found 0
 - props (Unresolved Staff Comments + Properties) | risks: not_found 0 | management: found 30
 - the same financial statements title as h2, capitals or underline: management: not_found 0
@@ -118,7 +118,7 @@ AC5: met. First failed: a 200 page that is no report replaced the text. Now a ne
 - SEC well again: ok | {"problem":null} | try= None newest= 2027-11-03 shown= 2027-11-03 | asked=1
 - screen: "Reading the 10-K filed 3 Nov 2027 failed. [...] What you can read is from before."
 By design, a page over 20,000 characters with no part is taken as a report (seen at 26,911, all `not_found`).
-AC6: met (432aa6e, reader run directly in Python), within the limits below. Not met at 81bd8e8 and ac39d20: other ways by the text's own style showed hidden text, and a rule lost visible text. Those are fixed, but for the ones listed.
+AC6: met (432aa6e, reader run directly in Python), within the limits below. Failed at 81bd8e8 and ac39d20: other ways by the text's own style showed hidden text, and a rule lost visible text. Those are fixed, but for the ones listed.
 - own style, now left out: opacity:0.001, #ffffff00, #fff0, rgb(100%,100%,100%), translate:-9999px, translateX(-100vw), translateX(-999em), left:-100vw, text-indent:-100em
 - hidden but SHOWN: ['opacity:calc(0)', 'clip-path:polygon(0 0,0 0,0 0)', 'rule .a.b', 'rule .a > .b', 'rule .menu .a then .a block']
 - `calc()`, `.a.b`, `.a > .b` and what only a browser can see (script, overlaid picture, colour like its ground) are in `LATER.md`; `clip-path:polygon` and the last rule are not named there
@@ -133,7 +133,7 @@ AC7: met. First failed after a restart (10 requests in 1 s). Now three restarts 
 
 By the builder, after that check: "Properties" and "Description of Property" alone are now seen, and `.open .sub{display:block}` now beats `.sub{display:none}`, each with a test. The other holes are in `LATER.md`.
 
-AC8: met at 432aa6e on every report tried: 0 of 630 parts wrong, 194 of 237 reports with all parts right. That took four rounds of fixes; before them, 5 of 383 parts in unseen reports were wrong. 237 real reports of 237 companies in five sets, read on the owner's Mac. Each unseen set was run once with frozen code, and every part was judged against the page by the session on the Mac, with a script of its own and by eye where they disagreed. Then its faults were fixed.
+AC8: met at a6bbd9f on every report tried: 0 of 630 parts wrong, 194 of 237 reports with all parts right. That took four rounds of fixes; before them, 5 of 383 parts in unseen reports were wrong. 237 real reports of 237 companies in five sets, read on the owner's Mac. Each unseen set was run once with frozen code, and every part was judged against the page by the session on the Mac, with a script of its own and by eye where they disagreed. Then its faults were fixed.
 ```
 set (first run)      files all right   parts   wrong   missed though it has a heading
 A (built with it)    48 of 64
@@ -141,7 +141,7 @@ B unseen, 84467a7    48 of 63          163     1       4
 C unseen, 153f537    31 of 40          108     3       2
 D unseen, 3ed3e3c    29 of 40          112     1       3
 E unseen, b7ab95f    26 of 30           82     0       0
-all, at 432aa6e      194 of 237 (82%)  630     0       3
+all, at a6bbd9f      194 of 237 (82%)  630     0       3
 ```
 The last round, on unseen reports, had 0 wrong of 82. A wrong part in a report not tried yet is still possible. By form in E: 10-K 10 of 10, 10-Q 6 of 8, 20-F 10 of 12. The rest are honest misses: mostly 20-F reports whose items stand only in a table of page numbers.
 AC9: met. The table with the measured lengths and the corrected costs is in `docs/plan/phase-2.md`: a usual company 0.16 USD, 0.29 with a revision, the longest seen 0.49.
