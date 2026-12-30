@@ -1,0 +1,12 @@
+line-length = 100
+target-version = "py313"
+src = ["scripts"]
+# Markdown is written by hand.
+extend-exclude = ["*.md"]
+
+[lint]
+select = ["E", "F", "B", "I", "UP"]
+
+# `python3 scripts/land_check.py` runs with the computer's own Python, which is 3.9 on a Mac.
+[per-file-target-version]
+"scripts/*.py" = "py39"

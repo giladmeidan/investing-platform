@@ -50,7 +50,15 @@ tasks/          one file per task · LATER.md
 
 ## Commands
 
-None yet. T001 adds `make setup` and `make verify`. T002 adds `make start` and `make stop`. Keep this list true.
+`make` lists them all. Needs git, uv, Node 24 and pnpm.
+
+- `make setup`: installs the pinned tools and the commit hook. Run it first, in every new clone.
+- `make verify`: the gate, the same as on GitHub. Each check also runs alone: `make lint`, `make types`, `make test` and so on.
+- `make format`: puts the code in the standard format.
+- `make board`: open and done tasks.
+- `python3 scripts/land_check.py <N>`: may pull request N be merged?
+
+T002 adds `make start` and `make stop`. Keep this list true.
 
 ## Reporting to the owner
 

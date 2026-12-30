@@ -7,5 +7,11 @@
 companies:
   - { name: Apple, ticker: AAPL, market: US, sec_id: 320193, reports: domestic }
   - { name: Coca-Cola, ticker: KO, market: US, sec_id: 21344, reports: domestic }
-  - { name: Tower Semiconductor, ticker: TSEM, market: US, sec_id: 928876, reports: foreign }
+  - {
+      name: Tower Semiconductor,
+      ticker: TSEM,
+      market: US,
+      sec_id: 928876,
+      reports: foreign,
+    }
   - { name: Bezeq, ticker: BEZQ.TA, market: IL, reports: none }

@@ -1,0 +1,25 @@
+# Quick checks before each commit, with the same pinned tools as `make verify`.
+# `make setup` installs them. They save time; the check that counts is the one on GitHub.
+repos:
+  - repo: local
+    hooks:
+      - id: format
+        name: format
+        entry: make format-check
+        language: system
+        pass_filenames: false
+      - id: lint
+        name: lint
+        entry: make lint
+        language: system
+        pass_filenames: false
+      - id: private
+        name: private files
+        entry: make private
+        language: system
+        pass_filenames: false
+      - id: secrets
+        name: secrets in this commit
+        entry: .tools/gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
+        language: system
+        pass_filenames: false

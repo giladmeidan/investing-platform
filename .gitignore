@@ -26,3 +26,6 @@ test-results/
 .DS_Store
 .claude/worktrees/
 .claude/settings.local.json
+
+# Tools that `make setup` downloads
+/.tools/

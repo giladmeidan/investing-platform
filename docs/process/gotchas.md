@@ -14,4 +14,5 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 
 ## Machine
 
+- Cloud machines start with Node 22. Run `export PATH=/opt/node24/bin:$PATH` before `make setup`.
 - Cloud machines reach only some addresses. `data.sec.gov` and Yahoo's `query1` address answered; `www.sec.gov` did not.
