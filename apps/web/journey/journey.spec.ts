@@ -199,6 +199,26 @@ test("a company with nothing written about it says so", async ({ page }) => {
   await expect(news.getByRole("listitem")).toHaveCount(0);
 });
 
+for (const width of [1280, 390]) {
+  test(`make one AI call and see what it cost, ${width} wide`, async ({ page }) => {
+    // The same as `make ai-check`. This copy of the app has no key, and an invented model.
+    execSync(`${process.env.TEST_COMPOSE} exec -T api python -m floor.ai_check`);
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/activity");
+    const main = page.getByRole("main");
+    const spent = main.getByRole("region", { name: "AI spending" });
+    await expect(spent.getByRole("row", { name: /^Testing/ })).toContainText("of $3.00");
+    const calls = main.getByRole("region", { name: "AI calls" });
+    await expect(calls.getByRole("row", { name: /ai-check/ }).first()).toContainText(
+      /an invented model.*Answered.*\$0\.0000\d\d/,
+    );
+    const wider = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(wider, "the page is wider than the window").toBe(false);
+  });
+}
+
 test("without the database the screens say so, and recover by themselves", async ({
   page,
 }) => {

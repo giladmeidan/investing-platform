@@ -42,3 +42,14 @@ def test_outside_images_are_pinned() -> None:
     ]
     assert len(used) >= 3
     assert all(re.search(r"@sha256:[0-9a-f]{64}$", image) for image in used), used
+
+
+def test_the_key_goes_to_the_api_only_and_never_into_the_tests_copy() -> None:
+    holders = [
+        name for name, service in COMPOSE["services"].items() if "ANTHROPIC" in str(service).upper()
+    ]
+    assert holders == ["api"]
+    key = COMPOSE["services"]["api"]["environment"]["ANTHROPIC_API_KEY"]
+    assert key == "${FLOOR_ANTHROPIC_API_KEY:-}"  # empty unless the owner set it in .env
+    stack = (ROOT / "scripts/test_stack.sh").read_text()
+    assert "\nexport FLOOR_AI_INVENTED=true FLOOR_ANTHROPIC_API_KEY=\n" in stack

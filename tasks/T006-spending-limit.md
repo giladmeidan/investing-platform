@@ -4,7 +4,7 @@ title: Make one AI call, see its cost, and see the limit refuse the next
 phase: 2
 track: full
 depends: T005
-status: todo
+status: review
 branch: task/T006-spending-limit
 pr:
 done:
@@ -47,7 +47,27 @@ Agents, LangGraph, changing limits on the screen, streaming.
 The ledger lives in this computer's database: a wiped database forgets the month. The Console's 10 USD limit is the second stop. Read ADR-003, invariants 3 and 8, `core/settings.py`, `compose.yaml` (`ANTHROPIC_API_KEY` passed to the API only).
 
 ## Build log
-Written by `builder`, 30 lines at most: what was built, choices, differences from the brief, commands and results, what is not done.
+Built by the session itself. `floor/llm`: `ask.py` (the only way in), `ledger.py` (the limits), `claude.py` (the only file with the SDK), `prices.py`, `problems.py` (every failure and its sentence), `recordings.py`, `page.py`. Migration 0005 adds `ai_calls` and touches nothing else. `make ai-check`, `make ai-record`. How the limit works and why: ADR-006.
+
+Choices and differences from the brief:
+- **AC1, "no request leaves the computer":** counting a question is itself a request, though a free one. So the most the answer alone can cost is reserved first, and without room for it nothing leaves, not even the count. If the room is missing only once the question is counted, that one free count has left, and no paid call.
+- 2% and one token are added to the count, because Anthropic calls it an estimate.
+- **In `.env` the key is `FLOOR_ANTHROPIC_API_KEY`,** not `ANTHROPIC_API_KEY`. Compose prefers the shell over `.env`, so a key of another project could have been used.
+- Errors 400 to 429 count as nothing. Errors of 500 and more, a time-out and a lost connection count at the highest cost, because nothing says that they are free. A refusal counts by its tokens, although some are not billed.
+- `inference_geo` is always `global`: a workspace can be set to `us`, which costs 10% more than the price table.
+- A call that a limit stopped is a row too, with cost 0, so that the screen can say why.
+- No button and no address of the API can start a call. `make ai-check` runs inside the API's container.
+- The tests' copy of the app uses an invented model, and `test_stack.sh` empties the key.
+- Changed test files that were there: `conftest.py` (removes a key of this computer), `test_compose.py` (one test more).
+
+Not done: the real call, AC8 and the recording of it. They need the owner's key, on their Mac. Until then the replay is tested with an answer written by hand in Anthropic's form.
+
+```
+$ make types lint                      -> exit 0
+$ pytest -m "not database"             425 passed; vitest 33 passed
+$ make test-database                   99 passed
+$ make journey                         15 passed (27.1s)
+```
 
 ## Review
 Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.

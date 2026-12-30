@@ -18,7 +18,7 @@ A small system on one computer. Two apps and one database, not microservices.
 | `sources` | One interface per outside source, its real reader and its fake | `core` |
 | `calculations` | Pure functions: growth, margins, returns | `core` |
 | `agents` (phase 2) | The research runs | `core`, `companies`, `calculations`, `llm` |
-| `llm` (phase 2) | The only place that calls a model; checks the budget first and logs the cost | `core` |
+| `llm` | The only place that calls a model; checks the limit first and keeps the cost of each call ([ADR-006](../decisions/ADR-006-spending-limit.md)) | `core` |
 
 ## Invariants
 

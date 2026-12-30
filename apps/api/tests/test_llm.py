@@ -1,0 +1,191 @@
+"""The price table, the real model's reader, and recordings. No database and no network."""
+
+from __future__ import annotations
+
+import json
+import logging
+from collections.abc import Iterator
+from decimal import Decimal
+
+import httpx2
+import pytest
+from pydantic import SecretStr, ValidationError
+
+from floor.core.logs import set_up_logs
+from floor.core.settings import Settings
+from floor.llm.ask import model_of, off_because
+from floor.llm.model import ModelError
+from floor.llm.prices import MODELS
+from floor.llm.problems import AiError, Problem
+from floor.llm.recordings import MissingRecording, Recorder, Replay
+from tests.llm_answers import HAIKU, PLANTED, SONNET, Network, claude, failure, message, question
+
+
+@pytest.mark.parametrize(
+    ("model", "tokens", "cost"),
+    [
+        (HAIKU, (100_000, 10_000), "0.015"),  # 0.01 + 0.005
+        (HAIKU, (100_001, 10_000), "0.0750005"),  # one token more: all of it at the higher price
+        (SONNET, (30_000, 8_000), "0.14"),  # 0.06 + 0.08
+        (SONNET, (200_000, 0), "0.4"),  # Sonnet has one price for every length
+        (HAIKU, (0, 0), "0"),
+    ],
+)
+def test_the_cost_of_a_call(model: str, tokens: tuple[int, int], cost: str) -> None:
+    assert MODELS[model].cost(*tokens) == Decimal(cost)
+
+
+def test_the_real_model_is_asked_once_and_as_we_meant() -> None:
+    network = Network(message(input_tokens=11, output_tokens=7))
+    model = claude(network)
+    assert model.count(question()) == 100
+    reply = model.send(question())
+    assert (reply.input_tokens, reply.output_tokens, reply.problem) == (11, 7, None)
+    assert json.loads(reply.text) == {"word": "ready"}
+    [asked] = network.paid
+    assert (asked["model"], asked["max_tokens"]) == (HAIKU, 1000)
+    assert asked["inference_geo"] == "global"
+    assert asked["output_config"]["effort"] == "medium"
+    assert asked["output_config"]["format"]["schema"]["required"] == ["word"]
+    assert "tools" not in asked and "cache_control" not in json.dumps(asked)
+
+
+@pytest.mark.parametrize(
+    ("answer", "problem"),
+    [
+        (message(stop="refusal", text=None), "refusal"),
+        (message(stop="max_tokens", text='{"wor'), "cut_off"),
+        (message(stop="model_context_window_exceeded"), "cut_off"),
+        (message(stop="schema_enforcement_failed", text=None), "wrong_shape"),
+        (message(stop="end_turn", text=None), "wrong_shape"),
+        (message(stop="pause_turn"), "odd"),
+        (message(stop="something new"), "odd"),
+    ],
+)
+def test_an_answer_of_no_use_keeps_its_tokens(answer: httpx2.Response, problem: Problem) -> None:
+    reply = claude(Network(answer)).send(question())
+    assert reply.problem == problem
+    assert (reply.input_tokens, reply.output_tokens) == (100, 50)
+
+
+WORKSPACE = "You have reached your specified workspace API usage limits. You will regain access on"
+LOW = "Your credit balance is too low to access the Anthropic API."
+
+
+@pytest.mark.parametrize(
+    ("answer", "problem", "paid"),
+    [
+        (failure(401, "authentication_error", "invalid x-api-key"), "key_refused", False),
+        (failure(403, "permission_error", "no"), "key_refused", False),
+        (failure(402, "billing_error", "no"), "no_credit", False),
+        (failure(400, "invalid_request_error", LOW), "no_credit", False),
+        (failure(400, "invalid_request_error", WORKSPACE), "console_limit", False),
+        (
+            failure(429, "rate_limit_error", "tier", "enforced_spend_limit_reached"),
+            *("console_limit", False),
+        ),
+        (failure(429, "rate_limit_error", "slow down"), "too_many", False),
+        (failure(400, "invalid_request_error", "max_tokens: too large"), "bad_request", False),
+        (failure(404, "not_found_error", "model"), "bad_request", False),
+        (failure(500, "api_error", "fault"), "server_error", True),
+        (failure(504, "timeout_error", "late"), "server_error", True),
+        (failure(529, "overloaded_error", "busy"), "server_error", True),
+        (httpx2.ConnectError("no route"), "unreachable", False),
+        (httpx2.ConnectTimeout("no route"), "unreachable", False),
+        (httpx2.ReadTimeout("silence"), "no_answer", True),
+        (httpx2.RemoteProtocolError("cut"), "no_answer", True),
+        (httpx2.Response(200, content=b"<html>"), "odd", True),
+        (message(cache_read_input_tokens=5), "odd", True),
+        (httpx2.Response(200, json={"type": "message"}), "odd", True),
+        (message(output_tokens=-1), "odd", True),
+        (message(input_tokens="many"), "odd", True),
+    ],
+)
+def test_every_failure_has_its_problem_and_is_tried_once(
+    answer: httpx2.Response | Exception, problem: Problem, paid: bool
+) -> None:
+    network = Network(answer)
+    with pytest.raises(ModelError) as caught:
+        claude(network).send(question())
+    assert (caught.value.problem, caught.value.paid) == (problem, paid)
+    assert len(network.paid) == 1
+    # Nothing that Anthropic wrote, and no chain that leads to the request with its key.
+    assert "invalid" not in str(caught.value) and WORKSPACE not in str(caught.value)
+    assert caught.value.__cause__ is None and caught.value.__suppress_context__
+
+
+@pytest.mark.parametrize(
+    ("key", "problem"),
+    [
+        ("", "no_key"),
+        (PLANTED, None),
+        ("sk ant", "bad_key"),
+        ("sk-ant\n", "bad_key"),
+        ("“sk-ant”", "bad_key"),
+    ],
+)
+def test_ai_is_off_without_a_usable_key(key: str, problem: Problem | None) -> None:
+    settings = Settings(anthropic_api_key=SecretStr(key))
+    assert off_because(settings) == problem
+    if problem:
+        with pytest.raises(AiError) as caught:
+            model_of(settings)
+        assert key == "" or key not in str(caught.value)
+
+
+def test_the_limits_are_the_owners() -> None:
+    settings = Settings()
+    assert settings.ai_month_usd == 7
+    assert settings.ai_test_month_usd == 3
+    assert settings.ai_one_run_usd == Decimal("0.50")
+    for wrong in ("-1", "NaN", "Infinity", "seven"):
+        with pytest.raises(ValidationError):
+            Settings.model_validate({"ai_month_usd": wrong})
+
+
+@pytest.fixture
+def same_logs_after() -> Iterator[None]:
+    root = logging.getLogger()
+    before = root.handlers[:], root.level
+    yield
+    root.handlers[:], root.level = before
+    for name in ("anthropic", "httpx2", "httpcore2"):
+        logging.getLogger(name).setLevel(logging.NOTSET)
+
+
+def test_the_loudest_logs_hold_neither_key_nor_question(
+    same_logs_after: None, capsys: pytest.CaptureFixture[str]
+) -> None:
+    set_up_logs("DEBUG")
+    model = claude(Network(failure(401, "authentication_error", f"bad key {PLANTED}")))
+    model.count(question())
+    with pytest.raises(ModelError) as caught:
+        model.send(question())
+    logging.getLogger("floor").error("it failed", exc_info=caught.value)
+    out, err = capsys.readouterr()
+    assert "it failed" in out
+    for hidden in (PLANTED, "A secret prompt"):
+        assert hidden not in out + err
+    assert PLANTED not in repr(Settings(anthropic_api_key=SecretStr(PLANTED)))
+
+
+def test_a_recording_holds_no_key_and_answers_the_same_question_again() -> None:
+    recorder = Recorder(Network(message(output_tokens=9)))
+    first = claude(recorder)
+    first.count(question())
+    first.send(question())
+    kept = json.dumps(recorder.kept)
+    assert len(recorder.kept) == 2 and PLANTED not in kept
+
+    again = claude(Replay(json.loads(kept)), key="another")
+    assert again.count(question()) == 100
+    assert again.send(question()).output_tokens == 9
+    with pytest.raises(MissingRecording):
+        again.send(question(max_tokens=1001))
+
+
+def test_a_failure_is_not_recorded() -> None:
+    recorder = Recorder(Network(failure(500, "api_error", "fault")))
+    with pytest.raises(ModelError):
+        claude(recorder).send(question())
+    assert recorder.kept == {}

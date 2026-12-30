@@ -9,3 +9,4 @@ A record for each choice that is expensive to reverse. Add one in the same pull 
 | [003](ADR-003-ai-testing.md) | Recorded answers in normal tests, paid evaluations apart | Accepted |
 | [004](ADR-004-data-sources.md) | Free data sources behind interfaces | Accepted |
 | [005](ADR-005-local-first.md) | Runs on the owner's computer, without sign-in | Accepted |
+| [006](ADR-006-spending-limit.md) | The most a call can cost is set aside before it is made | Accepted |
