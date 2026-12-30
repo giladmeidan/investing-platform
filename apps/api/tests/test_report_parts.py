@@ -706,3 +706,25 @@ def test_a_line_of_signs_is_not_a_passage() -> None:
         ("text", "One"),
         ("text", "\u2014"),
     ]
+
+
+def test_a_section_that_the_contents_lead_to_does_not_move_the_beginning() -> None:
+    row = "<table><tr><td>Item 1.</td><td><a href='#a'>Business</a> <a href='#s'>{}</a></td></tr>"
+    item = "<hr><p id='a'><b>Item 1. Business</b></p>" + words("Overview", 5)
+    for name in ("Business Organization", "Business"):
+        section = f"<p id='s'><b>{name}</b></p>" + words("Section")
+        found = parts("10-K", row.format(name) + "</table>", item, section, *WHOLE[1:])
+        assert found["business"].passages[0].text.startswith("Overview 0.")
+        assert name in [one.text for one in found["business"].passages]
+
+
+def test_the_name_of_the_company_between_the_number_and_the_title() -> None:
+    line = b("Item 7. Invented Shops and Subsidiaries") + b("Management's Discussion and Analysis")
+    found = parts("10-K", *WHOLE[:3], line + words("View"), WHOLE[4])
+    assert found["management"].passages[0].text.startswith("View 0.")
+
+
+def test_an_item_that_points_to_the_contents_says_so() -> None:
+    said = "The index to this discussion is presented in the Financial Table of Contents."
+    line = b("Item 7. Management's Discussion and Analysis") + p(said)
+    assert states(parts("10-K", *WHOLE[:3], line, WHOLE[4]))["management"] == "elsewhere"

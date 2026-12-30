@@ -125,7 +125,7 @@ REFERENCE = re.compile(
     r"by reference|\bpages? \d|\b(see|refer to|reference is made|set forth|included|contained|"
     r"presented|found|appears?|discussed|described|disclosed|reported|provided|information)\b"
     r"[^.]{0,120}?(\b(10-K|annual report|items? \d|exhibit|section|heading|caption|headed|"
-    r"entitled|titled|notes? \d)|[\u201c\"])",
+    r"entitled|titled|table of contents|notes? \d)|[\u201c\"])",
     re.IGNORECASE,
 )
 # And one this short is only believed when it says why there is nothing more.
@@ -144,6 +144,7 @@ class Mark(NamedTuple):
     rest: str  # text of the part that stands in the heading's own block
     titled: bool  # it is the item's own title, not one of a section inside it
     sure: bool = True  # False: the item's number, with a title that is not the item's
+    numbered: bool = True  # False: only the table of contents says that this is the item
 
 
 def plain(text: str) -> str:
@@ -250,6 +251,12 @@ def unsure_at(
     own = [item.key for item in order if item.number == number]
     if not own:
         return None
+    if at + 1 < len(blocks) and blocks[at + 1].kind == "heading":
+        # The company's name can stand between the number and the title.
+        following = plain(blocks[at + 1].text)
+        for item in order:
+            if item.number == number and re.match(item.title, following):
+                return Mark(at, item.key, at + 2, "", True)
     # In form 10-Q some numbers are there twice. The items follow each other.
     after = keys.index(last) if last else -1
     key = next((key for key in own if keys.index(key) >= after), own[0])
@@ -345,9 +352,16 @@ def linked(page: Page, order: tuple[Item, ...]) -> Iterator[Mark]:
             if block.kind != "heading":
                 continue
             title = next(item.title for item in order if item.key == name)
-            if re.match(title, plain(block.text)):
-                yield Mark(at, name, at + 1, "", True)
+            if is_only_title(title, plain(block.text)):
+                yield Mark(at, name, at + 1, "", True, numbered=False)
                 break
+
+
+def is_only_title(title: str, text: str) -> bool:
+    """ "Business Organization" is a section of the business, and not its title."""
+    found = re.match(title, text)
+    words = re.findall(r"[A-Z][A-Z']*", text[found.end() :]) if found else []
+    return bool(found) and all(word.lower() in TITLE_WORDS for word in words)
 
 
 def named_in(link: Link, order: tuple[Item, ...]) -> str | None:
@@ -434,6 +448,8 @@ def groups_of(marks: list[Mark], page: Page) -> list[Group]:
             runs[-1].append(mark)
         else:
             runs.append([mark])
+    # Under the item's own heading, a line that the contents lead to is one of its sections.
+    runs = [[mark for mark in run if mark.numbered or not run[0].numbered] for run in runs]
     return [
         Group(
             *(run[0].key, tuple(run), start_in(run, page)),
