@@ -243,6 +243,11 @@ def names_of(tag: str, given: dict[str, str]) -> list[str]:
     return [tag, *(one for name in names for one in (name, tag + name))]
 
 
+def weight(name: str) -> tuple[int, int]:
+    """A rule for "#a" counts more than any for ".a", and that more than any for "p"."""
+    return name.count("#"), name.count(".") + name.count("[")
+
+
 class Rules:
     """All rules that the page has given so far."""
 
@@ -262,8 +267,12 @@ class Rules:
 
     def on(self, names: list[str], around: frozenset[str], own: str) -> str:
         """All that is said about an element, the strongest last."""
-        found = []
-        for name in names:  # a rule for "#a" counts more than one for "p" inside something
-            found += [said for outer, said in self.inside.get(name, ()) if outer in around]
-            found += [self.plain[name]] if name in self.plain else []
-        return ";".join([*found, own])
+        found = [(weight(name), self.plain[name]) for name in names if name in self.plain]
+        for name in names if self.inside else ():
+            found += [
+                (weight(outer + name), said)
+                for outer, said in self.inside.get(name, ())
+                if outer in around
+            ]
+        found.sort(key=lambda one: one[0])
+        return ";".join([*(said for _, said in found), own])

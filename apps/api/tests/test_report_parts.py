@@ -539,6 +539,7 @@ def test_more_ways_to_hide(hidden: str) -> None:
         "<style>.y > .x{display:none}</style><ul class='y'><li><p class='x'>SEEN</p></li></ul>",
         "<style>.y p{display:none} #k{display:block}</style><ul class='y'><p id='k'>SEEN</p></ul>",
         '<p style="color:#112233ff;text-indent:-2em;margin-left:-20pt;opacity:.9">SEEN</p>',
+        "<style>.s{display:none}.o .s{display:block}</style><i class='o'><i class='s'>SEEN</i>",
         "<details open><p>SEEN</p></details>",
         "<details><summary>SEEN</summary></details>",
         '<p style="transform:translate(-50%, 10px);filter:opacity(0.8)">SEEN</p>',
@@ -932,3 +933,6 @@ def test_a_part_that_holds_other_items_without_their_numbers_is_not_found() -> N
     assert states(parts("10-K", *WHOLE[:4], figures, end))["management"] == "not_found"
     more = b("Unresolved Staff Comments") + p("None.") + b("Properties") + words("Shops")
     assert states(parts("10-K", *WHOLE[:2], more, *WHOLE[3:]))["risks"] == "not_found"
+    for title in ("Properties", "Description of Property"):
+        only = b(title) + words("Shops")
+        assert states(parts("10-K", *WHOLE[:2], only, *WHOLE[3:]))["risks"] == "not_found"

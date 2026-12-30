@@ -388,7 +388,9 @@ def linked(page: Page, order: tuple[Item, ...]) -> Iterator[Mark]:
 def is_only_title(title: str, text: str) -> bool:
     """ "Business Organization" is a section of the business, and not its title."""
     found = re.match(title, text)
-    words = re.findall(r"[A-Z][A-Z']*", text[found.end() :]) if found else []
+    # Some of our titles are only the beginning of a word, such as PROPERT.
+    rest = re.sub(r"^[A-Z']+", "", text[found.end() :]) if found else ""
+    words = re.findall(r"[A-Z][A-Z']*", rest)
     return bool(found) and all(word.lower() in TITLE_WORDS for word in words)
 
 
