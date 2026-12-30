@@ -4,7 +4,7 @@ One page, 60 lines at most. Rewritten, never appended to. Finished work is in gi
 
 ## Where we are
 
-The gate (T001), the app shell (T002), company figures (T003), prices (T004) and news (T005) are built. That is all of phase 1. A company on the Companies screen opens to five years of sales, profits and cash flow from the SEC, each linked to its report. It also shows the last price, its changes and a chart, in dollars or shekels, from Yahoo, and recent headlines from Yahoo's news feed. The Refresh button or `make refresh` reads all three. The owner approved phase 1 on 30 December 2026.
+The gate (T001), the app shell (T002), company figures (T003), prices (T004) and news (T005) are built. That is all of phase 1. A company on the Companies screen opens to five years of sales, profits and cash flow from the SEC, each linked to its report. It also shows the last price, its changes and a chart, in dollars or shekels, from Yahoo, and recent headlines from Yahoo's news feed. The Refresh button or `make refresh` reads all three. The owner approved the plan of phase 1 on 30 December 2026, and has not yet run its demo.
 
 ## What a new session would get wrong
 

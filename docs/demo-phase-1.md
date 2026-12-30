@@ -1,8 +1,13 @@
 # Demo of phase 1: real data on screen
 
-About 15 minutes. You need the app's folder on your computer, Docker Desktop running, and a contact address for the SEC in `.env` (README, "Company figures"). Nothing here costs money, and there is no AI in it yet.
+About 15 minutes. You need the app's folder on your computer and Docker Desktop running. Nothing here costs money, and there is no AI in it yet.
 
 Open Terminal and go to the app's folder first, for example `cd ~/investing-platform`.
+
+**Only if you never did it before** (skip this if the app already shows your companies and their figures):
+
+- **Contact address for the SEC:** `cp -n .env.example .env`, then `open -e .env` on a Mac. Put an email address after `SEC_CONTACT=` and save.
+- **Your own companies:** `cp -n config/companies.example.yaml config/companies.local.yaml`, then `open -e config/companies.local.yaml`. Change the lines and save. Without this file you see four example companies.
 
 ## 1. One command starts it (3 minutes)
 
@@ -19,7 +24,7 @@ The first time takes a few minutes. It ends with `The Research Floor is open at 
 make refresh
 ```
 
-One line for each report, price and news reading. Each should say `updated`. A company without SEC reports says `limited`. If one says something else, the last data stays, and its page says what went wrong.
+One line for each report, price and news reading. Each should say `updated`. A company without SEC reports says `limited`. Without a contact address it says how to add one, reads only prices and news, and ends with `Error 1`. If one says something else, the last data stays, and its page says what went wrong.
 
 ## 3. A company that files with the SEC (3 minutes)
 
@@ -43,7 +48,7 @@ Turn the Wi-Fi off, and open a company. Everything is still there. Press **Refre
 
 ## 6. A failing check stops a merge (1 minute)
 
-Open [pull request 3](https://github.com/giladmeidan/investing-platform/pull/3). While its check was red, GitHub refused to merge it.
+Open [pull request 3](https://github.com/giladmeidan/investing-platform/pull/3). It carried a test that failed on purpose, and GitHub refused to merge it. Its description quotes the refusal, and the commit with the failing test still has a red cross. It was merged only after that test was taken out.
 
 ## Is phase 1 done?
 
