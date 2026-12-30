@@ -22,7 +22,18 @@ import tasks
 Api = Callable[[str], Any]
 
 # The checks and rules (docs/process/standing-answers.md). A folder ends with "/".
-GUARDED_FOLDERS = (".github/", "scripts/", ".claude/", "docs/process/")
+GUARDED_FOLDERS = (
+    ".github/",
+    "scripts/",
+    ".claude/",
+    "docs/process/",
+    # Code that chooses a figure, reads a source or runs an agent (docs/plan/retro-phase-1.md).
+    "apps/api/floor/agents/",
+    "apps/api/floor/calculations/",
+    "apps/api/floor/companies/",
+    "apps/api/floor/llm/",
+    "apps/api/floor/sources/",
+)
 # Among them are files that would quietly replace a check or hide files from one.
 GUARDED_NAMES = {
     "Makefile",

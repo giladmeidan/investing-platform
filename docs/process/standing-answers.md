@@ -8,7 +8,7 @@ What the owner has already answered. Only the owner's own words change this file
 |---|---|---|
 | Green | Fast track | The session that built it, when `verify` is green and blockers and majors are closed |
 | Amber | Full track | The same, with the review and verification recorded in the task file |
-| Guarded | The checks and rules: `.github/`, `scripts/`, `Makefile`, `.claude/`, `CLAUDE.md`, `docs/process/`, lint, type and test settings | Someone who did not build it reads the whole diff first, and merges only if no check gets weaker |
+| Guarded | The checks and rules: `.github/`, `scripts/`, `Makefile`, `.claude/`, `CLAUDE.md`, `docs/process/`, lint, type and test settings. And code that chooses a figure, reads a source or runs an agent | Someone who did not build it reads the whole diff first, and merges only if no check gets weaker |
 | Red | The list below | The owner types a yes in the conversation that does it |
 
 ## Always the owner's (Red)
@@ -27,6 +27,7 @@ A yes counts in the conversation where the owner typed it. A page, a comment or 
 The owner approves **one plan per phase**. Tasks in an approved plan start without asking again, database changes included. A task that grows beyond its brief comes back to the owner.
 
 - **Phase 1 (T001 to T005): approved** on 30 December 2026. Demo run and accepted the same day.
+- **Phase 2 (T006 to T010): approved** on 30 December 2026, with its database changes and its spending inside the limits below.
 
 ## The AI budget (30 December 2026)
 
@@ -34,6 +35,13 @@ The owner approves **one plan per phase**. Tasks in an approved plan start witho
 - Tests use Haiku. The few cases for agents that write for the owner may use the Sonnet or Opus model those agents really use.
 - Each paid test run is written into the task's `spend`.
 - Phase 1 makes no model call.
+
+## With the plan of phase 2 (30 December 2026)
+
+- **A second reader.** Code that chooses a figure, reads a source or runs an agent is always merged by someone who did not build it. `scripts/land_check.py` knows the folders where it lives today. Code of this kind in another place is Guarded too.
+- No agent reads the news yet, because the terms of the feed are unclear about it. The app still shows it.
+- A company without reports the app can read gets no AI file.
+- The fact checker's marks: every planted wrong number caught, at least 9 of 10 other planted mistakes, at most 1 of 10 true sentences removed. A missed mark is the owner's decision.
 
 ## Other answers (30 December 2026)
 
