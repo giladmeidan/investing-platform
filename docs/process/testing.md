@@ -1,0 +1,40 @@
+# Testing
+
+An agent's claim is not evidence. Command output is.
+
+## One gate
+
+`make verify` runs every check in order and stops at the first failure. CI runs the same command on each pull request as the job `verify`, and that run is the evidence. While building, run only the checks for what you changed.
+
+| Check | From |
+|---|---|
+| Format, lint, types | T001 |
+| Task files are valid | T001 |
+| Secret and private-content scan | T001 |
+| Unit tests | T001 |
+| Tests against a real PostgreSQL | T002 |
+| API types are up to date | T002 |
+| Web build and one browser journey | T002 |
+| Recorded model answers | T006 |
+
+A check that does not exist yet is not listed as passed.
+
+## Rules
+
+- Test a behaviour once, at the lowest level that proves it.
+- Tests use fakes and samples. The gate blocks the network for them.
+- A real source is tried by hand, and the output goes in the task file.
+- A test is never skipped, loosened or deleted to get green.
+- Calculations are tested with figures worked out by hand, including negative, zero and missing ones.
+
+## Evidence in a task file
+
+One entry per criterion, with the unedited lines that prove it:
+
+```
+AC2: <the criterion in a few words>
+$ <the command>
+<the lines that prove it>
+```
+
+If something could not be run, write `unverified` and why.

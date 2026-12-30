@@ -1,0 +1,28 @@
+# Secrets and private settings
+.env
+.env.*
+!.env.example
+*.local.yaml
+*.local.json
+
+# Data stays on this computer
+/data/
+*.sqlite*
+*.dump
+
+# Python
+__pycache__/
+.venv/
+.mypy_cache/
+.pytest_cache/
+.ruff_cache/
+
+# Web
+node_modules/
+.next/
+playwright-report/
+test-results/
+
+.DS_Store
+.claude/worktrees/
+.claude/settings.local.json

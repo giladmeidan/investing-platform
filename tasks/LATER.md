@@ -1,0 +1,10 @@
+# Later
+
+Work put off on purpose. Each entry names what brings it back. Whoever writes a brief takes in the entries that belong to it.
+
+- **Companies that report in `ifrs-full`.** When one is on the owner's list.
+- **Hooks that refuse risky commands.** When sessions often run on the owner's Mac.
+- **Splitting CI into parallel parts.** When the gate takes longer than 10 minutes.
+- **Traces and dashboards for agent runs (OpenTelemetry, Grafana).** With T007, the first scheduled runs.
+- **Search by meaning (pgvector).** When Ask cannot find what is in the files.
+- **Sign-in and cloud hosting.** When the owner wants to use it away from the Mac.
