@@ -503,6 +503,17 @@ def test_a_sentence_at_the_end_of_many_pages_stays() -> None:
         '<p style="color:hsl(0, 0%, 100%)">X</p>',
         '<p style="font:0/0 a">X</p>',
         '<p style="display:/**/none">X</p>',
+        '<p style="color: rgb(255 255 255)">X</p>',
+        '<p style="color: rgb(0 0 0 / 0)">X</p>',
+        '<p style="filter:opacity(0)">X</p>',
+        '<p style="content-visibility:hidden">X</p>',
+        '<p style="scale:0">X</p>',
+        '<p style="transform:translateX(-9999px)">X</p>',
+        "<style>@media screen and (min-width:1px){.ms{display:none}}</style><p class='ms'>X</p>",
+        "<style>.y .x{display:none}</style><div class='y'><div><p class='x'>X</p></div></div>",
+        "<style>div > p.x{display:none}</style><div><p class='x'>X</p></div>",
+        "<style>[data-x]{display:none}</style><p data-x='1'>X</p>",
+        "<details>X<p>X</p></details>",
         "<style>@media screen{.ms{display:none}} .b{color:red}</style><p class='ms'>X</p>",
         '<p style="position:absolute;clip:rect(0,0,0,0)">X</p>',
         '<style>#x{display:none}</style><p id="x">X</p>',
@@ -518,6 +529,11 @@ def test_more_ways_to_hide(hidden: str) -> None:
     [
         '<style>@media print{.a{display:none}}</style><p class="a">SEEN</p>',
         '<style>.menu .a{display:none}</style><p class="a">SEEN</p>',
+        '<style>.menu .a{display:none}</style><p class="menu"></p><p class="a">SEEN</p>',
+        '<style>@media (max-width:600px){.a{display:none}}</style><p class="a">SEEN</p>',
+        "<details open><p>SEEN</p></details>",
+        "<details><summary>SEEN</summary></details>",
+        '<p style="transform:translate(-50%, 10px);filter:opacity(0.8)">SEEN</p>',
         '<style>.d{background-color:#036}</style><div class="d">'
         '<p style="color:#fff">SEEN</p></div>',
         '<div style="color:white"><p style="color:#000">SEEN</p></div>',
@@ -833,14 +849,31 @@ def test_a_page_that_is_no_report_is_an_odd_answer() -> None:
         assert caught.value.problem == "odd"
 
 
-def test_a_part_that_holds_the_title_of_a_part_not_found_is_not_found_either() -> None:
-    risks = b("Risk Factors") + words("Risk")
-    found = parts("10-K", WHOLE[0], risks, *WHOLE[2:])
+@pytest.mark.parametrize("contents", ["", CONTENTS])
+@pytest.mark.parametrize(
+    "title",
+    [
+        b("Risk Factors"),
+        p("Risk Factors"),
+        b("Risks Related to Our Business"),
+        b("Summary of Risk Factors"),
+    ],
+)
+def test_a_part_that_runs_past_a_part_not_found_is_not_found_either(
+    contents: str, title: str
+) -> None:
+    found = parts("10-K", contents, WHOLE[0], title + words("Risk"), *WHOLE[2:])
     assert states(found) == {
         "business": "not_found",
         "risks": "not_found",
         "management": "found",
     }
+
+
+def test_a_section_named_like_a_part_not_found_does_no_harm() -> None:
+    view = WHOLE[3] + b("Our Business") + words("Shops")
+    found = parts("10-K", *WHOLE[1:3], view, WHOLE[4])
+    assert states(found) == {"business": "not_found", "risks": "found", "management": "found"}
 
 
 def test_a_later_section_under_the_name_of_its_item_is_not_the_item() -> None:

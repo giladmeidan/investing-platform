@@ -51,7 +51,7 @@ Choices and differences from the brief:
 - A stored text is read again only when `RULES` rises. That makes a new edition; the old one keeps its numbers.
 - A part is "elsewhere" when its few words only say where the text is. The app does not follow that.
 - A raised note number is written [3], because (3) means minus 3 in a report. An empty table cell stays empty, so each value keeps its column.
-- An unclear beginning or end means "not found". So does an item under a title of the company's own.
+- An unclear beginning or end means "not found". So does an item under a title of the company's own, and a part that runs past the place of one that was not found.
 - A page under 20,000 characters with none of the parts is an odd answer, and the last text stays.
 - The limits that decide what a part is (such as 2,000 characters for a reference) are constants beside the rules, not settings: a change of one needs a new edition.
 - `floor/core/once.py` replaces `lru_cache` for the three readers. When the first calls came together, each made a reader with its own pace.
@@ -88,23 +88,43 @@ Not done: no real report was opened in the app itself, only in its reader. That 
 
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
-Commit 3ed3e3c, 30 December 2026, cloud machine, a throw-away copy (ports 8171/3171, not `make start`): invented samples, own pages, and a local fake SEC with the tests' placeholder contact. No real report was read here. Screens: `/mnt/project-files/screens/T007/` (1280 and 390: no sideways scroll, no console errors, keyboard reaches the parts).
+AC1 to AC7: commit 81bd8e8, 30 December 2026, cloud machine, images built from it, a throw-away copy (ports 8171/3171, not `make start`): invented samples, own pages, a local fake SEC. No real report was read here. First seen at 3ed3e3c. Screens from then: `/mnt/project-files/screens/T007/`.
 
-AC1: met on the samples; a wrong end on one page of my own.
-`GET /companies/AAPL/texts/annual?part=` gives business sentences 1-12, risks 20-39, management 50-63, no gaps, no contents or page-number lines, as the page itself. KO 10-Q: management 5-24.
-Wrong: Item 1, then a bold `Risk Factors` without a number, 25 paragraphs, `Item 1B`: `business found 51` holds all the risks.
-AC2: met on the sample. TSEM 20-F: `business 20-34` (item 4), `risks 1-19` (heading `D. Risk Factors`), `management 40-54` (item 5).
-AC3: met. Two rival `Item 1A`: `risks not_found 0`. `incorporated by reference to Exhibit 13`: `management elsewhere 1`. No headings: all `not_found`. Three odder references ("Please turn to the Financial Review ...") give `not_found`, not a guess. The screen says which.
-AC4: met. 121 passage links all start with the report's address. In Chromium, with the sample served at that address, clicked links land with the passage in the window (`hash "#i2"`, `top 399` of 800; 20-F by text only).
-Read again: same 171 number/text rows, also after 8 refreshes at once and as a new edition; the old edition keeps its numbers.
-AC5: not met. A newer report answered 403, 429, 500, 503, 404, slow, trickled, cut (with and without length), over the size limit, gzip bomb, bad or cut gzip, redirect, empty, binary, PDF, dropped: each kept `shown=2026-11-03` with 14/21/15 passages and set `refused`, `unreachable` or `odd`; the screen says so. Other requests answered in under 0.03 s meanwhile.
-Fails: status 200 with a whole HTML page that is no report (`<h1>Your Request Originates from an Undeclared Automated Tool</h1>`): `{"problem":null}`, the new filing is stored with all three parts `not_found`, it replaces the old text on the screen, and with the SEC well again `archive requests=0`: never read again.
-AC6: not met. Script and link tricks do nothing: `injected elements 0`, `dialogs 0`, every link goes to the report, tags show as text. Sample: no `SECRET` text. On my page 27 of 35 hiding ways are left out; these 8 are shown as passages:
-`transform:scale(0)`, `clip-path:inset(100%)`, `color:hsl(0,0%,100%)`, `font:0/0 a`, `display:/**/none`, a `[data-x]{display:none}` rule, an `@media screen{.ms{display:none}}` rule, a closed `<details>`. (Chromium hides them: computed style or `innerText`.)
-AC7: not met. Contact: every request to the fake SEC had `research-floor <contact>`; with an empty contact or a name only, `no_contact` and `requests at SEC=0`. Pace, warm app: `gaps 0.25 s`, at most 4-5 in 1 s.
-Fails after a restart of the API: refresh and texts/refresh of AAPL, KO, TSEM at once gives `10 requests in 1s`, gaps 0.00-0.04 s (17 requests: 11 in 1 s). Likely cause: `get_company_reports` (`lru_cache`) builds one reader, each with its own pace, per simultaneous first call.
-Written by the builder, after the fixes (b7ab95f):
-AC5, AC7 now met: 12 first calls at once against a local server: `18 requests, smallest gap 0.25 s, most in 1 s: 5, all with contact: True`; its "Undeclared Automated Tool" page gives `odd: the page is too short for a report`. AC6: six of the eight ways are now left out, each with a test. A closed `<details>` and rules by attribute are not, see `LATER.md`. AC1: a part that holds the title of a part not found is now "not found" too.
+AC1: not met. The samples are right, and the case first seen is fixed only where the contents are a table. Where they are plain lines, or the risks have another title, business still says `found` and holds all the risks.
+- AAPL business found passages 14 sentences 1-12, missing []  (risks 20-39, management 50-63; KO 10-Q 5-24)
+- own page: Item 1, bold "Risk Factors" with no number, 25 paragraphs, Item 1B; through the API:
+- contents as a table: business: not_found 0  risks: not_found 0  management: found 20
+- contents as lines:  business: found 51 heading='Item 1. Business'  risks: not_found 0
+- no contents, title "Risks Related to Our Business": business found 51 ; risks not_found 0
+AC2: met on the sample and an own 20-F page. First failed only on the evidence shown here.
+- TSEM business found passages 16 sentences 20-34  (heading 'ITEM 4. INFORMATION ON THE COMPANY')
+- TSEM risks found passages 19 sentences 1-19    (heading 'D. Risk Factors')
+- TSEM management found passages 15 sentences 40-54 (heading 'ITEM 5. OPERATING AND FINANCIAL REVIEW AND PROSPECTS')
+- own page: risks found, 'D. Risk Factors', 1-25; business found, Item 4, 26-50; management found, Item 5, 51-70
+AC3: met. First failed only on the evidence shown here. Two rival `Item 1A`, a reference to an exhibit, a 10-Q that points to the annual report:
+- AAPL risks: not_found 0 heading=''
+- AAPL management: elsewhere 1: 'The information required by this item is incorporated by reference to Exhibit 13, our annu'
+- KO  risks: elsewhere 1: 'There have been no material changes to the risk factors disclosed in our annual report on '
+AC4: met. Links, 24 refreshes at once, then a click in Chromium with the sample served at the SEC's address:
+- passage links 121 to the report in the SEC archive 121
+- 24 x HTTP 200; 121 rows of report, number, kind, text hash, anchor: same-numbers-and-texts
+- link text "15" .../aapl-20270925.htm#i2:~:text=The%20invented%2  -> { hash: '#i2', top: 381, h: 800 }
+AC5: met. First failed: a 200 page that is no report replaced the text. Now a newer report answered so, or 403, slow, cut, PDF:
+- block | {"problem":"odd"}   | try= odd   newest= 2027-11-03 shown= 2026-11-03 busi 14, risk 21, mana 15
+- 403  | {"problem":"refused"} | try= refused shown= 2026-11-03 (slow: unreachable after 6.2s; cut, pdf: odd)
+- SEC well again: ok | {"problem":null} | try= None newest= 2027-11-03 shown= 2027-11-03 | asked=1
+- screen: "Reading the 10-K filed 3 Nov 2027 failed. [...] What you can read is from before."
+By design, a page over 20,000 characters with no part is taken as a report (seen at 26,911, all `not_found`).
+AC6: not met. Links and scripts do nothing (first run), and six of the eight ways first shown are now left out. Hidden text still shows: the two left on purpose (`LATER.md`), and others that list does not name.
+- own page of 35 hiding ways, through the API: shown HID: ['HID29', 'HID30'] (closed <details>, attribute rule)
+- SHOWN: color: rgb(255 255 255) | filter:opacity(0) | content-visibility:hidden | scale:0
+- SHOWN: transform:translateX(-9999px) | @media screen and (min-width:1px) rule | nested rule .y .x
+- Chromium on the first five of these: color=rgb(255, 255, 255); filter=opacity(0); left=-9991
+AC7: met. First failed after a restart (10 requests in 1 s). Now three restarts of the API, each then 12 first calls at once, fake SEC:
+- trial 1: requests 20, smallest gap 0.246 s, most in any 1 s: 5
+- trial 2: requests 20, smallest gap 0.230 s, most in any 1 s: 5  (trial 3: 0.244 s, 5)
+- user agents {'research-floor reader@floor.example'}
+- contact='' and contact='Reader Only': {"problem":"no_contact"}, requests at fake SEC=0
 AC8: 237 real reports of 237 companies in five sets, read on the owner's Mac. Each unseen set was run once with frozen code, and every part was judged against the page by the session on the Mac, with a script of its own and by eye where they disagreed. Then its faults were fixed.
 ```
 set (first run)      files all right   parts   wrong   missed though it has a heading
@@ -118,13 +138,13 @@ all, at b7ab95f      194 of 237 (82%)          0 known
 So not met to the letter: 5 wrong parts turned up in unseen reports before the last round, and all are fixed. In the last round, 0 of 82. A wrong part in a report not tried yet is still possible. By form in E: 10-K 10 of 10, 10-Q 6 of 8, 20-F 10 of 12. The rest are honest misses: mostly 20-F reports whose items stand only in a table of page numbers.
 AC9: met. The table with the measured lengths and the corrected costs is in `docs/plan/phase-2.md`: a usual company 0.16 USD, 0.29 with a revision, the longest seen 0.49.
 
-Also tried: Refresh while the SEC stalls (button disabled, then "did not answer in time"); a 1,800-passage risks part (read 1.7 s, page 0.7 s, wide table scrolls inside itself); restart keeps 1800 passages, numbers 301-2100; API stalled shows loading, then the error, then recovers by itself.
-Done-list: CI on PR 11 `SUCCESS`; migration 0006 ran on an empty database and on one at 0005, and drops nothing on upgrade. Open: the majors above. Minor: the reading rules' thresholds (`ONLY_A_REFERENCE`, `RIVAL`, `MOVED`) are constants, not settings; `/reports/quarterly` with no later 10-Q says "Refresh ... reads it".
+Also tried: Refresh while the SEC stalls (button disabled, then "did not answer in time"); a 1,800-passage risks part (read 1.7 s, page 0.7 s, wide table scrolls inside itself); restart keeps 1800 passages, numbers 301-2100; API stalled shows loading, then the error, then recovers by itself. At 81bd8e8: a bold `Our Business` or `Business` inside item 7, with no Item 1 heading, makes a right management `not_found` (without it: `found 26`).
+Done-list: CI at 81bd8e8 `verify completed success`; migration 0006 is unchanged since 3ed3e3c, where it ran on an empty database and on one at 0005. Open: AC1, AC6. Minor: the reading rules' thresholds (`ONLY_A_REFERENCE`, `RIVAL`, `MOVED`, `A_REPORT`, `A_SECTION`) are constants, not settings; `/reports/quarterly` with no later 10-Q says "Refresh ... reads it".
 
 ## Outcome
 A company's latest annual and quarterly report can be read inside the app: the business, the risks and management's view, in numbered passages that open in the original. A part that is not clearly there says so.
 
 - **For T008:** any part can be missing, so the analyst must work without it. The numbers of passages never change inside an edition. Tables are text with `|` between the columns.
 - **Costs:** a usual company has half the text that the plan assumed, but the price of a file hardly changes, because Sonnet's writing is most of it.
-- **In `LATER.md`:** reports without item headings, one kind of page footer, two rare ways to hide text.
+- **In `LATER.md`:** reports without item headings, one kind of page footer, rarer ways to hide text.
 - **Learned:** samples that we make ourselves show almost none of the faults. Each new set of real reports did, until the fifth.

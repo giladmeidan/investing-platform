@@ -11,9 +11,12 @@ from typing import Literal
 NUMBER = re.compile(r"(-?\d{0,7}(?:\.\d{1,9})?)(px|pt|em|rem|%|in|cm|mm|pc)?")
 HEX = re.compile(r"#([0-9a-f]{3}|[0-9a-f]{6})")
 HSL = re.compile(r"hsla?\([\d.]{1,8}(?:deg)?,?[\d.]{1,8}%,?([\d.]{1,8})%.{0,12}\)")
-SCREEN = re.compile(r"@media\s*(only\s+)?(screen|all)\s*")
-RGB = re.compile(r"rgba?\((\d{1,3}),(\d{1,3}),(\d{1,3})(?:,([\d.]{1,8}))?\)")
-SELECTOR = re.compile(r"([a-z][a-z0-9]*)?([.#][\w-]+)?")
+SCREEN = re.compile(
+    r"@media\s*((only\s+)?(screen|all))?(\s*and)?\s*(\(\s*min-width\s*:\s*(\d{1,4})(\.\d+)?px\s*\))?\s*"
+)
+WIDE = 1280  # pixels of a usual screen
+RGB = re.compile(r"rgba?\((\d{1,3}),(\d{1,3}),(\d{1,3})(?:[,/]([\d.]{1,8})%?)?\)")
+SELECTOR = re.compile(r"([a-z][a-z0-9]*)?([.#][\w-]+|\[[\w-]+\])?")
 LIGHT = 0xF0  # a colour with all three parts at least this is white to the eye
 UNREADABLE = 2  # smaller letters than this, in points or pixels, are as good as hidden
 FAR_AWAY = -999
@@ -78,6 +81,7 @@ def look_of(style: str) -> Look:
     said: dict[str, str] = {}
     for one in re.sub(r"/\*.*?\*/", "", style.lower()).split(";"):
         name, _, value = one.partition(":")
+        value = re.sub(r"(?<=[\d%])\s+(?=[\d.])", ",", value)  # "rgb(255 255 255)"
         said[name.strip()] = re.sub(r"\s+", "", value).removesuffix("!important")
     return Look(
         hidden=is_hidden(said),
@@ -104,6 +108,14 @@ def is_hidden(said: dict[str, str]) -> bool:
         for name in ("height", "width", "max-height", "max-width"):
             if (size := number(said.get(name, ""))) and size[0] == 0:
                 return True
+    if re.search(r"opacity\((0|0?\.0+|0%)\)", said.get("filter", "")):
+        return True
+    if said.get("content-visibility") == "hidden" or number(said.get("scale", "")) == (0, ""):
+        return True
+    if re.search(
+        r"translate(x|y|3d)?\((0,)?-\d{4}|translate[xy]?\(-?[1-9]\d00%", said.get("transform", "")
+    ):
+        return True
     if re.search(r"scale[xy]?\(0*\.?0*[,)]", said.get("transform", "")):
         return True
     if re.match(r"inset\((100|[5-9]\d)(\.\d+)?%\)|circle\(0", said.get("clip-path", "")):
@@ -174,17 +186,17 @@ def breaks(said: dict[str, str], where: str) -> bool:
 
 
 def rules_of(css: str) -> dict[str, str]:
-    """The simple rules of a style block: for a tag, a class, a name, or a tag with one of those.
+    """The simple rules of a style block: for a tag, a class, a name, an attribute, or a tag with
+    one of those, also inside another one (".menu .item").
 
-    Rules for some places only (".menu .item"), and those for paper or for some sizes of a
-    screen, are left out.
+    Longer ones, and those for paper or for some sizes of a screen, are left out.
     """
     css = re.sub(r"/\*.*?(\*/|\Z)", "", css, flags=re.DOTALL)
     rules: dict[str, str] = {}
     at = 0
     while (begins := css.find("{", at)) >= 0 and len(rules) < MANY_RULES:
         names = css[at:begins].rpartition(";")[2].strip("} \t\r\n").lower()
-        if SCREEN.fullmatch(names):
+        if (media := SCREEN.fullmatch(names)) and int(media[6] or 0) <= WIDE:
             at = begins + 1  # its rules hold for the reader's screen
             continue
         if names.startswith("@"):
@@ -199,18 +211,42 @@ def rules_of(css: str) -> dict[str, str]:
         if ends < 0:
             break
         for name in names.split(",")[:100]:
-            if (name := name.strip()) and SELECTOR.fullmatch(name):
+            name = " ".join(name.replace(">", " ").split())
+            if name and len(name.split()) <= 2 and all(map(SELECTOR.fullmatch, name.split())):
                 rules[name] = f"{rules.get(name, '')};{css[begins + 1 : ends]}"[-2000:]
         at = ends + 1
     return rules
 
 
-def ruled(rules: dict[str, str], tag: str, given: dict[str, str]) -> str:
-    """All that is said about an element, the strongest last."""
-    found = [rules.get(tag, "")]
-    names = [f".{name}" for name in given.get("class", "").lower().split()[:20]]
+def names_of(tag: str, given: dict[str, str]) -> list[str]:
+    """The names by which a rule can mean an element, the strongest last."""
+    names = [f"[{name}]" for name in given if name not in ("class", "id", "style")][:20]
+    names += [f".{name}" for name in given.get("class", "").lower().split()[:20]]
     if place := given.get("id", "").lower():
         names.append(f"#{place}")
-    for name in names:
-        found += [rules.get(name, ""), rules.get(tag + name, "")]
-    return ";".join([*(one for one in found if one), given.get("style", "")])
+    return [tag, *(one for name in names for one in (name, tag + name))]
+
+
+class Rules:
+    """All rules that the page has given so far."""
+
+    def __init__(self) -> None:
+        self.plain: dict[str, str] = {}
+        self.inside: dict[str, list[tuple[str, str]]] = {}  # for each name: inside what, and what
+        self.outer: set[str] = set()
+
+    def add(self, css: str) -> None:
+        for name, said in rules_of(css).items():
+            outer, _, inner = name.rpartition(" ")
+            if not outer:
+                self.plain[inner] = said
+            elif len(found := self.inside.setdefault(inner, [])) < 100:
+                found.append((outer, said))
+                self.outer.add(outer)
+
+    def on(self, names: list[str], around: frozenset[str], own: str) -> str:
+        """All that is said about an element, the strongest last."""
+        found = [self.plain[name] for name in names if name in self.plain]
+        for name in names if self.inside else ():
+            found += [said for outer, said in self.inside.get(name, ()) if outer in around]
+        return ";".join([*found, own])

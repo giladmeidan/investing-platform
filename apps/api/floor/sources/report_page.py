@@ -15,12 +15,15 @@ from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
 
-from floor.sources.report_style import PLAIN, Line, color_of, look_of, ruled, rules_of
+from floor.sources.report_style import PLAIN, Line, Rules, color_of, look_of, names_of
 from floor.sources.report_tables import HEADING_CHARS, Block, Table, blocks_of, is_mark
 
 BLOCKS = frozenset(
-    "address article aside blockquote body center dd div dl dt fieldset footer form h1 h2 h3 h4 h5 "
-    "h6 header html li main nav ol p pre section table tbody td tfoot th thead tr ul".split()
+    (
+        "address article aside blockquote body center dd details div dl dt fieldset footer "
+        "form h1 h2 h3 h4 h5 h6 header html li main nav ol p pre section summary table tbody "
+        "td tfoot th thead tr ul"
+    ).split()
 )
 HEADINGS = frozenset("h1 h2 h3 h4 h5 h6".split())
 INLINE = frozenset("span font b i u a strong em sup sub small big".split())
@@ -75,17 +78,20 @@ class Page:
 class Element:
     tag: str = ""
     hidden: bool = False
+    closed: bool = False  # only its title can be seen, until a click
     sizeless: bool = False
     color: str = "other"
     dark: bool = False  # what it stands on: white text can be seen there
     bold: bool = False
     raised: bool = False
     line: Line | None = None  # where on the page it stands, if each printed line has a place
+    around: frozenset[str] = frozenset()  # it and those it is in, as far as the rules name them
 
     @property
     def is_seen(self) -> bool:
         return not (
             self.hidden
+            or self.closed
             or self.sizeless
             or self.color == "clear"
             or (self.color == "white" and not self.dark)
@@ -167,7 +173,7 @@ class Reader(HTMLParser):
         self.waiting: list[str] = []  # named places before any text
         self.newlines = 0
         self.link: str | None = None
-        self.rules: dict[str, str] = {}  # what the page's own style says
+        self.rules = Rules()  # what the page's own style says
         self.css: list[str] | None = None  # while a style block is being read
         self.whole = False
 
@@ -183,7 +189,11 @@ class Reader(HTMLParser):
         given = {name: value or "" for name, value in attrs}
         self.end_open(tag)
         above = self.stack[-1] if self.stack else OUTSIDE
-        style = ruled(self.rules, tag, given) if self.rules else given.get("style", "")
+        style, around = given.get("style", ""), above.around
+        if self.rules.plain or self.rules.inside:
+            names = names_of(tag, given)
+            style = self.rules.on(names, around, style)
+            around |= self.rules.outer.intersection(names)
         look = look_of(style) if style else PLAIN
         color = look.color or (color_of(given.get("color", "").lower()) if tag == "font" else None)
         dark = look.dark
@@ -195,13 +205,19 @@ class Reader(HTMLParser):
             sizeless = look.size == "none"
         element = Element(
             tag=tag,
-            hidden=above.hidden or tag in NEVER_SHOWN or "hidden" in given or look.hidden,
+            hidden=above.hidden
+            or tag in NEVER_SHOWN
+            or "hidden" in given
+            or look.hidden
+            or (above.closed and tag != "summary"),
             sizeless=sizeless,
             color=color or above.color,
             dark=above.dark if dark is None else dark,
             bold=bold if look.bold is None else look.bold,
             raised=above.raised or tag == "sup" or look.raised,
             line=look.line or above.line,
+            around=around,
+            closed=tag == "details" and "open" not in given,
         )
         if tag == "style":
             self.css = []
@@ -257,7 +273,7 @@ class Reader(HTMLParser):
         if tag in ("html", "body"):
             self.whole = True
         if tag == "style" and self.css is not None:
-            self.rules |= rules_of("".join(self.css))
+            self.rules.add("".join(self.css))
             self.css = None
         if not self.open[tag]:
             return

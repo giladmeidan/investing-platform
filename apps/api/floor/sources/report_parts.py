@@ -537,6 +537,7 @@ class Stretch(NamedTuple):
     end: int | None  # None: not clear
     size: int
     sure: bool  # it has the item's own title
+    next: str | None  # the item that ends it
 
 
 def end_of(groups: list[Group], at: int, places: list[str]) -> int | None:
@@ -585,7 +586,9 @@ def stretches_of(
             is_clear = False
         size = size_of(page.blocks, mine[0].after, stop) + len(mine[0].rest)
         found.setdefault(group.key, []).append(
-            Stretch(mine, stop if is_clear else None, size, mine[0].sure)
+            Stretch(
+                mine, stop if is_clear else None, size, mine[0].sure, target.key if target else None
+            )
         )
     return found, repeated
 
@@ -600,15 +603,6 @@ def chosen(mine: list[Stretch]) -> Stretch | None:
     if any(one is not best and one.size > max(SMALL, best.size * RIVAL) for one in mine):
         return None
     return best if best.end is not None else None
-
-
-def holds(title: str, stretch: Stretch, page: Page) -> bool:
-    end = stretch.end or 0
-    for at in range(stretch.marks[0].after, end):
-        block = page.blocks[at]
-        if block.kind == "heading" and is_only_title(title, plain(block.text)):
-            return size_of(page.blocks, at + 1, end) > ONLY_A_REFERENCE
-    return False
 
 
 NEXT_PART = re.compile(r"PARTS? (IV|I{1,3})\b")
@@ -669,6 +663,40 @@ def part_of(
     )
 
 
+def parts_of(
+    picked: dict[PartName, Stretch | None], page: Page, heads: set[int]
+) -> dict[PartName, Part]:
+    """Their passages are numbered in the order of the report."""
+    parts: dict[PartName, Part] = {}
+    number = 1
+    for name in sorted(picked, key=lambda one: (s := picked[one]) and s.marks[0].at or 0):
+        parts[name] = part_of(name, picked[name], page, heads, number)
+        number += len(parts[name].passages)
+    return parts
+
+
+def swallowed(
+    parts: dict[PartName, Part],
+    picked: dict[PartName, Stretch | None],
+    wanted: dict[PartName, str],
+    order: tuple[Item, ...],
+) -> list[PartName]:
+    """Parts that run past the place of another one, which was not found. Its text may be in them,
+    under a title without the item's number."""
+    places = [item.key for item in order]
+    missing = [
+        places.index(wanted[name]) for name, one in parts.items() if one.state == "not_found"
+    ]
+    found = []
+    for name, stretch in picked.items():
+        if stretch is None or stretch.next is None or parts[name].state != "found":
+            continue
+        first, last = places.index(wanted[name]), places.index(stretch.next)
+        if any(first < one < last for one in missing):
+            found.append(name)
+    return found
+
+
 def text_of(form: str, body: bytes, seconds: float = 60) -> ReportText:
     """The parts of one report. Raises SourceError for a page that is not a whole report, or that
     takes longer than `seconds` to read."""
@@ -686,18 +714,10 @@ def text_of(form: str, body: bytes, seconds: float = 60) -> ReportText:
     stretches, repeated = stretches_of(marks, page, order)
     heads |= repeated
     picked = {name: chosen(stretches.get(key, [])) for name, key in wanted.items()}
-    for name in [name for name, stretch in picked.items() if stretch is None]:
-        # Its title without its number, inside another part: that one holds two.
-        title = next(item.title for item in order if item.key == wanted[name])
-        for other, stretch in picked.items():
-            if stretch and stretch.end and holds(title, stretch, page):
-                picked[other] = None
-    parts: dict[PartName, Part] = {}
-    number = 1
-    # Numbered in the order of the report.
-    for name in sorted(picked, key=lambda one: (s := picked[one]) and s.marks[0].at or 0):
-        parts[name] = part_of(name, picked[name], page, heads, number)
-        number += len(parts[name].passages)
+    parts = parts_of(picked, page, heads)
+    for name in swallowed(parts, picked, wanted, order):
+        picked[name] = None
+    parts = parts_of(picked, page, heads)
     size = sum(len(block.text) for block in page.blocks)
     if size < A_REPORT and all(part.state == "not_found" for part in parts.values()):
         # Such as a page that says why the site does not answer.
