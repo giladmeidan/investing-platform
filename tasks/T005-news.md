@@ -4,7 +4,7 @@ title: Read recent news per company
 phase: 1
 track: full
 depends: T004
-status: planned
+status: building
 branch: task/T005-news
 pr:
 done:
@@ -37,6 +37,17 @@ Article text, summaries, sentiment, ranking by AI, market-wide news, Hebrew sour
 6. Only `http` and `https` links are stored.
 7. When the source fails or its limit is reached, the last items stay with their date and the page says so.
 8. The demo guide was followed from a clean clone, word for word.
+
+### Design, after reading the code (30 December 2026)
+Step 1 needs no source. Step 2 is the real reader, once the comparison is finished.
+- `sources/news.py`, like `sources/prices.py`: `Story` (headline, publisher, url, published_at in UTC), `NewsProblem` (`unreachable`, `refused`, `odd`), `NewsError`, and the interface `News` with `source` and `about(ticker, name) -> tuple[Story, ...]`. An empty answer is a good answer.
+- `sources/news_rules.py`: pure rules every reader uses. Text: control and invisible direction marks out, spaces joined, limited length, otherwise unchanged; empty is no story. Link: `http` or `https` with a host, no user name, no spaces or control signs. Time: with a zone, never in the future (small allowance). A bad story is left out and counted in the log; when every story of a non-empty answer is bad, the answer is `odd`.
+- Migration `0004_news.py`: `news` (company, source, headline, publisher, url, published_at, read_at; one row per company and url; the database refuses other links too) and `news_readings` (one per company: source, read_at, tried_at, problem). Nothing is deleted.
+- `companies/news_reading.py`: a refresh stores all of a reading or nothing, holds no transaction while the source answers, and keeps the old rows after a problem.
+- `companies/news_page.py`: newest first, only the last `news_days` (90), at most `news_shown` (20). One story once: the same link, or the same headline (capitals, spaces and punctuation aside) within `news_double_days` (3); the earliest stays.
+- `GET /companies/{ticker}/news`, `POST /companies/{ticker}/news/refresh`; the Refresh button and `make refresh` read news too. A problem with one source never stops another.
+- The company page gets a News part: headline as plain text and link (new tab, `noreferrer`), publisher, time, where it is from and when it was read; the failure line of the prices; "No recent news found" only after a good reading, "not read yet" before one.
+- The fake, `NEWS_INVENTED` (`FLOOR_NEWS_INVENTED`), as for prices. It holds a double and a headline with page code. This touches `compose.yaml` and `scripts/test_stack.sh`, so the pull request is **Guarded**.
 
 ### Files likely touched
 `apps/api/` (`sources`, `companies`, a migration), `apps/web/` (company page), `docs/decisions/ADR-004-data-sources.md`, `docs/demo-phase-1.md`, `.env.example`
