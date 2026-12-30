@@ -511,7 +511,12 @@ def test_a_sentence_at_the_end_of_many_pages_stays() -> None:
         '<p style="transform:translateX(-9999px)">X</p>',
         "<style>@media screen and (min-width:1px){.ms{display:none}}</style><p class='ms'>X</p>",
         "<style>.y .x{display:none}</style><div class='y'><div><p class='x'>X</p></div></div>",
-        "<style>div > p.x{display:none}</style><div><p class='x'>X</p></div>",
+        '<p style="color:#ffffff00">X</p>',
+        '<p style="color:rgb(100%,100%,100%)">X</p>',
+        '<p style="opacity:0.001">X</p>',
+        '<p style="translate:-9999px">X</p>',
+        '<p style="transform:translateX(-100vw)">X</p>',
+        '<p style="text-indent:-100em">X</p>',
         "<style>[data-x]{display:none}</style><p data-x='1'>X</p>",
         "<details>X<p>X</p></details>",
         "<style>@media screen{.ms{display:none}} .b{color:red}</style><p class='ms'>X</p>",
@@ -531,6 +536,9 @@ def test_more_ways_to_hide(hidden: str) -> None:
         '<style>.menu .a{display:none}</style><p class="a">SEEN</p>',
         '<style>.menu .a{display:none}</style><p class="menu"></p><p class="a">SEEN</p>',
         '<style>@media (max-width:600px){.a{display:none}}</style><p class="a">SEEN</p>',
+        "<style>.y > .x{display:none}</style><ul class='y'><li><p class='x'>SEEN</p></li></ul>",
+        "<style>.y p{display:none} #k{display:block}</style><ul class='y'><p id='k'>SEEN</p></ul>",
+        '<p style="color:#112233ff;text-indent:-2em;margin-left:-20pt;opacity:.9">SEEN</p>',
         "<details open><p>SEEN</p></details>",
         "<details><summary>SEEN</summary></details>",
         '<p style="transform:translate(-50%, 10px);filter:opacity(0.8)">SEEN</p>',
@@ -916,3 +924,11 @@ def test_a_dash_keeps_its_unit() -> None:
         "<td>Change</td><td>\u2014</td><td>%</td><td>3</td><td>pts.</td>",
     )
     assert blocks(table) == [("table", " | 2026 | 2025\nChange | \u2014% | 3pts.")]
+
+
+def test_a_part_that_holds_other_items_without_their_numbers_is_not_found() -> None:
+    figures = b("Consolidated Financial Statements") + words("Figures")
+    end = b("Item 9A. Controls and Procedures") + p("None.")
+    assert states(parts("10-K", *WHOLE[:4], figures, end))["management"] == "not_found"
+    more = b("Unresolved Staff Comments") + p("None.") + b("Properties") + words("Shops")
+    assert states(parts("10-K", *WHOLE[:2], more, *WHOLE[3:]))["risks"] == "not_found"

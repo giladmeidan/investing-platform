@@ -8,8 +8,10 @@ from dataclasses import dataclass
 from functools import lru_cache
 from typing import Literal
 
-NUMBER = re.compile(r"(-?\d{0,7}(?:\.\d{1,9})?)(px|pt|em|rem|%|in|cm|mm|pc)?")
+NUMBER = re.compile(r"(-?\d{0,7}(?:\.\d{1,9})?)(px|pt|em|rem|%|in|cm|mm|pc|vw|vh)?")
 HEX = re.compile(r"#([0-9a-f]{3}|[0-9a-f]{6})")
+HEX_CLEAR = re.compile(r"#([0-9a-f]{3}0|[0-9a-f]{6}0[0-9a-f])")
+RGB_SHARES = re.compile(r"rgba?\((\d{1,3})%,(\d{1,3})%,(\d{1,3})%\)")
 HSL = re.compile(r"hsla?\([\d.]{1,8}(?:deg)?,?[\d.]{1,8}%,?([\d.]{1,8})%.{0,12}\)")
 SCREEN = re.compile(
     r"@media\s*((only\s+)?(screen|all))?(\s*and)?\s*(\(\s*min-width\s*:\s*(\d{1,4})(\.\d+)?px\s*\))?\s*"
@@ -65,6 +67,8 @@ def is_light(color: str) -> bool | None:
         return all(int(digits[at : at + 2], 16) >= LIGHT for at in (0, 2, 4))
     if found := HSL.fullmatch(color):
         return float(found[1].rstrip(".") or 0) >= 94 if found[1].count(".") < 2 else None
+    if found := RGB_SHARES.fullmatch(color):
+        return all(int(found[at]) >= 94 for at in (1, 2, 3))
     if found := RGB.fullmatch(color):
         return all(int(found[at]) >= LIGHT for at in (1, 2, 3))
     return None
@@ -72,7 +76,9 @@ def is_light(color: str) -> bool | None:
 
 def is_clear(color: str) -> bool:
     found = RGB.fullmatch(color)
-    return color == "transparent" or bool(found and found[4] and found[4].strip("0.") == "")
+    if color == "transparent" or HEX_CLEAR.fullmatch(color):
+        return True
+    return bool(found and found[4] and found[4].strip("0.") == "")
 
 
 @lru_cache(maxsize=20_000)
@@ -99,10 +105,10 @@ def look_of(style: str) -> Look:
 def is_hidden(said: dict[str, str]) -> bool:
     if said.get("display") == "none" or said.get("visibility") in ("hidden", "collapse"):
         return True
-    if (opacity := number(said.get("opacity", ""))) and opacity[0] == 0:
+    if (opacity := number(said.get("opacity", ""))) and opacity[0] < 0.05:
         return True
     for name in ("left", "top", "text-indent", "margin-left", "margin-top"):
-        if (place := number(said.get(name, ""))) and place[0] <= FAR_AWAY:
+        if (place := number(said.get(name, ""))) and is_far(place):
             return True
     if said.get("overflow") == "hidden":
         for name in ("height", "width", "max-height", "max-width"):
@@ -110,10 +116,14 @@ def is_hidden(said: dict[str, str]) -> bool:
                 return True
     if re.search(r"opacity\((0|0?\.0+|0%)\)", said.get("filter", "")):
         return True
+    moved = number(re.split(",", said.get("translate", ""))[0])
+    if moved and is_far(moved):
+        return True
     if said.get("content-visibility") == "hidden" or number(said.get("scale", "")) == (0, ""):
         return True
     if re.search(
-        r"translate(x|y|3d)?\((0,)?-\d{4}|translate[xy]?\(-?[1-9]\d00%", said.get("transform", "")
+        r"translate(x|y|3d)?\((0,)?-\d{4}|translate[xy]?\(-?[1-9]\d0(0%|vw|vh)|translate[xy]?\(-\d{3}r?em",
+        said.get("transform", ""),
     ):
         return True
     if re.search(r"scale[xy]?\(0*\.?0*[,)]", said.get("transform", "")):
@@ -122,6 +132,12 @@ def is_hidden(said: dict[str, str]) -> bool:
         return True
     clip = said.get("clip", "")
     return clip.startswith("rect(") and not re.search(r"[2-9]|1\d|auto", clip)
+
+
+def is_far(place: tuple[float, str]) -> bool:
+    """So far to the left or up that it is off the page."""
+    amount, unit = place
+    return amount <= (-90 if unit in ("em", "rem", "vw", "vh") else FAR_AWAY)
 
 
 def size_of(said: dict[str, str]) -> Literal["none", "relative", "some"] | None:
@@ -211,7 +227,7 @@ def rules_of(css: str) -> dict[str, str]:
         if ends < 0:
             break
         for name in names.split(",")[:100]:
-            name = " ".join(name.replace(">", " ").split())
+            name = " ".join(name.split())
             if name and len(name.split()) <= 2 and all(map(SELECTOR.fullmatch, name.split())):
                 rules[name] = f"{rules.get(name, '')};{css[begins + 1 : ends]}"[-2000:]
         at = ends + 1
@@ -246,7 +262,8 @@ class Rules:
 
     def on(self, names: list[str], around: frozenset[str], own: str) -> str:
         """All that is said about an element, the strongest last."""
-        found = [self.plain[name] for name in names if name in self.plain]
-        for name in names if self.inside else ():
+        found = []
+        for name in names:  # a rule for "#a" counts more than one for "p" inside something
             found += [said for outer, said in self.inside.get(name, ()) if outer in around]
+            found += [self.plain[name]] if name in self.plain else []
         return ";".join([*found, own])

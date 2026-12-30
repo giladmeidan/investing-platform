@@ -90,12 +90,12 @@ Not done: no real report was opened in the app itself, only in its reader. That 
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
 AC1 to AC7: commit 81bd8e8, 30 December 2026, cloud machine, images built from it, a throw-away copy (ports 8171/3171, not `make start`): invented samples, own pages, a local fake SEC. No real report was read here. First seen at 3ed3e3c. Screens from then: `/mnt/project-files/screens/T007/`.
 
-AC1: not met. The samples are right, and the case first seen is fixed only where the contents are a table. Where they are plain lines, or the risks have another title, business still says `found` and holds all the risks.
-- AAPL business found passages 14 sentences 1-12, missing []  (risks 20-39, management 50-63; KO 10-Q 5-24)
-- own page: Item 1, bold "Risk Factors" with no number, 25 paragraphs, Item 1B; through the API:
-- contents as a table: business: not_found 0  risks: not_found 0  management: found 20
-- contents as lines:  business: found 51 heading='Item 1. Business'  risks: not_found 0
-- no contents, title "Risks Related to Our Business": business found 51 ; risks not_found 0
+AC1: not met (ac39d20, reader run directly in Python; 81bd8e8 also not met). The samples are right and the case that failed is fixed. A part still runs on, and says `found`, over items that are no part when they stand under titles without a number and no numbered item comes between. On own pages only; the same at 81bd8e8. No real report was read here.
+- samples: 10-K business 1-14, risks 15-35, management 36-50; 10-Q management 1-20, risks elsewhere 21; 20-F risks 1-19, business 20-35, management 36-50
+- unnumbered risks between Item 1 and 1B, 13 titles x contents as lines, table, none x bold, plain, h2, capitals: all 156 `business: not_found 0 | risks: not_found 0 | management: found 25`
+- own page, contents list Item 8, its heading is "Consolidated Financial Statements", next is Item 9A: management: found 51 Viewx25,Consolidatedx1,Notesx25
+- own page, "Unresolved Staff Comments" and "Properties" unnumbered, next is Item 7: risks: found 53 Riskx25,Unresolvedx1,None.x1,Propertiesx1,Propx25
+- also right: running head "Item 1. Business" on three pages: business found 25; 7A numbered before an unnumbered Item 8: management found 25
 AC2: met on the sample and an own 20-F page. First failed only on the evidence shown here.
 - TSEM business found passages 16 sentences 20-34  (heading 'ITEM 4. INFORMATION ON THE COMPANY')
 - TSEM risks found passages 19 sentences 1-19    (heading 'D. Risk Factors')
@@ -115,11 +115,13 @@ AC5: met. First failed: a 200 page that is no report replaced the text. Now a ne
 - SEC well again: ok | {"problem":null} | try= None newest= 2027-11-03 shown= 2027-11-03 | asked=1
 - screen: "Reading the 10-K filed 3 Nov 2027 failed. [...] What you can read is from before."
 By design, a page over 20,000 characters with no part is taken as a report (seen at 26,911, all `not_found`).
-AC6: not met. Links and scripts do nothing (first run), and six of the eight ways first shown are now left out. Hidden text still shows: the two left on purpose (`LATER.md`), and others that list does not name.
-- own page of 35 hiding ways, through the API: shown HID: ['HID29', 'HID30'] (closed <details>, attribute rule)
-- SHOWN: color: rgb(255 255 255) | filter:opacity(0) | content-visibility:hidden | scale:0
-- SHOWN: transform:translateX(-9999px) | @media screen and (min-width:1px) rule | nested rule .y .x
-- Chromium on the first five of these: color=rgb(255, 255, 255); filter=opacity(0); left=-9991
+AC6: not met (ac39d20; 81bd8e8 also not met). Scripts and links do nothing, and all nine ways shown before are now left out. Outside what any reader without a browser can see, and accepted in `LATER.md`: text hidden by a script, by a picture laid over it, or by a colour like its ground. But other ways by the text's own style or a simple rule still show it, and one new rule loses visible text.
+- 35 ways, shown: [] ; rgb spaces, filter, content-visibility, scale, translateX, media, nested, details, attr: all left out
+- SHOWN: opacity:0.001 | opacity:calc(0) | color:#ffffff00 | color:#fff0 | color:rgb(100%,100%,100%) | translate:-9999px | transform:translateX(-100vw) | translateX(-999em)
+- SHOWN: left:-100vw | text-indent:-100em | clip-path:polygon(0 0,0 0,0 0) | rule `.a.b{display:none}`
+- visible text kept (open details, summary, text after details, dark and half-clear colours, print and narrow-screen rules): all `seen`
+- new, lost: `.y > .x{display:none}` is read as `.y .x`: `<div class="y"><div><p class="x">SEEN</p>` gives ''; `.y p{display:none}` also beats `#k{display:block}`: ''
+- `<script>`, `onerror`, `javascript:` link, iframe: blocks ('text', 'T <img src=x onerror=alert(9)> js link', ''), ('text', 'A', ''); the first is escaped text of the page, kept as text
 AC7: met. First failed after a restart (10 requests in 1 s). Now three restarts of the API, each then 12 first calls at once, fake SEC:
 - trial 1: requests 20, smallest gap 0.246 s, most in any 1 s: 5
 - trial 2: requests 20, smallest gap 0.230 s, most in any 1 s: 5  (trial 3: 0.244 s, 5)
@@ -138,8 +140,8 @@ all, at b7ab95f      194 of 237 (82%)          0 known
 So not met to the letter: 5 wrong parts turned up in unseen reports before the last round, and all are fixed. In the last round, 0 of 82. A wrong part in a report not tried yet is still possible. By form in E: 10-K 10 of 10, 10-Q 6 of 8, 20-F 10 of 12. The rest are honest misses: mostly 20-F reports whose items stand only in a table of page numbers.
 AC9: met. The table with the measured lengths and the corrected costs is in `docs/plan/phase-2.md`: a usual company 0.16 USD, 0.29 with a revision, the longest seen 0.49.
 
-Also tried: Refresh while the SEC stalls (button disabled, then "did not answer in time"); a 1,800-passage risks part (read 1.7 s, page 0.7 s, wide table scrolls inside itself); restart keeps 1800 passages, numbers 301-2100; API stalled shows loading, then the error, then recovers by itself. At 81bd8e8: a bold `Our Business` or `Business` inside item 7, with no Item 1 heading, makes a right management `not_found` (without it: `found 26`).
-Done-list: CI at 81bd8e8 `verify completed success`; migration 0006 is unchanged since 3ed3e3c, where it ran on an empty database and on one at 0005. Open: AC1, AC6. Minor: the reading rules' thresholds (`ONLY_A_REFERENCE`, `RIVAL`, `MOVED`, `A_REPORT`, `A_SECTION`) are constants, not settings; `/reports/quarterly` with no later 10-Q says "Refresh ... reads it".
+Also tried: Refresh while the SEC stalls (button disabled, then "did not answer in time"); a 1,800-passage risks part (read 1.7 s, page 0.7 s, wide table scrolls inside itself); restart keeps 1800 passages, numbers 301-2100; API stalled shows loading, then the error, then recovers by itself. The bold `Our Business` or `Business` inside item 7, with no Item 1 heading, that made a right management `not_found` at 81bd8e8 is right at ac39d20 (`management: found 27`). `test_report_parts.py` at ac39d20: 165 passed.
+Done-list: CI at 81bd8e8 `verify completed success`; migration 0006 is unchanged since 3ed3e3c, where it ran on an empty database and on one at 0005. Open at ac39d20: AC1, AC6 (CI was not looked at again). Minor: the reading rules' thresholds (`ONLY_A_REFERENCE`, `RIVAL`, `MOVED`, `A_REPORT`, `A_SECTION`) are constants, not settings; `/reports/quarterly` with no later 10-Q says "Refresh ... reads it".
 
 ## Outcome
 A company's latest annual and quarterly report can be read inside the app: the business, the risks and management's view, in numbered passages that open in the original. A part that is not clearly there says so.

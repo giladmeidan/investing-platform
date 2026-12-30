@@ -675,14 +675,26 @@ def parts_of(
     return parts
 
 
+def holds(titles: list[str], stretch: Stretch, page: Page) -> bool:
+    end = stretch.end or 0
+    for at in range(stretch.marks[0].after, end) if titles else ():
+        block = page.blocks[at]
+        if block.kind == "heading" and any(
+            is_only_title(title, plain(block.text)) for title in titles
+        ):
+            return size_of(page.blocks, at + 1, end) > ONLY_A_REFERENCE
+    return False
+
+
 def swallowed(
     parts: dict[PartName, Part],
     picked: dict[PartName, Stretch | None],
     wanted: dict[PartName, str],
     order: tuple[Item, ...],
+    page: Page,
 ) -> list[PartName]:
-    """Parts that run past the place of another one, which was not found. Its text may be in them,
-    under a title without the item's number."""
+    """Parts that run past the place of another one, which was not found, or past the title of
+    another item without its number. So the text of two items is, or may be, in them."""
     places = [item.key for item in order]
     missing = [
         places.index(wanted[name]) for name, one in parts.items() if one.state == "not_found"
@@ -692,7 +704,8 @@ def swallowed(
         if stretch is None or stretch.next is None or parts[name].state != "found":
             continue
         first, last = places.index(wanted[name]), places.index(stretch.next)
-        if any(first < one < last for one in missing):
+        skipped = [item.title for item in order[first + 1 : last]]
+        if any(first < one < last for one in missing) or holds(skipped, stretch, page):
             found.append(name)
     return found
 
@@ -715,7 +728,7 @@ def text_of(form: str, body: bytes, seconds: float = 60) -> ReportText:
     heads |= repeated
     picked = {name: chosen(stretches.get(key, [])) for name, key in wanted.items()}
     parts = parts_of(picked, page, heads)
-    for name in swallowed(parts, picked, wanted, order):
+    for name in swallowed(parts, picked, wanted, order, page):
         picked[name] = None
     parts = parts_of(picked, page, heads)
     size = sum(len(block.text) for block in page.blocks)
