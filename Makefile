@@ -5,8 +5,10 @@ PNPM := pnpm exec
 WITHOUT_PROXY := env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy \
 	-u all_proxy -u NODE_USE_ENV_PROXY
 
+RECORDING := apps/api/tests/recordings/ai-check.json
+
 .DEFAULT_GOAL := help
-.PHONY: help setup start stop refresh verify format format-check lint types test tasks private secrets board
+.PHONY: help setup start stop refresh ai-check ai-record verify format format-check lint types test tasks private secrets board
 .PHONY: api-types api-types-check test-database build journey
 
 help: ## Show this list
@@ -23,6 +25,14 @@ stop: ## Stop the app; the data stays
 
 refresh: ## Read the reports, prices and news of every company on the list again
 	@docker compose exec -T api python -m floor.refresh
+
+ai-check: ## Make one tiny real AI call, for under 1 cent, and say what it cost
+	@docker compose exec -T api python -m floor.ai_check
+
+ai-record: ## The same call, kept as the recording that the tests replay
+	@mkdir -p $(dir $(RECORDING))
+	@docker compose exec -T api python -m floor.ai_check --record > $(RECORDING).new \
+		&& mv $(RECORDING).new $(RECORDING) || { rm -f $(RECORDING).new; exit 1; }
 
 verify: ## Run every check, stop at the first failure
 	@bash scripts/verify.sh

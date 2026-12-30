@@ -42,6 +42,12 @@ services:
       PRICES_INVENTED: ${FLOOR_PRICES_INVENTED:-false} # only the tests set this
       NEWS_TIMEOUT_SECONDS: ${FLOOR_NEWS_TIMEOUT_SECONDS:-20}
       NEWS_INVENTED: ${FLOOR_NEWS_INVENTED:-false} # only the tests set this
+      ANTHROPIC_API_KEY: ${FLOOR_ANTHROPIC_API_KEY:-} # for this service only
+      AI_MONTH_USD: ${FLOOR_AI_MONTH_USD:-7}
+      AI_TEST_MONTH_USD: ${FLOOR_AI_TEST_MONTH_USD:-3}
+      AI_ONE_RUN_USD: ${FLOOR_AI_ONE_RUN_USD:-0.50}
+      AI_TIMEOUT_SECONDS: ${FLOOR_AI_TIMEOUT_SECONDS:-300}
+      AI_INVENTED: ${FLOOR_AI_INVENTED:-false} # only the tests set this
     ports:
       - "127.0.0.1:${FLOOR_API_PORT:-8100}:8000"
     networks:

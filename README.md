@@ -33,6 +33,8 @@ The first start takes a few minutes. Then open http://127.0.0.1:3100. `make stop
 
 **Company figures:** the SEC asks who reads its data. Copy `.env.example` to `.env`, put an email address after `SEC_CONTACT=`, and run `make start` again. Then press Refresh on a company, or run `make refresh` for the whole list. Prices and news come from Yahoo with the same button and need no setting.
 
+**AI:** it is off until there is a key, and everything above works without one. Put a key from the [Claude Console](https://platform.claude.com) after `FLOOR_ANTHROPIC_API_KEY=` in `.env`, best from a workspace of its own with a monthly limit, and run `make start` again. `make ai-check` makes one tiny call, for under 1 cent. The app's own limits stand beside it in `.env`, and Floor activity shows each call and its cost.
+
 **Another port:** copy `.env.example` to `.env` and change it there.
 
 Everything listens on this computer only (127.0.0.1). There is no sign-in, so never open it to a network.

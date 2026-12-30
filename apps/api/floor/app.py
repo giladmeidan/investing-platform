@@ -15,6 +15,7 @@ from floor.core.errors import ErrorAnswer, add_error_handlers
 from floor.core.logs import set_up_logs
 from floor.core.requests import add_request_handling
 from floor.core.settings import get_settings
+from floor.llm.routes import router as llm
 
 
 class Health(BaseModel):
@@ -28,6 +29,7 @@ def create_app() -> FastAPI:
     add_error_handlers(app)
     add_request_handling(app, settings.host_names)
     app.include_router(companies)
+    app.include_router(llm)
 
     @app.get("/health", responses={503: {"model": ErrorAnswer}})
     def health(session: Annotated[Session, Depends(get_session)]) -> Health:

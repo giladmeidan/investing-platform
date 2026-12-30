@@ -33,3 +33,5 @@ def set_up_logs(level: str) -> None:
     for name in ("uvicorn", "uvicorn.error"):  # they bring their own handlers
         logging.getLogger(name).handlers.clear()
         logging.getLogger(name).propagate = True
+    for name in ("anthropic", "httpx2", "httpcore2"):  # at DEBUG they log whole requests
+        logging.getLogger(name).setLevel(logging.WARNING)

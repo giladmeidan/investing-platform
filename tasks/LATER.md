@@ -14,3 +14,4 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **More news for Tel Aviv companies, from Google News.** Its feed had far more on Bezeq than Yahoo's, but it is for personal feed readers only and searches by name. When the owner misses news on one of them.
 - **Hiding stories about a namesake.** When one shows up on the owner's list; a later agent could also judge it.
 - **Forbidding other sites to show the app inside a page** (`X-Frame-Options` or `frame-ancestors`). Such a site could lead a click onto a button; today that is only Refresh. T010 takes it in, with the first button that changes a setting.
+- **Comparing the ledger with the Claude Console's cost.** One tiny call was too small to show there in cents, and the owner said to go on without it (T006). After the first real runs of T008: compare a day's tokens and cost.

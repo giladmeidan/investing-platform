@@ -6,11 +6,12 @@ One page, 60 lines at most. Rewritten, never appended to. Finished work is in gi
 
 Phase 1 is finished: the owner ran its demo on 30 December 2026 and accepted it. A company on the Companies screen opens to five years of figures from the SEC, each linked to its report, its share price in dollars or shekels, and recent headlines. The Refresh button or `make refresh` reads all three. What we learned is in `docs/plan/retro-phase-1.md`.
 
-The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. None is started.
+The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. T006, the spending limit, is built and has made its one real call. Next is T007.
 
 ## What a new session would get wrong
 
-- **The only paid call before T006 is merged is its own check, `make ai-check`,** once the owner has made the key. The key goes only into `.env` on their Mac, and paid runs happen only there. Rules and costs: `docs/plan/phase-2.md`.
+- **A model is asked only through `asker` in `apps/api/floor/llm/ask.py`,** which reserves the highest cost first (ADR-006). A test fails for any other way.
+- The key is only in `.env` on the owner's Mac, as `FLOOR_ANTHROPIC_API_KEY`, and paid runs happen only there, with the owner's allow. Rules and costs: `docs/plan/phase-2.md`.
 - Most code of the API is now Guarded: someone who did not build it merges it (`docs/process/standing-answers.md`).
 - The company list in the repository is only an example. The owner's real list is `config/companies.local.yaml` on their Mac. It never goes into git, a task file, a screenshot or a pull request.
 - On a cloud machine, Docker builds need one command first: "Machine" in `docs/process/gotchas.md`.
@@ -24,8 +25,8 @@ The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010,
 
 ## Next
 
-T006, the spending limit.
+T007, the text of the reports.
 
 ## Waiting on the owner
 
-Nothing until T006 is ready to try. Then a key with its own monthly limit, made in the Claude Console.
+Nothing.

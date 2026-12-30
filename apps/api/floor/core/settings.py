@@ -2,9 +2,10 @@
 
 from __future__ import annotations
 
+from decimal import Decimal
 from functools import lru_cache
 
-from pydantic import Field
+from pydantic import Field, SecretStr
 from pydantic_settings import BaseSettings
 
 DEFAULT_COMPANIES_FILE = "config/companies.local.yaml"
@@ -77,6 +78,22 @@ class Settings(BaseSettings):
     news_url_bytes: int = Field(default=2000, gt=0, le=2500)  # the database's index takes 2700
     # A source's clock may be this far ahead. A story from later than that is left out.
     news_ahead_minutes: int = Field(default=10, ge=0)
+
+    # Without a key AI is off, and all else works. Only ever sent to Anthropic.
+    anthropic_api_key: SecretStr = SecretStr("")
+    anthropic_url: str = "https://api.anthropic.com"
+    ai_timeout_seconds: float = Field(default=300, gt=0)
+    # A made-up model instead of Anthropic's. For tests only, and the page says so.
+    ai_invented: bool = False
+    # The limits, in US dollars: a month for running, a month for testing, and one run of either.
+    # Changing a default here is the owner's decision (docs/process/standing-answers.md).
+    ai_month_usd: Decimal = Field(default=Decimal(7), ge=0)
+    ai_test_month_usd: Decimal = Field(default=Decimal(3), ge=0)
+    ai_one_run_usd: Decimal = Field(default=Decimal("0.50"), ge=0)
+    # Anthropic's count of a question is an estimate. This part more is set aside.
+    ai_count_margin: Decimal = Field(default=Decimal("0.02"), ge=0)
+    # The Floor activity screen shows so many of the last calls.
+    ai_calls_shown: int = Field(default=50, gt=0)
 
     # Shown on a company's page. One more year is read, so that the oldest one has a growth.
     years_shown: int = 5

@@ -4,6 +4,7 @@ from alembic import context
 
 from floor.companies import models  # noqa: F401  (fills Base.metadata)
 from floor.core.database import Base
+from floor.llm import models as llm_models  # noqa: F401
 
 context.configure(connection=context.config.attributes["connection"], target_metadata=Base.metadata)
 with context.begin_transaction():

@@ -28,10 +28,17 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 - **Yahoo's news feed holds about 20 stories,** in no order. For the largest companies that is a few hours, so days without a refresh leave a gap.
 - **Some stories in it are about another company with a similar name or ticker,** in both markets, and for a few companies most of them: 16 of 18 for Electra in Tel Aviv, the only one for Zur Shamir. Cognyte in New York (CGNT) gets a company with that ticker in Toronto.
 
+## AI calls (seen on 30 December 2026)
+
+- **A key in the shell wins over `.env`** in Compose. So ours is called `FLOOR_ANTHROPIC_API_KEY` there, and a key of another project is never used by accident.
+- **The Console's spending limit and an empty credit come as an ordinary error 400,** told apart only by their words. If those change, the owner sees "did not accept the request" instead.
+- **Anthropic's Python SDK checks no types.** An answer that is no message comes back as it is. `llm/claude.py` checks the token counts before they become a cost.
+- **The SDK's errors and its DEBUG logs can hold what was sent.** `llm` passes on the kind of error only, and `core/logs.py` keeps those logs quiet.
+
 ## Machine
 
 - Cloud machines start with Node 22. Run `export PATH=/opt/node24/bin:$PATH` before `make setup`.
 - Cloud machines: Docker may not be running (`dockerd >/tmp/dockerd.log 2>&1 &`), and a build inside Docker does not trust the machine's proxy. Run `eval "$(bash scripts/cloud_images.sh)"` once in each shell before `make start`, `make journey` or `make verify`.
 - Cloud machines come with a browser for one Playwright version, the one in `package.json`. A newer one cannot download its browser there.
 - Cloud machines reach only some addresses. `data.sec.gov` and Yahoo's `query1` address answered; `www.sec.gov` did not. `feeds.finance.yahoo.com` has to be allowed in the environment's settings. The statements inside a report are also single pages (`R2.htm`, `R3.htm` and so on in the report's folder), which a web reading tool may open.
-- To see figures without the SEC: `FLOOR_SEC_SAMPLES=/app/samples docker compose up -d api`. `make start` goes back to the SEC. `FLOOR_PRICES_INVENTED=true` does the same for prices, and `FLOOR_NEWS_INVENTED=true` for news.
+- To see figures without the SEC: `FLOOR_SEC_SAMPLES=/app/samples docker compose up -d api`. `make start` goes back to the SEC. `FLOOR_PRICES_INVENTED=true` does the same for prices, `FLOOR_NEWS_INVENTED=true` for news, and `FLOOR_AI_INVENTED=true` for the AI model. Its calls count in the ledger, so try it in a copy with its own database, not in the owner's app.

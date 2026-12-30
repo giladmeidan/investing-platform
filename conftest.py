@@ -19,6 +19,11 @@ for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
 os.environ["NO_PROXY"] = os.environ["no_proxy"] = "*"
 
 
+# Nor may a key on this computer get into a test.
+for name in ("ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"):
+    os.environ.pop(name, None)
+
+
 class NetworkBlocked(RuntimeError):
     pass
 
