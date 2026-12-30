@@ -525,9 +525,9 @@ def without_furniture(
         )
     }
     # Form 20-F: the section's own heading, and the same line again on each of its pages.
-    first = next((at for at, one in enumerate(blocks) if SECTION_LINE.fullmatch(one.text)), None)
-    if first is not None:
-        gone.discard(first)
+    named = [at for at, one in enumerate(blocks) if SECTION_LINE.fullmatch(one.text)]
+    if not any(at not in gone and blocks[at].kind == "heading" for at in named):
+        gone -= set([at for at in named if at in gone][:1])
     kept: list[Block] = []
     now_at: list[int] = []
     places: tuple[str, ...] = ()

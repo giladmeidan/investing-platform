@@ -736,6 +736,7 @@ def test_the_heading_of_the_risks_that_is_also_on_top_of_each_of_their_pages() -
     )
     found = parts(
         "20-F",
+        p("D. Risk Factors") + p("Item 4. Information on the Company 40") + words("Notes", 6),
         b("Item 3. Key Information") + b("A. Reserved") + "<hr>" + b("D. Risk Factors") + again,
         b("Item 4. Information on the Company") + words("Business"),
         b("Item 4A. Unresolved Staff Comments") + p("None."),
