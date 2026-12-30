@@ -31,7 +31,7 @@ The first start takes a few minutes. Then open http://127.0.0.1:3100. `make stop
 
 **Your own companies:** copy `config/companies.example.yaml` to `config/companies.local.yaml`, change it, and run `make start` again. Git ignores that file. A mistake in it stops the start and names the line. A company you take off the list is hidden, not deleted.
 
-**Company figures:** the SEC asks who reads its data. Copy `.env.example` to `.env`, put an email address after `SEC_CONTACT=`, and run `make start` again. Then press Refresh on a company, or run `make refresh` for the whole list.
+**Company figures:** the SEC asks who reads its data. Copy `.env.example` to `.env`, put an email address after `SEC_CONTACT=`, and run `make start` again. Then press Refresh on a company, or run `make refresh` for the whole list. Prices come from Yahoo with the same button and need no setting.
 
 **Another port:** copy `.env.example` to `.env` and change it there.
 

@@ -65,11 +65,28 @@ test("a company that is not on the list is told apart", async () => {
 
 test("a refresh may take longer than reading, and its ticker stays in its place", async () => {
   vi.stubEnv("REFRESH_TIMEOUT_MS", "2000");
-  let asked = "";
+  const asked: string[] = [];
   reply = (response, request) => {
-    asked = `${request.method} ${request.url}`;
+    asked.push(`${request.method} ${request.url}`);
     setTimeout(() => response.end('{"problem":null}'), 400);
   };
-  expect(await refreshCompany("A/../B")).toEqual({ ok: true, data: { problem: null } });
-  expect(asked).toBe("POST /companies/A%2F..%2FB/refresh");
+  expect(await refreshCompany("A/../B", true)).toBe(true);
+  expect(asked.sort()).toEqual([
+    "POST /companies/A%2F..%2FB/prices/refresh",
+    "POST /companies/A%2F..%2FB/refresh",
+    "POST /dollar/refresh",
+  ]);
+});
+
+test("one source that never answers does not stop the others", async () => {
+  vi.stubEnv("REFRESH_TIMEOUT_MS", "200");
+  const answered: string[] = [];
+  reply = (response, request) => {
+    if (request.url === "/companies/A/refresh") return;
+    answered.push(request.url ?? "");
+    response.end('{"problem":null}');
+  };
+  expect(await refreshCompany("A", true)).toBe(false);
+  expect(answered.sort()).toEqual(["/companies/A/prices/refresh", "/dollar/refresh"]);
+  expect(await refreshCompany("A", false)).toBe(true);
 });

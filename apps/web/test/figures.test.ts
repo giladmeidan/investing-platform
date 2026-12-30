@@ -49,6 +49,8 @@ test("the full value is never rounded", () => {
 test("percentages and days", () => {
   expect(percent(0.064255)).toBe("6.4%");
   expect(percent(-0.25)).toBe("−25.0%");
+  expect(percent(0.0123, true)).toBe("+1.2%");
+  expect(percent(0.0001, true)).toBe("0.0%");
   expect(day("2025-09-27")).toBe("27 Sept 2025");
 });
 

@@ -29,6 +29,25 @@ class Settings(BaseSettings):
     sec_max_bytes: int = 100_000_000
     # A folder with sample answers to read instead of the SEC. For tests only.
     sec_samples: str = ""
+
+    # Yahoo gives no limit, so this is only our own good manners.
+    prices_url: str = "https://query1.finance.yahoo.com"
+    prices_requests_per_second: float = Field(default=2, gt=0, le=4)
+    prices_timeout_seconds: float = 20
+    prices_max_bytes: int = 10_000_000
+    # Made-up prices instead of Yahoo's. For tests only, and the page says so.
+    prices_invented: bool = False
+    # A day's price counts this long after the market closes. Before that it still moves.
+    price_settles_minutes: int = 30
+    # A sudden change of this many times is a change of unit (shekels and agorot), not a price.
+    price_break_times: int = Field(default=50, gt=1)
+    # The newest unit is believed after this many days of prices in it.
+    price_break_days: int = 5
+    # A price is old when it is from before the last so many weekdays.
+    price_old_weekdays: int = Field(default=3, gt=0)
+    # Without a price or a rate for this many days, the one before is no longer used in its place.
+    price_gap_days: int = Field(default=14, gt=0)
+
     # Shown on a company's page. One more year is read, so that the oldest one has a growth.
     years_shown: int = 5
     quarters_shown: int = 8

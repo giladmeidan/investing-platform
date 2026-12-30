@@ -61,6 +61,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/companies/{ticker}/prices": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Price Page
+     * @description Without a currency: the share's own.
+     */
+    get: operations["price_page_companies__ticker__prices_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/companies/{ticker}/prices/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Refresh Prices */
+    post: operations["refresh_prices_companies__ticker__prices_refresh_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/dollar/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Refresh Dollar
+     * @description The dollar-shekel rate, which every conversion uses.
+     */
+    post: operations["refresh_dollar_dollar_refresh_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health": {
     parameters: {
       query?: never;
@@ -85,6 +142,16 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /**
+     * Change
+     * @description Calculated by us, against the price of `since`. Without a value: not enough history.
+     */
+    Change: {
+      /** Value */
+      value: number | null;
+      /** Since */
+      since: string | null;
+    };
     /** CompanyPage */
     CompanyPage: {
       /** Ticker */
@@ -127,6 +194,7 @@ export interface components {
        * @enum {string}
        */
       reports: "domestic" | "foreign" | "none";
+      price?: components["schemas"]["RowPrice"] | null;
     };
     /** ErrorAnswer */
     ErrorAnswer: {
@@ -153,6 +221,22 @@ export interface components {
        * @constant
        */
       status: "ok";
+    };
+    /** LastPrice */
+    LastPrice: {
+      /** Value */
+      value: string;
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Old */
+      old: boolean;
+      rate: components["schemas"]["Rate"] | null;
+      day_change: components["schemas"]["Change"];
+      month_change: components["schemas"]["Change"];
+      year_change: components["schemas"]["Change"];
     };
     /** LastReading */
     LastReading: {
@@ -186,6 +270,61 @@ export interface components {
       sales_growth: components["schemas"]["Ratio"];
       operating_margin: components["schemas"]["Ratio"];
     };
+    /** Point */
+    Point: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Value */
+      value: number;
+    };
+    /** PricePage */
+    PricePage: {
+      reading: components["schemas"]["PriceReading"] | null;
+      rate_reading: components["schemas"]["PriceReading"] | null;
+      /** Own Currency */
+      own_currency: ("USD" | "ILS") | null;
+      /** Currency */
+      currency: ("USD" | "ILS") | null;
+      last: components["schemas"]["LastPrice"] | null;
+      /** Lines */
+      lines: components["schemas"]["Point"][][];
+      /** Cut */
+      cut: boolean;
+    };
+    /** PriceReading */
+    PriceReading: {
+      /** Source */
+      source: string | null;
+      /** Name */
+      name: string | null;
+      /** Read At */
+      read_at: string | null;
+      /** Tried At */
+      tried_at: string | null;
+      /** Problem */
+      problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
+    };
+    /** PricesRefreshed */
+    PricesRefreshed: {
+      /** Problem */
+      problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
+    };
+    /**
+     * Rate
+     * @description Shekels for one dollar.
+     */
+    Rate: {
+      /** Value */
+      value: string;
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+    };
     /**
      * Ratio
      * @description Calculated by us. Without a value, `why` says what is wrong.
@@ -215,6 +354,29 @@ export interface components {
       period_end: string | null;
       /** Url */
       url: string;
+    };
+    /**
+     * RowPrice
+     * @description For the list, in the share's own currency.
+     */
+    RowPrice: {
+      /** Value */
+      value: string;
+      /**
+       * Currency
+       * @enum {string}
+       */
+      currency: "USD" | "ILS";
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Old */
+      old: boolean;
+      day_change: components["schemas"]["Change"];
+      /** Problem */
+      problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
     };
     /** ValidationError */
     ValidationError: {
@@ -372,6 +534,136 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  price_page_companies__ticker__prices_get: {
+    parameters: {
+      query?: {
+        span?: "month" | "year" | "five_years";
+        currency?: ("USD" | "ILS") | null;
+      };
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PricePage"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  refresh_prices_companies__ticker__prices_refresh_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PricesRefreshed"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  refresh_dollar_dollar_refresh_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PricesRefreshed"];
         };
       };
       /** @description Service Unavailable */

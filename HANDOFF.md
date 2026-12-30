@@ -4,7 +4,7 @@ One page, 60 lines at most. Rewritten, never appended to. Finished work is in gi
 
 ## Where we are
 
-The gate (T001), the app shell (T002) and company figures (T003) are built. A company on the Companies screen opens to five years of sales, profits and cash flow from the SEC, each linked to its report. The Refresh button or `make refresh` reads them. The owner approved phase 1 on 30 December 2026.
+The gate (T001), the app shell (T002), company figures (T003) and prices (T004) are built. A company on the Companies screen opens to five years of sales, profits and cash flow from the SEC, each linked to its report. It also shows the last price, its changes and a chart, in dollars or shekels, from Yahoo. The Refresh button or `make refresh` reads both. The owner approved phase 1 on 30 December 2026.
 
 ## What a new session would get wrong
 
@@ -13,14 +13,14 @@ The gate (T001), the app shell (T002) and company figures (T003) are built. A co
 - The browser never talks to the API. The web app does, in `apps/web/lib/api.ts`.
 - After a change to the API's answers, run `make api-types`.
 - Which SEC value becomes a year's figure is decided in `apps/api/floor/sources/sec_answers.py`. Read "Data sources" in `docs/process/gotchas.md` before touching it.
-- The database tests and the browser journey read `apps/api/tests/samples`, never the SEC.
+- What Yahoo's answer means is decided in `apps/api/floor/sources/yahoo_answers.py`. Only the prices of a series' last good reading are shown; older rows stay stored.
+- The database tests and the browser journey read `apps/api/tests/samples` and invented prices, never the SEC or Yahoo.
 - Phase 1 has no AI in it, so it needs no key.
 
 ## Next
 
-1. T004, prices and charts.
-2. T005, news, then the phase 1 demo.
+T005, news, then the phase 1 demo.
 
 ## Waiting on the owner
 
-- `SEC_CONTACT` in `.env` on their Mac. Until then, a refresh only explains what to add.
+Nothing for T005.

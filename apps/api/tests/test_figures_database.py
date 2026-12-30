@@ -21,7 +21,7 @@ from floor.companies.store import take_in
 from floor.core.database import get_session
 from floor.core.settings import Settings
 from floor.prepare import migrate
-from floor.refresh import refresh_all
+from floor.refresh import refresh_reports
 from floor.sources.company_reports import (
     Figure,
     Measure,
@@ -318,7 +318,7 @@ def test_the_whole_list(client: TestClient, fake: Fake, capsys: pytest.CaptureFi
         return client.request(method, path).raise_for_status().json()
 
     def run() -> tuple[bool, str]:
-        return refresh_all(ask), capsys.readouterr().out
+        return refresh_reports(ask, ask("GET", "/companies")), capsys.readouterr().out
 
     fake.answer = SAMPLES.read(320193)
     good, said = run()

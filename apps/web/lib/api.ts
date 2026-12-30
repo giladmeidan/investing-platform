@@ -34,10 +34,33 @@ export function readCompany(
   return ask("GET", `/companies/${encodeURIComponent(ticker)}`, timeoutMs());
 }
 
-/** Waits for the outside source, so it may take much longer than reading. */
-export function refreshCompany(ticker: string): Promise<Result<Refreshed>> {
+export type Span = "month" | "year" | "five_years";
+export type Currency = "USD" | "ILS";
+type Prices = Answer<"/companies/{ticker}/prices", "get">;
+
+export function readPrices(
+  ticker: string,
+  span: Span,
+  currency: Currency | undefined,
+): Promise<Result<Prices>> {
+  const choice = new URLSearchParams({ span, ...(currency && { currency }) });
+  const path = `/companies/${encodeURIComponent(ticker)}/prices?${choice}`;
+  return known(ask("GET", path, timeoutMs()));
+}
+
+/**
+ * Waits for the outside sources, so it may take much longer than reading. A problem with one
+ * source never stops the others. False: the API never said how one of them went.
+ */
+export async function refreshCompany(ticker: string, reports: boolean): Promise<boolean> {
   const wait = Number(process.env.REFRESH_TIMEOUT_MS ?? 100000);
-  return known(ask("POST", `/companies/${encodeURIComponent(ticker)}/refresh`, wait));
+  const path = `/companies/${encodeURIComponent(ticker)}`;
+  const answers = await Promise.all(
+    [...(reports ? [path] : []), `${path}/prices`, "/dollar"].map((one) =>
+      ask<Refreshed>("POST", `${one}/refresh`, wait),
+    ),
+  );
+  return answers.every((answer) => answer.ok);
 }
 
 const timeoutMs = () => Number(process.env.API_TIMEOUT_MS ?? 8000);

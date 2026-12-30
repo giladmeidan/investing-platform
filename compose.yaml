@@ -38,6 +38,8 @@ services:
       SEC_CONTACT: ${SEC_CONTACT:-}
       SEC_TIMEOUT_SECONDS: ${FLOOR_SEC_TIMEOUT_SECONDS:-20}
       SEC_SAMPLES: ${FLOOR_SEC_SAMPLES:-} # only the tests set this
+      PRICES_TIMEOUT_SECONDS: ${FLOOR_PRICES_TIMEOUT_SECONDS:-20}
+      PRICES_INVENTED: ${FLOOR_PRICES_INVENTED:-false} # only the tests set this
     ports:
       - "127.0.0.1:${FLOOR_API_PORT:-8100}:8000"
     networks:

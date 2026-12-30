@@ -1,6 +1,6 @@
-"""`make refresh`: reads the reports of every company on the list, one after the other.
+"""`make refresh`: reads the reports and prices of every company on the list, one by one.
 
-It asks the running API to do it, so that one process keeps the pace of all requests to the SEC.
+It asks the running API to do it, so that one process keeps the pace of all requests.
 """
 
 from __future__ import annotations
@@ -29,13 +29,27 @@ NO_CONTACT = (
     "  SEC_CONTACT=<your address>"
 )
 
+SAID_OF_PRICES: dict[str | None, str] = {
+    None: "updated",
+    "unreachable": "Yahoo did not answer in time",
+    "refused": "Yahoo refused",
+    "unknown_ticker": "Yahoo has no prices under this ticker",
+    "odd": "Yahoo's answer could not be used",
+}
+
 type Ask = Callable[[str, str], Any]  # method and path; gives the API's answer
 
 
 def refresh_all(ask: Ask) -> bool:
-    """Prints one line per company. True when all of them worked."""
+    """Prints what happened to each company. True when all of it worked."""
+    companies = ask("GET", "/companies")
+    reports = refresh_reports(ask, companies)  # a problem with one source never stops the other
+    return refresh_prices(ask, companies) and reports
+
+
+def refresh_reports(ask: Ask, companies: list[Any]) -> bool:
     good = True
-    for company in ask("GET", "/companies"):
+    for company in companies:
         ticker = company["ticker"]
         if company["reports"] == "none":
             print(f"{ticker}: limited, it files no reports with the SEC")
@@ -48,6 +62,23 @@ def refresh_all(ask: Ask) -> bool:
         good = good and problem is None
         if problem == "refused":
             print("Stopped, so that the SEC is not asked again. Try later.")
+            return False
+    return good
+
+
+def refresh_prices(ask: Ask, companies: list[Any]) -> bool:
+    good = True
+    paths = [
+        (f"{one['ticker']} prices", f"/companies/{quote(one['ticker'], safe='')}/prices")
+        for one in companies
+    ]
+    for name, path in [("Dollar in shekels", "/dollar"), *paths]:
+        problem = ask("POST", f"{path}/refresh")["problem"]
+        stay = "" if problem is None else "; the last ones stay"
+        print(f"{name}: {SAID_OF_PRICES[problem]}{stay}")
+        good = good and problem is None
+        if problem == "refused":
+            print("Stopped, so that Yahoo is not asked again. Try later.")
             return False
     return good
 

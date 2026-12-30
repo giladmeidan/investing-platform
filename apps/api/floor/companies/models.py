@@ -116,3 +116,42 @@ class ReportReading(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last success
     tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     problem: Mapped[str | None] = mapped_column(Text)  # of the last try; empty when it worked
+
+
+class PriceSeries(Base):
+    """The prices of one share, or of the dollar, and how their last reading went."""
+
+    __tablename__ = "price_series"
+    __table_args__ = (CheckConstraint("currency IN ('USD', 'ILS')", name="price_series_currency"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text, unique=True)  # a ticker, or DOLLAR
+    # All empty until a first reading works.
+    source: Mapped[str | None] = mapped_column(Text)
+    name: Mapped[str | None] = mapped_column(Text)  # as the source calls it
+    currency: Mapped[str | None] = mapped_column(Text)
+    cut: Mapped[bool]  # the source's older prices are in another unit, and left out
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last success
+    tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    problem: Mapped[str | None] = mapped_column(Text)  # of the last try; empty when it worked
+
+
+class Price(Base):
+    """The last price of one day, adjusted for splits up to its reading.
+
+    Only the prices of the series' last good reading are shown: one from an earlier reading may
+    be from before a split. They stay stored, with the older `read_at`.
+    """
+
+    __tablename__ = "prices"
+    __table_args__ = (
+        CheckConstraint("value > 0", name="prices_value"),
+        CheckConstraint("currency IN ('USD', 'ILS')", name="prices_currency"),
+    )
+
+    series_id: Mapped[int] = mapped_column(ForeignKey("price_series.id"), primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    value: Mapped[Decimal] = mapped_column(Numeric)
+    currency: Mapped[str] = mapped_column(Text)
+    source: Mapped[str] = mapped_column(Text)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))

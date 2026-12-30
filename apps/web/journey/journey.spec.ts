@@ -44,10 +44,10 @@ for (const width of [1280, 390]) {
 test("Companies shows the example list", async ({ page }) => {
   await page.goto("/companies");
   await expect(page.locator("tbody tr")).toHaveText([
-    /^AAPL\s*Apple\s*US\s*Every quarter$/,
-    /^KO\s*Coca-Cola\s*US\s*Every quarter$/,
-    /^TSEM\s*Tower Semiconductor\s*US\s*Once a year$/,
-    /^BEZQ\.TA\s*Bezeq\s*Israel\s*Limited\s*None, so prices and news only$/,
+    /^AAPL\s*Apple\s*none yet\s*US\s*Every quarter$/,
+    /^KO\s*Coca-Cola\s*none yet\s*US\s*Every quarter$/,
+    /^TSEM\s*Tower Semiconductor\s*none yet\s*US\s*Once a year$/,
+    /^BEZQ\.TA\s*Bezeq\s*none yet\s*Israel\s*Limited\s*None, so prices and news only$/,
   ]);
 });
 
@@ -101,8 +101,54 @@ test("a limited company says why it has no figures", async ({ page }) => {
   await page.goto("/companies/BEZQ.TA");
   const main = page.getByRole("main"); // the page also arrives in hidden parts at first
   await expect(main.getByText("files no reports with the SEC")).toBeVisible();
-  await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(0);
+  await expect(main.getByText("No prices yet.")).toBeVisible();
 });
+
+for (const width of [1280, 390]) {
+  test(`read a share's price over time, in both currencies, ${width} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/companies/BEZQ.TA");
+    await page.getByRole("button", { name: "Refresh" }).click();
+    const price = page.getByRole("main").getByRole("region", { name: "Share price" });
+    await expect(price.getByText("From invented prices")).toBeVisible();
+    const chart = price.getByRole("slider");
+    const days = async () => Number(await chart.getAttribute("aria-valuemax"));
+    await expect(price.getByRole("link", { name: "1 year" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    const year = await days();
+    await price.getByRole("link", { name: "1 month" }).click();
+    await expect.poll(days).toBeLessThan(32);
+    await price.getByRole("link", { name: "5 years" }).click();
+    await expect.poll(days).toBeGreaterThan(year * 4);
+
+    const now = await chart.getAttribute("aria-valuetext");
+    expect(now).toMatch(/^ILS \d\.\d\d on /);
+    await chart.focus();
+    await page.keyboard.press("ArrowLeft");
+    await expect(chart).not.toHaveAttribute("aria-valuetext", now ?? "");
+
+    await price.getByRole("link", { name: "USD" }).click();
+    await expect(chart).toHaveAttribute("aria-valuetext", /^USD \d\.\d\d on /);
+    await expect(price.getByText(/at \d\.\d{4} shekels a dollar of /)).toBeVisible();
+    await expect(price.getByRole("link", { name: "5 years" })).toHaveAttribute(
+      "aria-current",
+      "true",
+    );
+    const wider = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(wider, "the page is wider than the window").toBe(false);
+
+    await page.goto("/companies");
+    await expect(page.getByRole("row", { name: /BEZQ\.TA/ })).toContainText(
+      /ILS \d\.\d\d/,
+    );
+  });
+}
 
 test("without the database the screens say so, and recover by themselves", async ({
   page,

@@ -10,7 +10,7 @@ export function RefreshButton() {
       disabled={pending}
       className="rounded-sm border border-line bg-raised px-3 py-1 text-sm hover:border-dim disabled:text-dim"
     >
-      {pending ? "Reading the reports" : "Refresh"}
+      {pending ? "Reading" : "Refresh"}
     </button>
   );
 }
