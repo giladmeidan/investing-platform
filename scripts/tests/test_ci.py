@@ -25,7 +25,7 @@ def test_verify_is_the_only_job_and_cannot_be_skipped_or_forgiven() -> None:
 
 def test_it_runs_the_same_command_as_a_laptop() -> None:
     commands = [step["run"] for step in JOB["steps"] if "run" in step]
-    assert commands[-2:] == ["make setup", "make verify"]
+    assert commands[-2:] == ["make -f Makefile setup", "make -f Makefile verify"]
 
 
 def test_it_can_only_read_and_uses_no_secret() -> None:

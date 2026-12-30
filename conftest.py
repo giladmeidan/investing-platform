@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import os
 import socket
 from collections.abc import Iterator
 from typing import Any
@@ -9,6 +10,13 @@ from typing import Any
 import pytest
 
 LOCAL = {"localhost", "127.0.0.1", "::1"}
+
+
+# A proxy on this computer would let a test out past the block below.
+for name in ("HTTP_PROXY", "HTTPS_PROXY", "ALL_PROXY"):
+    os.environ.pop(name, None)
+    os.environ.pop(name.lower(), None)
+os.environ["NO_PROXY"] = os.environ["no_proxy"] = "*"
 
 
 class NetworkBlocked(RuntimeError):

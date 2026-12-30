@@ -1,6 +1,9 @@
 # `make verify` is the gate: CI runs exactly this. `make` lists the rest.
 UV := uv run --locked
 PNPM := pnpm exec
+# A proxy on this computer would let a test out past the network block. conftest.py does the same.
+WITHOUT_PROXY := env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u https_proxy \
+	-u all_proxy -u NODE_USE_ENV_PROXY
 
 .DEFAULT_GOAL := help
 .PHONY: help setup verify format format-check lint types test tasks private secrets board
@@ -32,10 +35,12 @@ lint: ## Look for mistakes in the code
 types: ## Check the types
 	$(UV) mypy --config-file mypy.ini
 	$(PNPM) tsc -p apps/web/tsconfig.json
+	@# land_check.py and tasks.py also run with the Python of a Mac, 3.9.
+	uv run --no-project --python 3.9 python -c 'import sys; sys.path[:0] = ["scripts"]; import land_check'
 
 test: ## Run the unit tests, without network
 	$(UV) pytest -c pytest.ini -q
-	cd apps/web && $(PNPM) vitest run --config vitest.config.ts
+	$(WITHOUT_PROXY) $(PNPM) vitest run --root apps/web --config vitest.config.ts
 
 tasks: ## Are the task files valid?
 	$(UV) python scripts/tasks.py check
@@ -43,7 +48,7 @@ tasks: ## Are the task files valid?
 private: ## Is a private file tracked by git?
 	$(UV) python scripts/private_files.py
 
-secrets: ## Look for keys in the history and in changes not committed yet
+secrets: ## Look for keys in the history and in the files as they are now
 	@bash scripts/secrets.sh
 
 board: ## Open and done tasks

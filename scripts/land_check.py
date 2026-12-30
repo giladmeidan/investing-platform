@@ -23,8 +23,21 @@ Api = Callable[[str], Any]
 
 # The checks and rules (docs/process/standing-answers.md). A folder ends with "/".
 GUARDED_FOLDERS = (".github/", "scripts/", ".claude/", "docs/process/")
+# Among them are files that would quietly replace a check or hide files from one.
 GUARDED_NAMES = {
     "Makefile",
+    "makefile",
+    "GNUmakefile",
+    ".ignore",
+    ".ruffignore",
+    ".gitattributes",
+    ".npmrc",
+    ".nvmrc",
+    ".pnpmfile.cjs",
+    ".pnpmfile.mjs",
+    ".python-version",
+    "pnpm-workspace.yaml",
+    "uv.toml",
     "CLAUDE.md",
     "conftest.py",
     "ruff.toml",
@@ -41,9 +54,16 @@ GUARDED_NAMES = {
 }
 GUARDED_PATTERN = re.compile(r"(eslint|prettier|vitest)\.config\.\w+")
 
+# At the top they choose the tools of the gate. Those of an app only hold what the app needs.
+GUARDED_PATHS = {"package.json", "pyproject.toml"}
+
 PRODUCT_PLAN = "docs/product/product_plan.md"
 MIGRATION = re.compile(r"(^|/)(migrations|alembic/versions)/.+\.(py|sql)$")
 DELETES = re.compile(r"\bdrop\b|\bdrop_|\bdelete\b|\btruncate\b", re.IGNORECASE)
+
+
+SEVERITIES = ("blocker", "major", "minor")
+FIXED = re.compile(r"fixed( in)?( `?[0-9a-f]{7,40}`?)?")
 
 
 class Unreadable(Exception):
@@ -98,26 +118,44 @@ def section(text: str, heading: str) -> str | None:
     return "\n".join(kept).strip() if seen == 1 else None
 
 
+def heading_reasons(body: str) -> list[str]:
+    """A second review under another heading must not go unseen."""
+    known = ["Brief", "Build log", "Review", "Verification", "Outcome"]
+    found = []
+    in_fence = False
+    for line in body.splitlines():
+        if line.lstrip().startswith("```"):
+            in_fence = not in_fence
+        elif not in_fence and line.startswith("## "):
+            found.append(line[3:].strip())
+    return [f"unknown part in the task file: {name}" for name in found if name not in known]
+
+
 def review_reasons(body: str) -> list[str]:
-    text = section(body, "## Review")
-    if not text:
+    """Either `No findings.` first and no table, or the template's table and nothing else."""
+    lines = [line.strip() for line in (section(body, "## Review") or "").splitlines()]
+    lines = [line for line in lines if line]
+    if not lines:
         return ["the task file has no review"]
-    clean = any(line.startswith("No findings.") for line in text.splitlines())
-    rows = [line.strip() for line in text.splitlines() if line.lstrip().startswith("|")]
-    findings = rows[2:]  # after the heading and the line under it
-    if clean and findings:
-        return ["the review says both `No findings.` and lists findings"]
-    if clean:
+    if lines[0].startswith("No findings."):
+        if any("|" in line for line in lines):
+            return ["the review says both `No findings.` and has a table"]
         return []
-    if not findings:
-        return ["the review has no findings and no line `No findings.`"]
+    if not (
+        re.fullmatch(r"\| *# *\| *Severity *\|.*\| *Status *\|", lines[0])
+        and len(lines) > 1
+        and re.fullmatch(r"\|( *:?-+:? *\|){6}", lines[1])
+    ):
+        return ["the review starts neither with `No findings.` nor with the template's table"]
+    if len(lines) == 2:
+        return ["the review's table is empty and there is no line `No findings.`"]
     reasons = []
-    for row in findings:
-        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", row)[1:-1]]
-        if len(cells) != 6 or cells[1].lower() not in ("blocker", "major", "minor"):
-            reasons.append(f"cannot read this review row: {row[:80]}")
-        elif cells[1].lower() != "minor" and not re.match(r"fixed\b", cells[5].lower()):
-            reasons.append(f"review finding {cells[0]} ({cells[1].lower()}) is not fixed")
+    for line in lines[2:]:
+        cells = [cell.strip() for cell in re.split(r"(?<!\\)\|", line)]
+        if len(cells) != 8 or cells[0] or cells[7] or cells[2].lower() not in SEVERITIES:
+            reasons.append(f"cannot read this line of the review: {line[:80]}")
+        elif cells[2].lower() != "minor" and not FIXED.fullmatch(cells[6].lower()):
+            reasons.append(f"review finding {cells[1]} ({cells[2].lower()}) is not fixed")
     return reasons
 
 
@@ -227,7 +265,7 @@ def task_reasons(task: tasks.Task, number: int) -> list[str]:
         reasons.append(f"the task's status is {task.fields['status']}, not done")
     if task.fields["pr"] != str(number):
         reasons.append(f"the task's pr is {task.fields['pr'] or 'empty'}, not {number}")
-    reasons += review_reasons(task.body)
+    reasons += heading_reasons(task.body) + review_reasons(task.body)
     return reasons + verification_reasons(task.body, task.fields["track"])
 
 
@@ -238,6 +276,7 @@ def is_guarded(path: str) -> bool:
     name = path.rsplit("/", 1)[-1]
     return (
         path.startswith(GUARDED_FOLDERS)
+        or path in GUARDED_PATHS
         or name in GUARDED_NAMES
         or GUARDED_PATTERN.fullmatch(name) is not None
     )

@@ -15,6 +15,7 @@ case "$(node --version)" in
 esac
 
 uv sync --locked
+uv python install 3.9 # the Python of a Mac, see `make types`
 pnpm install --frozen-lockfile
 
 # gitleaks has no package for uv or pnpm. The checksums are from the release's own list,

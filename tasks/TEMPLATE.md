@@ -29,7 +29,7 @@ Numbered. Each can be checked with a command or by looking. Include what happens
 Written by `builder`, 30 lines at most: what was built, choices, differences from the brief, commands and results, what is not done.
 
 ## Review
-Written by `reviewer`. One row per finding, or the line `No findings.` Status starts as `open`. The builder writes `fixed` and the commit.
+Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.
 
 | # | Severity | Where | What is wrong | How to see it fail | Status |
 |---|---|---|---|---|---|

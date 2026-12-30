@@ -171,13 +171,20 @@ def test_not_ready_on_github(
         ({"pr": "6"}, "pr is 6, not 7"),
         ({"pr": ""}, "pr is empty"),
         ({"review": ""}, "no review"),
-        ({"review": TABLE}, "no findings and no line"),
+        ({"review": TABLE}, "table is empty"),
         ({"review": f"{CLEAN}\n{TABLE}| 1 | major | a | b | c | fixed |"}, "says both"),
         ({"review": f"{TABLE}| 1 | Blocker | a | b | c | open |"}, "1 (blocker) is not fixed"),
         ({"review": f"{TABLE}| 2 | major | a | b | c | |"}, "2 (major) is not fixed"),
         ({"review": f"{TABLE}| 2 | major | a | b | c | not fixed |"}, "is not fixed"),
-        ({"review": f"{TABLE}| 3 | serious | a | b | c | fixed |"}, "cannot read this review"),
-        ({"review": f"{TABLE}| 3 | major | a | b | fixed |"}, "cannot read this review"),
+        ({"review": f"{TABLE}| 2 | major | a | b | c | fixed partly |"}, "is not fixed"),
+        ({"review": f"{TABLE}| 2 | major | a | b | c | fixed? no |"}, "is not fixed"),
+        ({"review": f"{TABLE}2 | major | a | b | c | open"}, "cannot read this line"),
+        ({"review": f"{TABLE}- **Blocker**: broken"}, "cannot read this line"),
+        ({"review": "| 1 | blocker | a | b | c | open |\n" * 3}, "starts neither"),
+        ({"review": "Looks good."}, "starts neither"),
+        ({"review": f"{CLEAN}\n\n## Second review\nBlocker"}, "unknown part"),
+        ({"review": f"{TABLE}| 3 | serious | a | b | c | fixed |"}, "cannot read this line"),
+        ({"review": f"{TABLE}| 3 | major | a | b | fixed |"}, "cannot read this line"),
         ({"verification": VERIFIED.split("AC2")[0]}, "criterion 2 has no verification"),
         ({"verification": VERIFIED + "\nAC2: again\nyes"}, "2 has two"),
         ({"verification": VERIFIED + "\nAC3: more\nyes"}, "does not exist: 3"),
@@ -194,9 +201,7 @@ def test_not_ready_in_the_task_file(github: GitHub, changes: dict[str, str], rea
 
 
 def test_fixed_findings_and_open_minors_are_ready(github: GitHub) -> None:
-    rows = (
-        "| 1 | Major | a | uses `x \\| y` | c | Fixed in abc |\n| 2 | minor | a | b | c | later |"
-    )
+    rows = "| 1 | Major | a | `x \\| y` | c | Fixed in 1a2b3c4 |\n| 2 | minor | a | b | c | |"
     github.task = task_text(review=TABLE + rows)
     assert land_check.evaluate(github, 7).ready
 
@@ -235,6 +240,12 @@ def test_more_files_than_one_page(github: GitHub) -> None:
         "apps/web/vitest.config.ts",
         "apps/web/test/no-network.ts",
         ".gitleaksignore",
+        "GNUmakefile",
+        "scripts/.ignore",
+        "config/.gitattributes",
+        "package.json",
+        "pyproject.toml",
+        "pnpm-workspace.yaml",
     ],
 )
 def test_guarded(github: GitHub, path: str) -> None:
@@ -242,6 +253,12 @@ def test_guarded(github: GitHub, path: str) -> None:
     report = land_check.evaluate(github, 7)
     assert report.kind == f"Guarded ({path})"
     assert "Only someone who did not build it" in report.text()
+
+
+def test_what_an_app_needs_is_not_guarded(github: GitHub) -> None:
+    paths = ["apps/web/package.json", "apps/api/pyproject.toml", "pnpm-lock.yaml", "uv.lock"]
+    github.set_files(*[{"filename": path, "status": "modified"} for path in paths])
+    assert land_check.evaluate(github, 7).kind == "Amber"
 
 
 def test_moving_a_guarded_file_away_is_guarded(github: GitHub) -> None:

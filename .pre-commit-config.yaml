@@ -20,6 +20,6 @@ repos:
         pass_filenames: false
       - id: secrets
         name: secrets in this commit
-        entry: .tools/gitleaks git --pre-commit --staged --redact --no-banner
+        entry: .tools/gitleaks git --pre-commit --staged --redact --no-banner --ignore-gitleaks-allow
         language: system
         pass_filenames: false

@@ -35,5 +35,5 @@ jobs:
           enable-cache: false
       - name: Install pnpm at the version in package.json
         run: npm install -g "$(node -p "require('./package.json').packageManager")"
-      - run: make setup
-      - run: make verify
+      - run: make -f Makefile setup
+      - run: make -f Makefile verify

@@ -11,7 +11,7 @@ An agent's claim is not evidence. Command output is.
 | Format, lint, types | T001 |
 | Unit tests, with the network blocked | T001 |
 | Task files are valid | T001 |
-| No private file is tracked, no key in the history or in uncommitted changes | T001 |
+| No private file is tracked, no key in the history or in the files, also those not added yet | T001 |
 | Tests against a real PostgreSQL | T002 |
 | API types are up to date | T002 |
 | Web build and one browser journey | T002 |
