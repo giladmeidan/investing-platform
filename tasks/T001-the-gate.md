@@ -77,7 +77,6 @@ nothing planted                   RESULT: pass
 On GitHub, a planted failing test: [red](https://github.com/giladmeidan/investing-platform/actions/runs/52790865207).
 
 **Not done, or not verified**
-- Criterion 5 waits for the owner to protect `main`.
 - Not run on a Mac.
 - `land_check.py` does not warn when only a lock file changes. Reviewers read those.
 
@@ -99,4 +98,8 @@ On GitHub, a planted failing test: [red](https://github.com/giladmeidan/investin
 - Every pull request to `main` runs `make verify` on GitHub, as the job `verify`.
 - `python3 scripts/land_check.py <N>` says whether a pull request may be merged, and what is missing.
 - Learned: the first review found four ways round the gate that the planted failures did not show.
-- Next: the owner protects `main`, then a red pull request shows that GitHub refuses the merge.
+- `main` is protected since 30 December 2026 (ruleset "Protect main"): a pull request, up to date, with `verify` green, for everyone. Criterion 5, shown with a planted failing test in pull request 3:
+```
+$ gh api -X PUT repos/giladmeidan/investing-platform/pulls/3/merge -f merge_method=squash
+Repository rule violations found. Required status check "verify" is failing. (HTTP 405)
+```

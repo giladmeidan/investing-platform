@@ -19,4 +19,4 @@ The gate is built (T001): `make setup`, `make verify`, the same check on GitHub,
 
 ## Waiting on the owner
 
-- Turning on protection for `main`, after T001's first green run.
+- Nothing.
