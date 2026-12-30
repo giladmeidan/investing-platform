@@ -4,19 +4,22 @@ One page, 60 lines at most. Rewritten, never appended to. Finished work is in gi
 
 ## Where we are
 
-The gate is built (T001): `make setup`, `make verify`, the same check on GitHub, and `land_check.py`. There is no app yet. The owner approved phase 1 on 30 December 2026.
+The gate (T001) and the app shell (T002) are built. `make start` opens the dark app with its five screens; Companies shows the owner's list from the database. Nothing is read from outside yet. The owner approved phase 1 on 30 December 2026.
 
 ## What a new session would get wrong
 
-- `make start` and `make stop` do not exist until T002 is merged.
-- The company list in the repository is only an example. The owner's real list is a local file and never goes into git, a task file or a pull request.
+- The company list in the repository is only an example. The owner's real list is `config/companies.local.yaml` on their Mac. It never goes into git, a task file, a screenshot or a pull request.
+- On a cloud machine, Docker builds need one command first: "Machine" in `docs/process/gotchas.md`.
+- The browser never talks to the API. The web app does, in `apps/web/lib/api.ts`.
+- After a change to the API's answers, run `make api-types`.
 - Phase 1 has no AI in it, so it needs no key.
 
 ## Next
 
-1. T002.
-2. T003, then T004, then T005.
+1. T003, once the owner has said yes to the look.
+2. T004, then T005.
 
 ## Waiting on the owner
 
-- Nothing.
+- Is the look of T002 the one they want?
+- A contact address for the SEC in `.env` on their Mac, for T003.

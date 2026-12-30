@@ -6,11 +6,15 @@ cd "$(dirname "$0")/.."
 command -v docker >/dev/null || { echo "Docker is missing. Install Docker Desktop: https://docs.docker.com/desktop/" >&2; exit 1; }
 docker info >/dev/null 2>&1 || { echo "Docker is not running. Open Docker Desktop, wait until it says it is running, then try again." >&2; exit 1; }
 
+port_hint="If a port above is already in use, choose another in .env (see .env.example)."
 compose() { docker compose --progress quiet "$@"; }
 
 echo "Building the app. The first time takes a few minutes."
 compose build
-compose up --detach --wait db
+if ! compose up --detach --wait db; then
+  echo "Not started. $port_hint" >&2
+  exit 1
+fi
 
 # Checks the company list, updates the database and takes the list in. A mistake stops here.
 if ! compose run --rm --no-deps api python -m floor.prepare; then
@@ -19,7 +23,7 @@ if ! compose run --rm --no-deps api python -m floor.prepare; then
 fi
 
 if ! compose up --detach --wait api web; then
-  echo "Not started. What the app said last:" >&2
+  echo "Not started. $port_hint What the app said last:" >&2
   compose logs --tail 20 api web >&2
   exit 1
 fi

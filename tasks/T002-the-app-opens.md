@@ -4,12 +4,12 @@ title: Open the app with its five screens
 phase: 1
 track: full
 depends: T001
-status: verifying
+status: done
 branch: task/T002-the-app-opens
-pr:
-done:
+pr: 4
+done: 2026-12-30
 waits:
-spend:
+spend: 0
 ---
 # T002: The app opens
 
@@ -83,5 +83,93 @@ Built in the project thread itself, as T001 was, not by a `builder` agent. Revie
 | 6 | minor | `compose.yaml:35` | The API's published port also accepts the host name `api`, which is not a name of this computer (ADR-005). A network's own name server could point `api` here. The tests use the default setting, so they do not see it | `curl -H 'Host: api' http://127.0.0.1:8100/companies` answers 200 with the list | fixed |
 
 ## Verification
+Commit 27e4cba, clean clone, 30 December 2026, a cloud machine. Project name `verify-fresh` gave an empty database of its own.
+
+AC1: clean clone, `make setup` and `make start` open the app and show the address
+```
+$ make setup   ->  Ready. Run: make verify
+$ make start
+Company list: the example, because there is no config/companies.local.yaml (4 companies)
+The Research Floor is open at http://127.0.0.1:3100
+$ curl -L http://127.0.0.1:3100/   ->  200 http://127.0.0.1:3100/today
+$ docker compose build --no-cache  (exit 0); then down -v, make start: same address, 200
+Cloud machines only, before this: eval "$(bash scripts/cloud_images.sh)". A normal computer does not need it.
+```
+
+AC2: five screens from the menu, mouse and keyboard, 1280 and 390 wide
+```
+Playwright: click each link; then reload, Tab to the link, Enter. Same results at 1280 and 390:
+1280 mouse Floor activity -> /activity h1 ok; current=Floor activity overflow=0
+390 keyboard tabs=3 ring="solid 2px" Companies -> /companies h1 ok; current=Companies overflow=0
+390 keyboard tabs=5 ring="solid 2px" Floor activity -> /activity h1 ok; current=Floor activity overflow=0
+(all 20 moves passed)   console errors: 0 []
+Screenshots looked at: side menu at 1280, bottom bar at 390, visible focus ring, nothing cut off.
+```
+
+AC3: the example list; with a local file that list, after a restart
+```
+Example: 4 on the list: AAPL, KO, TSEM, BEZQ.TA (Bezeq marked Limited)
+Wrote config/companies.local.yaml (Coca-Cola, Bezeq, Ford); make stop; make start
+Company list: config/companies.local.yaml (3 companies)
+screen: 3 on the list | KO Coca-Cola US | BEZQ.TA Bezeq Israel Limited | F Ford US
+database: AAPL and TSEM kept, with hidden_at set; git status: clean (the file is ignored)
+```
+
+AC4: a mistake stops the start and names the line or company
+```
+Each run with `make start` while the app was up (make exit=2):
+  - line 3 (Ford): ticker is missing
+  - line 4 (Coca-Cola): the same company is on line 2 (ticker KO)
+  - line 3 (Ford): market is 'UK', it must be 'US' or 'IL'
+Not started, and nothing was changed. Correct the problem above, then run: make start
+before and after: table md5 666d486a0fcc2964b3698699782d7642, 5 rows; API answer md5 6e3567202dd3055aa566b99c6a63fd5a
+containers kept running (Up 10s before, Up 20s after)
+```
+
+AC5: ports on 127.0.0.1 only; a foreign host name is refused
+```
+/proc/net/tcp, state 0A (no ss or netstat; no /proc/net/tcp6 on this machine):
+127.0.0.1 3100 / 127.0.0.1 8100 / 127.0.0.1 55433
+docker ps: 127.0.0.1:3100->3000, 127.0.0.1:8100->8000, 127.0.0.1:55433->5432
+connect 192.0.2.2 (the machine's other address), all three ports: curl-exit=7 (refused)
+(one other listener, 0.0.0.0:2024, belongs to the cloud machine, not to any app container)
+Host: evil.example and Host: api -> web /companies and /status: "This address is not one of this app's own." [400]
+same two names -> API /companies and /health: {"error":{"code":"foreign_host",...}} [400]
+Host: localhost -> [200] on both
+```
+
+AC6: database stopped: clear error on the screens, recovery when it is back
+```
+Five screens open at 1280, two at 390; $ docker compose stop db
+each: The database is not answering. If this does not go away in a minute, run make start.
+Companies already open keeps its table under that banner.
+Companies opened while down: The company list cannot be read, because the database is not answering.
+  It will appear here by itself when that works again.
+$ docker compose start db; 15 s later, no reload (mark set before is still there on all 9 pages):
+banner gone; 1280 foot line "Database connected"; both "opened while down" pages show the table
+```
+
+AC7: `make stop` keeps the data
+```
+$ make stop  ->  containers left: 0; volume verify-fresh_data still listed
+$ make start; select id,ticker,hidden_at,created_at: all 5 rows identical before and after, e.g.
+  1 | AAPL | 2026-12-30 16:56:44.788351+00 | 2026-12-30 16:56:10.305179+00
+```
+
+Also tried
+```
+A hidden company put back (make start while running): same row id 1, same created_at, hidden_at empty.
+Empty file, and `companies: []`: the start stops with a message; the running app keeps its list.
+Port 3100 taken: stops, but shows Docker's own "address already in use" and an empty "What the app said last:".
+.env copied from the example with FLOOR_WEB_PORT=3101, no local list: opens on 3101 with the example.
+`make stop` with a tab open: "The app has stopped." Clicking a menu link then gives the browser's own
+  error page, which needs a reload after `make start`.
+```
+Not run: a Mac; a restart of the computer. The test suites are CI's job.
 
 ## Outcome
+- `make start` opens the dark app with its five screens and the owner's company list. `make stop` keeps the data.
+- The gate also covers a real PostgreSQL, the web app's types, the built app and a real browser, and the three gaps left by T001 are closed.
+- After the verification, `scripts/start.sh` also says what to do when a port is taken.
+- Learned: the review found that YAML drops a repeated company in silence, and that Compose reads override files the port check did not see. Both now have a test.
+- Next: the owner looks at the style before T003 builds on it.
