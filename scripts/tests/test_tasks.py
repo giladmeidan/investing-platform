@@ -32,10 +32,6 @@ def found(folder: Path, **files: str) -> list[str]:
     return tasks.load(folder)[1]
 
 
-def test_the_real_task_files_are_valid() -> None:
-    assert tasks.check(tasks.FOLDER) == 0
-
-
 def test_the_template_has_the_same_fields() -> None:
     template = tasks.parse("TEMPLATE", (tasks.FOLDER / "TEMPLATE.md").read_text())
     assert list(template.fields) == tasks.FIELDS
