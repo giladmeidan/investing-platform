@@ -462,7 +462,9 @@ def start_in(run: list[Mark], page: Page) -> int | None:
         same_page = page.breaks.isdisjoint(range(first.at + 1, second.at + 1))
         return later if top and same_page and not second_top else 0
     if second_top:
-        return None if top else 0
+        # The top of a page, and right under it the heading.
+        together = page.breaks.isdisjoint(range(first.at + 1, second.at + 1))
+        return (later if together else None) if top else 0
     return later if size_of(page.blocks, first.after, second.at) <= MOVED else None
 
 
@@ -472,6 +474,7 @@ class Stretch(NamedTuple):
     marks: tuple[Mark, ...]
     end: int | None  # None: not clear
     size: int
+    sure: bool  # it has the item's own title
 
 
 def end_of(groups: list[Group], at: int, places: list[str]) -> int | None:
@@ -519,12 +522,16 @@ def stretches_of(
         else:
             is_clear = False
         size = size_of(page.blocks, mine[0].after, stop) + len(mine[0].rest)
-        found.setdefault(group.key, []).append(Stretch(mine, stop if is_clear else None, size))
+        found.setdefault(group.key, []).append(
+            Stretch(mine, stop if is_clear else None, size, mine[0].sure)
+        )
     return found, repeated
 
 
 def chosen(mine: list[Stretch]) -> Stretch | None:
-    """The one that is clearly the part itself, with a clear beginning and end."""
+    """The one that is clearly the part itself, with a clear beginning and end. An item with the
+    same number and another title, as in the statements at the end, is not a rival."""
+    mine = [one for one in mine if one.sure]
     if not mine:
         return None
     best = max(mine, key=lambda one: one.size)

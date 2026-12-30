@@ -463,13 +463,13 @@ def test_a_cell_over_several_lines_pushes_the_others() -> None:
     ],
 )
 def test_the_mark_of_a_note_is_not_a_part_of_the_number(raised: str) -> None:
-    assert blocks(p(f"We had 12{raised} shops")) == [("text", "We had 12 (2) shops")]
+    assert blocks(p(f"We had 12{raised} shops")) == [("text", "We had 12 [2] shops")]
     table = rows("<td>Shops</td><td>1</td>", f"<td>All</td><td>120{raised}</td>")
-    assert blocks(table) == [("table", "Shops | 1\nAll | 120 (2)")]
+    assert blocks(table) == [("table", "Shops | 1\nAll | 120 [2]")]
 
 
 def test_a_note_and_a_square() -> None:
-    assert blocks(p("<sup>1</sup>Includes 5 m<sup>2</sup>")) == [("text", "(1) Includes 5 m^2")]
+    assert blocks(p("<sup>1</sup>Includes 5 m<sup>2</sup>")) == [("text", "[1] Includes 5 m^2")]
 
 
 def test_a_lone_number_is_a_value_unless_it_counts_the_pages() -> None:
@@ -653,9 +653,9 @@ def test_short_text_that_points_nowhere_is_not_called_elsewhere() -> None:
 def test_raised_signs_before_notes_do_not_join_them() -> None:
     note = '<p><span style="position:relative;top:-3pt">{}</span> Note {}</p>'
     assert [text for _, text in blocks(*(note.format(n, n) for n in (1, 2, 3)))] == [
-        "(1) Note 1",
-        "(2) Note 2",
-        "(3) Note 3",
+        "[1] Note 1",
+        "[2] Note 2",
+        "[3] Note 3",
     ]
 
 
@@ -668,3 +668,41 @@ def test_thousands_of_lines_that_name_an_item_are_refused_at_once() -> None:
     with pytest.raises(SourceError):
         text_of("10-K", page(lines))
     assert time.monotonic() - begun < 20
+
+
+def test_the_top_of_a_page_right_above_the_heading_of_the_next_item() -> None:
+    top = "<hr><p><i>Item 1B. Unresolved Staff Comments</i></p>"
+    found = parts("10-K", *WHOLE[:2], top, *WHOLE[2:])
+    assert states(found)["risks"] == "found"
+    assert found["risks"].passages[-1].text.startswith("Risk 29.")
+
+
+def test_an_item_of_the_statements_with_the_same_number_is_not_a_rival() -> None:
+    more = b("Item 8. Financial Statements") + b("Item 15. Exhibits")
+    more += b("Item 1: Financial Statements") + words("Figures", 90)
+    found = parts("10-K", *WHOLE, more)
+    assert set(states(found).values()) == {"found"}
+    assert found["business"].passages[-1].text.startswith("Business 29.")
+
+
+def test_page_numbers_where_each_line_has_a_place() -> None:
+    def at(top: int, text: str) -> str:
+        return f'<div style="position:absolute;top:{top}pt">{text}</div>'
+
+    # The columns begin again at the top, so one page looks like several.
+    pages = "".join(
+        "".join(
+            at(50 + 40 * row, f"Page {n}, column {c}, row {row}.") for c in "abcd" for row in (0, 1)
+        )
+        + at(700, str(n))
+        for n in range(29, 34)
+    )
+    assert not any(text.isdigit() for _, text in blocks(pages))
+    assert blocks(p(LONG) + p("-43-") + "<hr>" + p(LONG)) == [("text", LONG.strip())] * 2
+
+
+def test_a_line_of_signs_is_not_a_passage() -> None:
+    assert blocks(p("One"), p("________"), p("- - - -"), p("\u2014")) == [
+        ("text", "One"),
+        ("text", "\u2014"),
+    ]

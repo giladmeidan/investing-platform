@@ -131,7 +131,8 @@ def one_line(text: str) -> str:
 
 
 def lowered(pieces: list[Piece]) -> list[Piece]:
-    """A raised number is a mark of a note, and must not become a part of the number before it."""
+    """A raised number is a mark of a note, and must not become a part of the number before it. It
+    gets the signs [ and ], because (3) is how a report writes minus 3."""
     found: list[Piece] = []
     before = ""
     for at, piece in enumerate(pieces):
@@ -142,7 +143,7 @@ def lowered(pieces: list[Piece]) -> list[Piece]:
                 text = f"^{note}"
             else:
                 after = next((one.text for one in pieces[at + 1 :] if one.text), "")
-                text = f" ({note.strip('()')})" + (" " if after[:1].isalnum() else "")
+                text = f" [{note.strip('()')}]" + (" " if after[:1].isalnum() else "")
         found.append(Piece(text, piece.bold, piece.raised))
         before = text or before
     return found
@@ -425,6 +426,9 @@ PAGE_NAME = re.compile(r"page\s*\d{1,3}|[A-Z]-\d{1,3}", re.I)
 SMALL_ROMAN = re.compile(r"[ivxl]{1,6}")
 ITEM_LINE = re.compile(r"(part [iv]+\W*)?items? ?\d", re.I)  # report_parts.py deals with these
 BACK = re.compile(r"\(?(back to |return to )?(the )?(table of contents|index|contents)\)?", re.I)
+DASHED = re.compile(r"([-\u2013\u2014])\s*\d{1,3}\s*\1")
+ONLY_A_LINE = re.compile(r"[-_=*.\s\u2013\u2014]{4,}")
+LOOK_BACK = 4
 STEPS = ((1, 1), (2, 1), (2, 2))
 NEAR = 3  # blocks from the end of a page
 
@@ -451,12 +455,26 @@ def page_numbers(blocks: list[Block], edge: set[int], breaks: set[int]) -> set[i
     ends = sorted(breaks)
     on_page = [(bisect_right(ends, place), value, place) for place, value in lone]
     seen = {(page, value) for page, value, _ in on_page}
-    return {
+    counted = {
         place
         for page, value, place in on_page
         # A page without a number, or a second sign for the same end, can stand between.
         if any((page + way * far, value + way * by) in seen for way in (1, -1) for far, by in STEPS)
     }
+    # Where each line has a place of its own, one page can look like many. There, three in a row.
+    counts = [1] * len(on_page)  # how long the count is that ends with this one
+    before: dict[int, int] = {}
+    for at, (page, value, _) in enumerate(on_page):
+        for other in range(max(0, at - LOOK_BACK), at):
+            if on_page[other][1] == value - 1 and on_page[other][0] < page:
+                counts[at], before[at] = counts[other] + 1, other
+    for at, count in enumerate(counts):
+        step: int | None = at
+        while count >= 3 and step is not None and on_page[step][2] not in counted:
+            counted.add(on_page[step][2])
+            step = before.get(step)
+    dashed = {place for _, _, place in on_page if DASHED.fullmatch(blocks[place].text)}
+    return counted | dashed
 
 
 def without_furniture(
@@ -494,6 +512,7 @@ def without_furniture(
         if block.kind != "table"
         and (
             PAGE_NAME.fullmatch(block.text)
+            or ONLY_A_LINE.fullmatch(block.text)
             or BACK.fullmatch(block.text)
             or (place in edge and SMALL_ROMAN.fullmatch(block.text))
             or (
