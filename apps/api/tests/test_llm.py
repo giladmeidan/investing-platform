@@ -4,9 +4,11 @@ from __future__ import annotations
 
 import json
 import logging
+import socket
 from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
+from typing import Any
 
 import httpx2
 import pytest
@@ -16,6 +18,7 @@ from sqlalchemy import create_engine
 from floor.core.logs import set_up_logs
 from floor.core.settings import Settings
 from floor.llm.ask import asker, off_because
+from floor.llm.claude import Claude
 from floor.llm.model import ModelError
 from floor.llm.prices import MODELS
 from floor.llm.problems import AiError, Problem
@@ -115,6 +118,13 @@ def test_the_real_model_is_asked_once_and_as_we_meant() -> None:
     assert asked["output_config"]["effort"] == "medium"
     assert asked["output_config"]["format"]["schema"]["required"] == ["word"]
     assert "tools" not in asked and "cache_control" not in json.dumps(asked)
+
+
+def test_the_real_line_is_kept_open_and_follows_no_redirect() -> None:
+    client: Any = Claude(SecretStr(PLANTED), "https://api.anthropic.com", 5)._client._client
+    assert not client.follow_redirects
+    options = client._transport._pool._socket_options or []
+    assert (socket.SOL_SOCKET, socket.SO_KEEPALIVE, True) in options
 
 
 @pytest.mark.parametrize(

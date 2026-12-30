@@ -38,6 +38,9 @@ class Claude:
         timeout_seconds: float,
         transport: httpx2.BaseTransport | None = None,
     ) -> None:
+        # Only when there is one: even a `None` turns off the SDK's own transport, which keeps
+        # the line open during a long answer.
+        given: dict[str, Any] = {"transport": transport} if transport else {}
         self._client = anthropic.Anthropic(
             api_key=key.get_secret_value(),
             base_url=url,
@@ -45,7 +48,7 @@ class Claude:
             # Every try has its own place in the ledger, so the SDK never tries again by itself.
             max_retries=0,
             # Nor does it follow a redirect, which would send the question once more.
-            http_client=anthropic.DefaultHttpxClient(transport=transport, follow_redirects=False),
+            http_client=anthropic.DefaultHttpxClient(follow_redirects=False, **given),
         )
 
     def count[S: BaseModel](self, question: Question[S]) -> int:

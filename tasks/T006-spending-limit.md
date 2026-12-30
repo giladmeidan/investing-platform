@@ -66,7 +66,7 @@ Not done: the real call, AC8 and the recording of it. They need the owner's key,
 
 ```
 $ make types lint                      -> exit 0
-$ pytest -m "not database"             461 passed; vitest 34 passed
+$ pytest -m "not database"             462 passed; vitest 34 passed
 $ make test-database                   103 passed
 $ make journey                         15 passed (34.1s)
 ```
@@ -85,6 +85,7 @@ $ make journey                         15 passed (34.1s)
 | 9 | major | `apps/api/tests/test_llm.py`, second reader | The test that nothing goes around the limit misses `from floor.llm import claude` and `model_of(settings).send(...)`, relative imports and packages such as `langchain_anthropic`. | Add a file with one of them to `floor/companies`: the test passes, and `.send` pays without a row. | fixed |
 | 10 | minor | `apps/api/floor/llm/claude.py`, second reader | The SDK follows redirects, so one reservation can cover several requests. | Answer with 307 twice: three requests left. | fixed |
 | 11 | minor | `apps/api/floor/llm/ledger.py`, second reader | The time is read before the wait for the lock, so a wait over the month's end dates the call in the old month. | Hold the lock over midnight. | fixed |
+| 12 | minor | `apps/api/floor/llm/claude.py`, second reader | The fix of 10 passes `transport=None`, and the SDK then sets no TCP keep-alive. A router may drop a long, silent answer that was paid for. | Compare the socket options of the two clients. | fixed |
 
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
