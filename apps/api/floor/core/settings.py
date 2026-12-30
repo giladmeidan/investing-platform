@@ -59,7 +59,12 @@ class Settings(BaseSettings):
     # Without a price or a rate for this many days, the one before is no longer used in its place.
     price_gap_days: int = Field(default=14, gt=0)
 
-    # Made-up news instead of a source's. For tests only, and the page says so.
+    # Yahoo's feed gives the newest 20 stories or so, and no limit on asking.
+    news_url: str = "https://feeds.finance.yahoo.com"
+    news_requests_per_second: float = Field(default=2, gt=0, le=4)
+    news_timeout_seconds: float = 20
+    news_max_bytes: int = 5_000_000
+    # Made-up news instead of Yahoo's. For tests only, and the page says so.
     news_invented: bool = False
     # The page shows the stories of so many days, and at most so many of them.
     news_days: int = Field(default=90, gt=0)

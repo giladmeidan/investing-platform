@@ -134,8 +134,6 @@ def test_the_invented_news_has_a_double_and_page_code_and_links_to_nowhere() -> 
     assert fake.about("OTHER", "Another") == ()
 
 
-def test_the_setting_chooses_the_invented_news_and_without_it_reading_fails() -> None:
+def test_the_setting_chooses_the_invented_news_or_yahoo() -> None:
     assert news_reader(Settings(news_invented=True)).source == "invented news"
-    with pytest.raises(NewsError) as error:
-        news_reader(Settings(news_invented=False)).about("AAPL", "Apple")
-    assert error.value.problem == "unreachable"
+    assert news_reader(Settings(news_invented=False)).source == "Yahoo Finance"

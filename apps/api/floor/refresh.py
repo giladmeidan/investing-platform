@@ -39,9 +39,10 @@ SAID_OF_PRICES: dict[str | None, str] = {
 
 SAID_OF_NEWS: dict[str | None, str] = {
     None: "updated",
-    "unreachable": "the news source could not be reached",
-    "refused": "the news source refused",
-    "odd": "the news source's answer could not be used",
+    "unreachable": "Yahoo did not answer in time",
+    "refused": "Yahoo refused",
+    "unknown_ticker": "Yahoo has no news under this ticker",
+    "odd": "Yahoo's answer could not be used",
 }
 
 type Ask = Callable[[str, str], Any]  # method and path; gives the API's answer

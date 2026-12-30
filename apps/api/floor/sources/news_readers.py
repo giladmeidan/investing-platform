@@ -1,20 +1,14 @@
-"""Who reads the news: the fake, and until a source is chosen nobody."""
+"""Who reads the news: Yahoo's feed, or the fake."""
 
 from __future__ import annotations
 
-from collections.abc import Callable
-from datetime import UTC, datetime, timedelta
+from datetime import timedelta
 from urllib.parse import quote
 
 from floor.core.settings import Settings
-from floor.sources.news import News, NewsError, Story
-from floor.sources.news_rules import stories_of
-
-type Clock = Callable[[], datetime]
-
-
-def clock() -> datetime:
-    return datetime.now(UTC)
+from floor.sources.news import News, Story
+from floor.sources.news_rules import Clock, clock, stories_of
+from floor.sources.yahoo_news import YahooNews
 
 
 class InventedNews:
@@ -50,15 +44,5 @@ class InventedNews:
         return stories_of(found, now, self.settings)
 
 
-class NoNews:
-    """STEP 2 (T005): no source is chosen yet, so every reading fails and says so. Replace this
-    with the real reader, and remove this class."""
-
-    source = "no news source"
-
-    def about(self, ticker: str, name: str) -> tuple[Story, ...]:
-        raise NewsError("unreachable", "no news source is chosen yet")
-
-
 def news_reader(settings: Settings) -> News:
-    return InventedNews(settings) if settings.news_invented else NoNews()
+    return InventedNews(settings) if settings.news_invented else YahooNews(settings)

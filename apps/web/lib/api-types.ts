@@ -268,7 +268,7 @@ export interface components {
        */
       tried_at: string;
       /** Problem */
-      problem: ("unreachable" | "refused" | "odd") | null;
+      problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
     };
     /** LastPrice */
     LastPrice: {
@@ -328,7 +328,7 @@ export interface components {
     /** NewsRefreshed */
     NewsRefreshed: {
       /** Problem */
-      problem: ("unreachable" | "refused" | "odd") | null;
+      problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
     };
     /** Period */
     Period: {

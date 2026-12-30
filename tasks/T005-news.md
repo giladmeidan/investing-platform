@@ -21,7 +21,7 @@ The owner sees what was written lately about each company, with a link to the or
 ### In scope
 1. **First, a short comparison** of free sources, half a day of work at most: coverage of US, dual-listed and Tel Aviv-only companies, how fresh, limits, whether an account is needed, and what the terms allow. The result completes ADR-004.
 2. A `News` interface with a reader for the chosen source, and a fake.
-3. Stored: headline, publisher, time, link and company. Not the article text.
+3. Stored: headline, publisher, time, link and company. Not the article text. (The chosen feed names no publisher, so it is the site that the link opens.)
 4. News on the company page, newest first, with doubles merged and "no recent news found" when there is none.
 5. The phase demo guide, `docs/demo-phase-1.md`: at most 15 minutes, rehearsed once.
 
@@ -40,7 +40,7 @@ Article text, summaries, sentiment, ranking by AI, market-wide news, Hebrew sour
 
 ### Design, after reading the code (30 December 2026)
 Step 1 needs no source. Step 2 is the real reader, once the comparison is finished.
-- `sources/news.py`, like `sources/prices.py`: `Story` (headline, publisher, url, published_at in UTC), `NewsProblem` (`unreachable`, `refused`, `odd`), `NewsError`, and the interface `News` with `source` and `about(ticker, name) -> tuple[Story, ...]`. An empty answer is a good answer.
+- `sources/news.py`, like `sources/prices.py`: `Story` (headline, publisher, url, published_at in UTC), `NewsProblem` (`unreachable`, `refused`, `unknown_ticker`, `odd`), `NewsError`, and the interface `News` with `source` and `about(ticker, name) -> tuple[Story, ...]`. An empty answer is a good answer.
 - `sources/news_rules.py`: pure rules every reader uses. Text: control and invisible direction marks out, spaces joined, limited length, otherwise unchanged; empty is no story. Link: `http` or `https` with a host, no user name, no spaces or control signs. Time: with a zone, never in the future (small allowance). A bad story is left out and counted in the log; when every story of a non-empty answer is bad, the answer is `odd`.
 - Migration `0004_news.py`: `news` (company, source, headline, publisher, url, published_at, read_at; one row per company and url; the database refuses other links too) and `news_readings` (one per company: source, read_at, tried_at, problem). Nothing is deleted.
 - `companies/news_reading.py`: a refresh stores all of a reading or nothing, holds no transaction while the source answers, and keeps the old rows after a problem.
@@ -76,7 +76,7 @@ Choices the design left open:
 - The failure line moved to `components/failed.tsx`, for prices and news.
 - Changed tests: `test_the_whole_list` and two in `api.test.ts` now also expect the news requests.
 
-For step 2: the reader and its url and time limit settings; check `REFRESH_TIMEOUT_MS`; decide whether `make refresh` stops after `refused`. `Makefile` help and `CLAUDE.md` (Commands) still say `make refresh` reads reports and prices only.
+**Step 2.** Seven free sources compared, 368 tickers tried: ADR-004. Chosen: Yahoo's RSS feed by ticker, `sources/yahoo_news.py`; `NoNews` is gone. A fourth problem, `unknown_ticker`. The feed names no publisher, so the link's site stands for it. Yahoo files some stories under a namesake (Electra, Zur Shamir); the page says so. `make refresh` goes on after a refusal, as for prices. A news reading takes at most about 40 seconds, inside `REFRESH_TIMEOUT_MS`. Step 1 results:
 
 ```
 $ make format-check lint types api-types-check tasks private secrets   -> all exit 0

@@ -6,8 +6,9 @@ from dataclasses import dataclass
 from datetime import datetime
 from typing import Literal, Protocol
 
-# unreachable: slow or away. refused: it said no. odd: an answer we cannot trust.
-NewsProblem = Literal["unreachable", "refused", "odd"]
+# unreachable: slow or away. refused: it said no. unknown_ticker: it does not know this ticker.
+# odd: an answer we cannot trust.
+NewsProblem = Literal["unreachable", "refused", "unknown_ticker", "odd"]
 
 
 @dataclass(frozen=True)

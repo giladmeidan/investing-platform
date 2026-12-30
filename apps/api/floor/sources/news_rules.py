@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import logging
 import unicodedata
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 from datetime import UTC, datetime, timedelta
 from urllib.parse import urlsplit
 
@@ -12,6 +12,13 @@ from floor.core.settings import Settings
 from floor.sources.news import NewsError, Story
 
 log = logging.getLogger("floor.news")
+
+type Clock = Callable[[], datetime]
+
+
+def clock() -> datetime:
+    return datetime.now(UTC)
+
 
 # Invisible marks that turn the reading direction, and so can make a text look like another.
 DIRECTION_MARKS = frozenset(
