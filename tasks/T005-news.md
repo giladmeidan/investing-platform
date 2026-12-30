@@ -4,7 +4,7 @@ title: Read recent news per company
 phase: 1
 track: full
 depends: T004
-status: reviewing
+status: verifying
 branch: task/T005-news
 pr: 7
 done:
@@ -85,3 +85,14 @@ $ make test-database   69 passed, 354 deselected
 $ make journey         13 passed (16.1s)
 upgrade from 0003 with a company stored, by hand: version 0004, the company still there
 ```
+
+## Review
+
+| # | Severity | Where | What is wrong | How to see it fail | Status |
+|---|---|---|---|---|---|
+| 1 | blocker | `tasks/T005-news.md`, `status: reviewing` | The word is not one of the known ones (it is `review`), so the gate is red and stops there: the database tests and the journey never ran on GitHub for this commit. | `make tasks`, or the failed `verify` of bf91c22: "status must be one of: todo, planned, building, review, ...". | open |
+| 2 | blocker | `apps/api/tests/test_prices_database.py:335`, `apps/api/floor/refresh.py:40` | A database test is red, hidden behind finding 1. It still expects step 1's words, "the news source could not be reached"; step 2 changed them to "Yahoo did not answer in time". The build log's "69 passed" is from step 1, as it says itself. Run the database tests and the journey again on the last code, and record those results. | `test_the_whole_list` on an empty database: 1 failed. The 21 tests of `test_news_database.py` pass. | open |
+| 3 | minor | `apps/api/floor/companies/news_page.py:84` | Signs that change a figure are dropped when headlines are compared, so two opposite headlines count as one story and the newer is hidden. The same for `$5` and `€5`. Not seen in the 368 saved feeds. | `once` with "Example shares -5% today" and, a day later, "Example shares +5% today": one story is left, the older. | open |
+| 4 | minor | `apps/web/components/news.tsx:65` | "No recent news found in the last 90 days" is also said when the last good reading is itself old. Then nobody looked at those days, and stories that were stored drop out without a word. It should say that it holds up to the day of the reading. | A good reading with stories in July, no good one since, page opened on 30 December: no stories, and that sentence as a fact about October to December. | open |
+| 5 | minor | `apps/web/components/news.tsx:66` | After a first try that failed, the page still says "Refresh reads the news, which takes a few seconds". For a ticker the feed does not know (49 of 368 tried) that is never true, and it stands right under the line that says so. | A reading with `read_at` empty and the problem `unknown_ticker`: both sentences are shown. | open |
+| 6 | minor | `apps/api/floor/sources/news_rules.py:58` | Other signs that cannot be seen (U+200B, and the invisible letters from U+E0000) are kept. A headline of only those is stored and shown as a link with nothing to click, and hidden words would later reach an agent unseen. Not in the saved feeds. | `stories_of` with the headline U+200B: one story is kept. An empty headline is left out. | open |

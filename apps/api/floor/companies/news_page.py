@@ -80,5 +80,6 @@ def once(stories: Sequence[Story], days: int) -> list[Story]:
 
 
 def same_headline(headline: str) -> str:
-    """Without capitals, punctuation and spaces. A sign still parts words: 1.5 is not 15."""
-    return " ".join(re.findall(r"\w+", headline.casefold())) or headline
+    """Without capitals, punctuation and spaces. A sign still parts words: 1.5 is not 15, and
+    -5 is not 5."""
+    return " ".join(re.findall(r"(?<!\w)[+\-\u2212$€£₪]+\d+|\w+", headline.casefold())) or headline

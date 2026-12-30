@@ -25,6 +25,9 @@ DIRECTION_MARKS = frozenset(
     "\u061c\u200e\u200f\u202a\u202b\u202c\u202d\u202e\u2066\u2067\u2068\u2069"
 )
 
+# Signs that show nothing. The last ones can spell out whole hidden sentences.
+UNSEEN = frozenset("\u200b\u2060\ufeff") | {chr(code) for code in range(0xE0000, 0xE0080)}
+
 
 def stories_of(found: Sequence[Story], now: datetime, settings: Settings) -> tuple[Story, ...]:
     """The usable stories of one answer. A bad one is left out; an answer of only bad ones
@@ -49,15 +52,17 @@ def checked(story: Story, now: datetime, settings: Settings) -> Story | None:
 
 
 def text_of(value: str, length: int) -> str:
-    """Without control signs and direction marks, spaces joined, not too long."""
+    """Without signs that cannot be seen, spaces joined, not too long."""
     kept = "".join(
         sign
         for sign in value
         # Cc: control signs. Cs: half a sign, which no database takes.
         if sign.isspace()
-        or (sign not in DIRECTION_MARKS and unicodedata.category(sign) not in ("Cc", "Cs"))
+        or (sign not in DIRECTION_MARKS | UNSEEN and unicodedata.category(sign) not in ("Cc", "Cs"))
     )
     text = " ".join(kept.split())
+    if not any(unicodedata.category(sign)[0] in "LNPS" for sign in text):
+        return ""  # nothing that can be seen
     return text if len(text) <= length else text[: length - 1] + "…"
 
 

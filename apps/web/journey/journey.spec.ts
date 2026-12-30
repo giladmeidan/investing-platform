@@ -193,7 +193,9 @@ test("a company with nothing written about it says so", async ({ page }) => {
   await page.goto("/companies/TSEM");
   await page.getByRole("button", { name: "Refresh" }).click();
   const news = page.getByRole("main").getByRole("region", { name: "News" });
-  await expect(news.getByText("No recent news found in the last 90 days.")).toBeVisible();
+  await expect(
+    news.getByText("No recent news found: nothing we have is from the last 90 days."),
+  ).toBeVisible();
   await expect(news.getByRole("listitem")).toHaveCount(0);
 });
 

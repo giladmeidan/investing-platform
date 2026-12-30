@@ -62,8 +62,10 @@ export function News({ news }: { news: Data }) {
       ) : (
         <p className="px-4 pt-1 pb-5 text-sm text-dim sm:px-6">
           {reading?.read_at
-            ? `No recent news found in the last ${days} days.`
-            : "Refresh reads the news, which takes a few seconds."}
+            ? `No recent news found: nothing we have is from the last ${days} days.`
+            : reading?.problem
+              ? "No news was read yet."
+              : "Refresh reads the news, which takes a few seconds."}
         </p>
       )}
     </section>

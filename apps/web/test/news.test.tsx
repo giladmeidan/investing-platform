@@ -27,7 +27,7 @@ test("never read, nothing found and failed are told apart", () => {
   expect(never).not.toContain("No recent news found");
 
   const empty = shown({});
-  expect(empty).toContain("No recent news found in the last 90 days.");
+  expect(empty).toContain("nothing we have is from the last 90 days");
   expect(empty).toContain("From invented news");
 
   const failed = shown({

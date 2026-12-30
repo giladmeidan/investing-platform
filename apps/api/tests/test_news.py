@@ -31,7 +31,9 @@ def read(*found: Story) -> tuple[Story, ...]:
 
 
 def test_text_loses_only_what_cannot_be_seen() -> None:
-    [found] = read(story("  Two\n\twords\x00 \u202eand\u200f  <b>more</b> ", "Example\r\nWire"))
+    [found] = read(
+        story("  Two\n\twords\x00 \u202eand\u200f\U000e0041  <b>more</b> ", "Example\r\nWire")
+    )
     assert (found.headline, found.publisher) == ("Two words and <b>more</b>", "Example Wire")
 
 
@@ -94,7 +96,7 @@ def test_times_from_the_future_or_without_a_zone_are_left_out() -> None:
 
 
 def test_a_story_without_headline_or_publisher_is_none(caplog: pytest.LogCaptureFixture) -> None:
-    assert read(story(), story(" \u200e "), story(publisher="")) == (story(),)
+    assert read(story(), story(" \u200e\u200b "), story(publisher="")) == (story(),)
     [line] = caplog.records
     assert line.__dict__["fields"] == {"left_out": 2, "of": 3}
 
@@ -119,9 +121,11 @@ def test_one_headline_far_apart_or_with_other_figures_is_two_stories() -> None:
     figures = [
         story("A dividend of 1.5", url=LINK + "3"),
         story("A dividend of 15", url=LINK + "4"),
+        story("Shares +5%", url=LINK + "5"),
+        story("Shares -5%", url=LINK + "6"),
     ]
     assert once([newer, older], days=3) == [newer, older]
-    assert len(once(figures, days=3)) == 2
+    assert len(once(figures, days=3)) == 4
 
 
 def test_the_invented_news_has_a_double_and_page_code_and_links_to_nowhere() -> None:

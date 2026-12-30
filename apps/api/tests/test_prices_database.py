@@ -332,7 +332,7 @@ def test_the_whole_list(client: TestClient, fake: Fake, capsys: pytest.CaptureFi
             return {"problem": "unreachable" if "AAPL" in path else None}
         return client.request(method, path).raise_for_status().json()
 
-    news = "AAPL news: the news source could not be reached; the last ones stay\n"
+    news = "AAPL news: Yahoo did not answer in time; the last ones stay\n"
     news += "BEZQ.TA news: updated\n"
     fake.rate = daily("4", 5, currency="ILS")
     fake.shares["BEZQ.TA"] = daily("8", 5, currency="ILS")
