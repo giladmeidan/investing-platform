@@ -39,4 +39,5 @@ The owner approves **one plan per phase**. Tasks in an approved plan start witho
 
 - The repository is public. Keys, ideas and the owner's company list stay out of it.
 - Free data only. No reports added by hand.
+- The look of T002 is fine for now. The structure and the base matter most; the style may change when there is more data.
 - Easy-to-undo choices go ahead on the recommendation, and the report says so.

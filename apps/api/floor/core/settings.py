@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from functools import lru_cache
 
+from pydantic import Field
 from pydantic_settings import BaseSettings
 
 DEFAULT_COMPANIES_FILE = "config/companies.local.yaml"
@@ -18,6 +19,28 @@ class Settings(BaseSettings):
     # Host names a request may come in under, with commas. Others are refused (ADR-005).
     allowed_hosts: str = "localhost,127.0.0.1"
     log_level: str = "INFO"
+
+    # The SEC asks who is reading. Only ever sent to the SEC: never logged, never shown.
+    sec_contact: str = Field(default="", repr=False)
+    sec_url: str = "https://data.sec.gov"
+    sec_requests_per_second: float = Field(default=4, gt=0, le=8)  # the SEC's limit is 10
+    # For one request; a reading is two. One that stops half-way can take twice as long.
+    sec_timeout_seconds: float = 20
+    sec_max_bytes: int = 100_000_000
+    # A folder with sample answers to read instead of the SEC. For tests only.
+    sec_samples: str = ""
+    # Shown on a company's page. One more year is read, so that the oldest one has a growth.
+    years_shown: int = 5
+    quarters_shown: int = 8
+    reports_shown: int = 6
+
+    @property
+    def years_read(self) -> int:
+        return self.years_shown + 1
+
+    @property
+    def quarters_read(self) -> int:
+        return self.quarters_shown + 4
 
     @property
     def host_names(self) -> frozenset[str]:

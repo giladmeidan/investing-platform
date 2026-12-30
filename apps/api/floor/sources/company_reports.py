@@ -1,0 +1,66 @@
+"""What the floor needs to know from a company's reports, whoever publishes them."""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+from datetime import date
+from decimal import Decimal
+from typing import Literal, Protocol
+
+Measure = Literal["sales", "operating_profit", "net_profit", "operating_cash_flow"]
+Span = Literal["year", "quarter"]
+# figures: there are some. unsupported: the reports use an accounting taxonomy we cannot read yet.
+# none: the source has no figures for this company.
+Coverage = Literal["figures", "unsupported", "none"]
+# no_contact: SEC_CONTACT is not set. unreachable: slow or away. refused: it said no.
+# unknown_company: it has no company with this number. odd: an answer we cannot trust.
+Problem = Literal["no_contact", "unreachable", "refused", "unknown_company", "odd"]
+
+
+@dataclass(frozen=True)
+class Report:
+    number: str  # the source's own number for it
+    form: str
+    filed_on: date
+    period_end: date | None
+    url: str
+
+
+@dataclass(frozen=True)
+class Figure:
+    """One value as one report stated it."""
+
+    measure: Measure
+    span: Span
+    label: str  # "2025", or "Q3 2025", in the company's own financial years
+    start: date
+    end: date
+    value: Decimal
+    currency: str
+    report: Report
+    current: bool  # False: a later report gave another value
+    stated_until: date  # when the last report that gives this same value was filed
+
+
+@dataclass(frozen=True)
+class Reading:
+    company: str  # the name the source has for this company
+    coverage: Coverage
+    reports: tuple[Report, ...]  # the latest annual and quarterly ones, newest first
+    figures: tuple[Figure, ...]
+
+
+class SourceError(Exception):
+    """Nothing usable was read. `detail` is for the log and never holds the contact address."""
+
+    def __init__(self, problem: Problem, detail: str) -> None:
+        super().__init__(f"{problem}: {detail}")
+        self.problem = problem
+
+
+class CompanyReports(Protocol):
+    source: str
+
+    def read(self, sec_id: int) -> Reading:
+        """Everything at once, or SourceError. Never a part."""
+        ...

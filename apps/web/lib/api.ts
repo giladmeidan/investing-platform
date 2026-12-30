@@ -2,31 +2,69 @@
 import type { components, paths } from "./api-types";
 
 type ErrorAnswer = components["schemas"]["ErrorAnswer"];
-type Answer<Path extends keyof paths> = paths[Path] extends {
-  get: { responses: { 200: { content: { "application/json": infer Body } } } };
-}
-  ? Body
-  : never;
+type Method = "get" | "post";
+type Answer<Path extends keyof paths, M extends Method> =
+  paths[Path] extends Record<
+    M,
+    { responses: { 200: { content: { "application/json": infer Body } } } }
+  >
+    ? Body
+    : never;
+type PathWith<M extends Method> = {
+  [Path in keyof paths]: Answer<Path, M> extends never ? never : Path;
+}[keyof paths];
 
 /** What is not working: the database, or the API as a whole. */
 export type Problem = "database" | "api";
-export type Result<Body> = { ok: true; data: Body } | { ok: false; problem: Problem };
+export type Result<Body, Failure = Problem> =
+  { ok: true; data: Body } | { ok: false; problem: Failure };
 
-export async function read<Path extends keyof paths>(
+export function read<Path extends PathWith<"get">>(
   path: Path,
-): Promise<Result<Answer<Path>>> {
+): Promise<Result<Answer<Path, "get">>> {
+  return known(ask("GET", path, timeoutMs()));
+}
+
+type Company = Answer<"/companies/{ticker}", "get">;
+type Refreshed = Answer<"/companies/{ticker}/refresh", "post">;
+
+export function readCompany(
+  ticker: string,
+): Promise<Result<Company, Problem | "not_found">> {
+  return ask("GET", `/companies/${encodeURIComponent(ticker)}`, timeoutMs());
+}
+
+/** Waits for the outside source, so it may take much longer than reading. */
+export function refreshCompany(ticker: string): Promise<Result<Refreshed>> {
+  const wait = Number(process.env.REFRESH_TIMEOUT_MS ?? 100000);
+  return known(ask("POST", `/companies/${encodeURIComponent(ticker)}/refresh`, wait));
+}
+
+const timeoutMs = () => Number(process.env.API_TIMEOUT_MS ?? 8000);
+
+async function known<Body>(
+  asked: Promise<Result<Body, Problem | "not_found">>,
+): Promise<Result<Body>> {
+  const answer = await asked;
+  if (answer.ok) return answer;
+  return { ok: false, problem: answer.problem === "not_found" ? "api" : answer.problem };
+}
+
+async function ask<Body>(
+  method: string,
+  path: string,
+  waitMs: number,
+): Promise<Result<Body, Problem | "not_found">> {
   try {
     const response = await fetch(
       `${process.env.API_URL ?? "http://127.0.0.1:8100"}${path}`,
-      {
-        cache: "no-store",
-        signal: AbortSignal.timeout(Number(process.env.API_TIMEOUT_MS ?? 8000)),
-      },
+      { method, cache: "no-store", signal: AbortSignal.timeout(waitMs) },
     );
     const body: unknown = await response.json();
-    if (response.ok) return { ok: true, data: body as Answer<Path> };
+    if (response.ok) return { ok: true, data: body as Body };
     const code = (body as Partial<ErrorAnswer>).error?.code;
-    return { ok: false, problem: code === "database_unavailable" ? "database" : "api" };
+    if (code === "database_unavailable") return { ok: false, problem: "database" };
+    return { ok: false, problem: code === "not_found" ? "not_found" : "api" };
   } catch (error) {
     console.error(`the API did not answer ${path}:`, error);
     return { ok: false, problem: "api" };

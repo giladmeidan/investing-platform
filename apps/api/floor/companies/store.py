@@ -36,3 +36,9 @@ def shown(session: Session) -> Sequence[Company]:
     return session.scalars(
         select(Company).where(Company.hidden_at.is_(None)).order_by(Company.position)
     ).all()
+
+
+def shown_one(session: Session, ticker: str) -> Company | None:
+    return session.scalars(
+        select(Company).where(Company.ticker == ticker, Company.hidden_at.is_(None))
+    ).one_or_none()

@@ -1,13 +1,13 @@
 import http from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterEach, beforeEach, expect, test, vi } from "vitest";
-import { read } from "../lib/api";
+import { read, readCompany, refreshCompany } from "../lib/api";
 
 let server: http.Server;
-let reply: (response: http.ServerResponse) => void;
+let reply: (response: http.ServerResponse, request: http.IncomingMessage) => void;
 
 beforeEach(async () => {
-  server = http.createServer((_, response) => reply(response));
+  server = http.createServer((request, response) => reply(response, request));
   await new Promise<void>((done) => server.listen(0, "127.0.0.1", done));
   vi.stubEnv("API_URL", `http://127.0.0.1:${(server.address() as AddressInfo).port}`);
   vi.stubEnv("API_TIMEOUT_MS", "200");
@@ -53,4 +53,23 @@ test("an API that says nothing, or something odd, is a problem and never a crash
 test("an API that is not there is a problem", async () => {
   vi.stubEnv("API_URL", "http://127.0.0.1:1");
   expect(await read("/companies")).toEqual(failed("api"));
+});
+
+test("a company that is not on the list is told apart", async () => {
+  reply = (response) => {
+    response.statusCode = 404;
+    response.end('{"error":{"code":"not_found","message":"","request_id":"1"}}');
+  };
+  expect(await readCompany("NONE")).toEqual(failed("not_found"));
+});
+
+test("a refresh may take longer than reading, and its ticker stays in its place", async () => {
+  vi.stubEnv("REFRESH_TIMEOUT_MS", "2000");
+  let asked = "";
+  reply = (response, request) => {
+    asked = `${request.method} ${request.url}`;
+    setTimeout(() => response.end('{"problem":null}'), 400);
+  };
+  expect(await refreshCompany("A/../B")).toEqual({ ok: true, data: { problem: null } });
+  expect(asked).toBe("POST /companies/A%2F..%2FB/refresh");
 });

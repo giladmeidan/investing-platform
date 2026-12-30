@@ -51,6 +51,59 @@ test("Companies shows the example list", async ({ page }) => {
   ]);
 });
 
+for (const width of [1280, 390]) {
+  test(`read a company's figures and follow one to its report, ${width} wide`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/companies");
+    await page.getByRole("link", { name: "TSEM" }).click();
+    await heading(page, "Tower Semiconductor");
+    await page.getByRole("button", { name: "Refresh" }).click();
+    await expect(
+      page.getByRole("main").getByText("from the SEC's data on TOWER SEMICONDUCTOR"),
+    ).toBeVisible();
+
+    const years = page.getByRole("region", { name: "Financial years, table" });
+    await expect(years.getByRole("columnheader")).toHaveText([
+      /Figure/,
+      /2025/,
+      /2024/,
+      /2023/,
+      /2022/,
+      /2021/,
+    ]);
+    await expect(years.getByRole("row", { name: "Sales 1,566.1" })).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText("so there are no quarters"),
+    ).toBeVisible();
+    const wider = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(wider, "only the table may scroll sideways").toBe(false);
+
+    // The report is on the SEC's site, which a test never opens.
+    const url = `https://www.sec.gov/Archives/edgar/data/928876/000117891326002318/zk2635149.htm`;
+    await page
+      .context()
+      .route("https://www.sec.gov/**", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<h1>The report</h1>" }),
+      );
+    const opened = page.waitForEvent("popup");
+    await years.getByRole("link", { name: "1,566.1" }).click();
+    const report = await opened;
+    await heading(report, "The report");
+    expect(report.url()).toBe(url);
+  });
+}
+
+test("a limited company says why it has no figures", async ({ page }) => {
+  await page.goto("/companies/BEZQ.TA");
+  const main = page.getByRole("main"); // the page also arrives in hidden parts at first
+  await expect(main.getByText("files no reports with the SEC")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(0);
+});
+
 test("without the database the screens say so, and recover by themselves", async ({
   page,
 }) => {
