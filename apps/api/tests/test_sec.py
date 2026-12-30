@@ -13,7 +13,8 @@ import pytest
 
 from floor.core.settings import Settings
 from floor.sources.company_reports import SourceError
-from floor.sources.sec import Pace, SecReports
+from floor.sources.sec import SecReports
+from floor.sources.web import Pace
 
 SAMPLES = Path(__file__).parent / "samples"
 CONTACT = "reader@floor.example"

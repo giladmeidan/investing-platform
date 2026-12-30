@@ -1,8 +1,11 @@
 import Link from "next/link";
 import { Retry } from "../../components/retry";
+import { Old } from "../../components/old";
 import { Reading, Screen } from "../../components/screen";
 import { read } from "../../lib/api";
 import type { components } from "../../lib/api-types";
+import { day, percent } from "../../lib/figures";
+import { money } from "../../lib/prices";
 import { statusEveryMs } from "../../lib/settings";
 
 export const metadata = { title: "Companies" };
@@ -10,6 +13,8 @@ export const metadata = { title: "Companies" };
 type Company = components["schemas"]["CompanyRow"];
 
 const MARKET: Record<Company["market"], string> = { US: "US", IL: "Israel" };
+
+const WIDE_ONLY = "hidden sm:table-cell";
 
 export default async function Page() {
   const companies = await read("/companies");
@@ -52,11 +57,17 @@ function CompanyTable({ companies }: { companies: Company[] }) {
     <table className="w-full text-sm">
       <thead className="text-left text-xs text-dim">
         <tr className="border-b border-line bg-panel">
-          {["Ticker", "Company", "Market", "Reports to the SEC"].map((name) => (
-            <th key={name} scope="col" className={`${cell} font-medium`}>
-              {name}
-            </th>
-          ))}
+          {["Ticker", "Company", "Last price", "Market", "Reports to the SEC"].map(
+            (name) => (
+              <th
+                key={name}
+                scope="col"
+                className={`${cell} font-medium ${name === "Market" ? WIDE_ONLY : ""}`}
+              >
+                {name}
+              </th>
+            ),
+          )}
         </tr>
       </thead>
       <tbody>
@@ -73,7 +84,10 @@ function CompanyTable({ companies }: { companies: Company[] }) {
             <th scope="row" className={`${cell} text-left font-normal`}>
               {company.name}
             </th>
-            <td className={`${cell} text-dim`}>{MARKET[company.market]}</td>
+            <td className={cell}>
+              <Price price={company.price ?? null} />
+            </td>
+            <td className={`${cell} ${WIDE_ONLY} text-dim`}>{MARKET[company.market]}</td>
             <td className={`${cell} text-dim`}>
               <Reports reports={company.reports} />
             </td>
@@ -81,6 +95,30 @@ function CompanyTable({ companies }: { companies: Company[] }) {
         ))}
       </tbody>
     </table>
+  );
+}
+
+function Price({ price }: { price: NonNullable<Company["price"]> | null }) {
+  if (!price) return <span className="text-xs text-dim">none yet</span>;
+  const { value, since } = price.day_change;
+  return (
+    <>
+      <span className="font-mono whitespace-nowrap">
+        {money(price.value, price.currency)}
+      </span>
+      {price.old && <Old />}
+      <span className="block text-xs text-dim">
+        {value === null ? (
+          "no day change"
+        ) : (
+          <span title={since ? `since ${day(since)}` : undefined}>
+            {percent(value, true)}
+          </span>
+        )}{" "}
+        <span className="inline-block">on {day(price.day)}</span>
+        {price.problem && <span className="block text-bad">last refresh failed</span>}
+      </span>
+    </>
   );
 }
 

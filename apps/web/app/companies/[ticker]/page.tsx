@@ -2,10 +2,18 @@ import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { FiguresChart } from "../../../components/figures-chart";
+import { Prices } from "../../../components/prices";
 import { RefreshButton } from "../../../components/refresh";
 import { Retry } from "../../../components/retry";
 import { Reading, Screen } from "../../../components/screen";
-import { readCompany, refreshCompany } from "../../../lib/api";
+import { Time } from "../../../components/time";
+import {
+  type Currency,
+  readCompany,
+  readPrices,
+  refreshCompany,
+  type Span,
+} from "../../../lib/api";
 import type { components } from "../../../lib/api-types";
 import {
   day,
@@ -19,13 +27,14 @@ import {
   type ReportLink,
   type Value,
 } from "../../../lib/figures";
+import { choiceOf } from "../../../lib/prices";
 import { statusEveryMs } from "../../../lib/settings";
 
 type Company = components["schemas"]["CompanyPage"];
 type LastReading = components["schemas"]["LastReading"];
 type Props = {
   params: Promise<{ ticker: string }>;
-  searchParams: Promise<{ refresh?: string }>;
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
 };
 
 const tickerOf = async ({ params }: Props) => decodeURIComponent((await params).ticker);
@@ -36,7 +45,12 @@ export async function generateMetadata(props: Props) {
 
 export default async function Page(props: Props) {
   const ticker = await tickerOf(props);
-  const company = await readCompany(ticker);
+  const asked = await props.searchParams;
+  const { span, currency } = choiceOf(asked);
+  const [company, prices] = await Promise.all([
+    readCompany(ticker),
+    readPrices(ticker, span, currency),
+  ]);
   if (!company.ok) {
     if (company.problem === "not_found") notFound();
     return (
@@ -54,8 +68,43 @@ export default async function Page(props: Props) {
     );
   }
   const { data } = company;
+  const linkTo = (span: Span, currency?: Currency) =>
+    `/companies/${encodeURIComponent(ticker)}?${new URLSearchParams({ span, ...(currency && { currency }) })}`;
+  // What the action needs goes to the browser and back, so it can only be plain values.
+  const [here, hasReports] = [linkTo(span, currency), data.reports !== "none"];
+  async function refresh() {
+    "use server";
+    const finished = await refreshCompany(ticker, hasReports);
+    revalidatePath("/companies", "layout");
+    // The page itself says how the readings went. This is for when the API never said.
+    redirect(`${here}${finished ? "" : "&refresh=failed"}`);
+  }
   return (
     <Screen title={data.name} fact={data.ticker}>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5 text-sm sm:px-6">
+        <form action={refresh}>
+          <RefreshButton />
+        </form>
+        <p className="text-dim">
+          {data.reports === "none"
+            ? "Reads the prices"
+            : "Reads the prices and the company's reports"}
+        </p>
+      </div>
+      {asked.refresh === "failed" && (
+        <p
+          role="status"
+          className="border-b border-bad/40 bg-bad/10 px-4 py-2 text-sm sm:px-6"
+        >
+          <strong className="font-semibold text-bad">The refresh did not finish.</strong>{" "}
+          What you see is what was stored before.
+        </p>
+      )}
+      {prices.ok ? (
+        <Prices prices={prices.data} span={span} linkTo={linkTo} />
+      ) : (
+        <Note>The prices cannot be read right now. Open the page again in a moment.</Note>
+      )}
       {data.reports === "none" ? (
         <Reading>
           <p>
@@ -65,33 +114,19 @@ export default async function Page(props: Props) {
           </p>
         </Reading>
       ) : (
-        <Figures
-          company={data}
-          unfinished={(await props.searchParams).refresh === "failed"}
-        />
+        <Figures company={data} />
       )}
     </Screen>
   );
 }
 
-function Figures(props: { company: Company; unfinished: boolean }) {
-  const { company, unfinished } = props;
+function Figures({ company }: { company: Company }) {
   const { reading, years, quarters, latest_reports: latest } = company;
-  async function refresh() {
-    "use server";
-    const answer = await refreshCompany(company.ticker);
-    revalidatePath("/companies/[ticker]", "page");
-    // The page itself says how the reading went. This is for when the API never said.
-    const page = `/companies/${encodeURIComponent(company.ticker)}`;
-    redirect(answer.ok ? page : `${page}?refresh=failed`);
-  }
   return (
     <>
-      <div className="flex flex-wrap items-center gap-x-4 gap-y-2 border-b border-line px-4 py-2.5 text-sm sm:px-6">
-        <form action={refresh}>
-          <RefreshButton />
-        </form>
-        <p className="text-dim">
+      <div className="px-4 pt-5 pb-2 text-sm sm:px-6">
+        <h2 className="inline font-semibold">Figures from the reports</h2>
+        <p className="ml-3 inline text-dim">
           {reading?.read_at ? (
             <>
               Updated <Time at={reading.read_at} />
@@ -104,15 +139,6 @@ function Figures(props: { company: Company; unfinished: boolean }) {
           )}
         </p>
       </div>
-      {unfinished && (
-        <p
-          role="status"
-          className="border-b border-bad/40 bg-bad/10 px-4 py-2 text-sm sm:px-6"
-        >
-          <strong className="font-semibold text-bad">The refresh did not finish.</strong>{" "}
-          What you see is what was stored before.
-        </p>
-      )}
       {reading?.problem && <Failed reading={reading} />}
       {years.length > 0 ? (
         <>
@@ -180,7 +206,7 @@ function Failed({ reading }: { reading: LastReading }) {
       className="border-b border-bad/40 bg-bad/10 px-4 py-2 text-sm sm:px-6"
     >
       <strong className="font-semibold text-bad">
-        The refresh of <Time at={reading.tried_at} /> failed.
+        The reports refresh of <Time at={reading.tried_at} /> failed.
       </strong>{" "}
       {reading.problem && FAILED[reading.problem]}{" "}
       {reading.read_at && (
@@ -385,13 +411,4 @@ function ReportAnchor({ report }: { report: ReportLink }) {
       <span className="text-dim">, filed {day(report.filed_on)}</span>
     </>
   );
-}
-
-function Time({ at }: { at: string }) {
-  const text = new Intl.DateTimeFormat("en-GB", {
-    dateStyle: "medium",
-    timeStyle: "short",
-    timeZone: "UTC",
-  }).format(new Date(at));
-  return <time dateTime={at}>{text} UTC</time>;
 }

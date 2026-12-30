@@ -89,6 +89,18 @@ def test_the_api_answers_with_the_list(engine: Engine, tmp_path: Path) -> None:
     with TestClient(app, base_url="http://localhost") as client:
         assert client.get("/health").json() == {"status": "ok"}
         assert client.get("/companies").json() == [
-            {"ticker": "AAPL", "name": "Apple", "market": "US", "reports": "domestic"},
-            {"ticker": "BEZQ.TA", "name": "Bezeq", "market": "IL", "reports": "none"},
+            {
+                "ticker": "AAPL",
+                "name": "Apple",
+                "market": "US",
+                "reports": "domestic",
+                "price": None,
+            },
+            {
+                "ticker": "BEZQ.TA",
+                "name": "Bezeq",
+                "market": "IL",
+                "reports": "none",
+                "price": None,
+            },
         ]

@@ -5,7 +5,15 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 ## Data sources (seen on 30 December 2026)
 
 - **Tel Aviv prices are in agorot** (`ILA`). Divide by 100 for shekels.
-- **Days without a value are common** in Tel Aviv price series. Skip them; never draw them as zero.
+- **Some are not, although they say so.** 13 of 232 Tel Aviv shares tried, mostly small ones, had shekels before 18 May 2026 and agorot after, all marked `ILA`. `yahoo_answers.py` leaves out what is before such a jump.
+- **Days without a value are common** in Tel Aviv price series: every Friday before 2026, and nearly all Sundays are not there at all. Skip them; never draw them as zero.
+- **A day without sales (volume 0) that repeats the price before it** was a closed market, and is left out. On three days nearly all Tel Aviv shares have volume 0 and a new price; those count.
+- **A few thin Tel Aviv shares slip to a hundredth** for two or three days without sales, then back. Those days are left out.
+- **A day of the dollar rate (`ILS=X`) ends up with the value at which it began** in London, so it is the close of the day before, and is stored under that one. Taken as it is dated, it is 0.6% off on average. While the day lasts it holds the live rate. When Yahoo rewrites it is not known: it had 18 hours after the end of the day, so newer ones wait.
+- **The last day in the answer is still moving** until its market closes. It is left out until then.
+- **Prices are adjusted for splits, not for dividends** (`close`). After a split all older ones change, so only one reading's prices may stand in one chart.
+- **A share that was taken off the market** answers with one single day, or with none.
+- **Yahoo refuses about half of the requests with a bare name** (429). `Mozilla/5.0 (compatible; research-floor/1.0)`, the usual form for a program that says its name, was never refused.
 - **The same figure has several names** in SEC data. Sales can be `Revenues` or `RevenueFromContractWithCustomerExcludingAssessedTax`, and one company uses different names in different years.
 - **Annual and quarterly values sit in the same list.** Choose by the length of the period. The same year appears again in later reports, so take the latest filing.
 - **Financial years differ.** Some end in January, September or November.
@@ -22,4 +30,4 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 - Cloud machines: Docker may not be running (`dockerd >/tmp/dockerd.log 2>&1 &`), and a build inside Docker does not trust the machine's proxy. Run `eval "$(bash scripts/cloud_images.sh)"` once in each shell before `make start`, `make journey` or `make verify`.
 - Cloud machines come with a browser for one Playwright version, the one in `package.json`. A newer one cannot download its browser there.
 - Cloud machines reach only some addresses. `data.sec.gov` and Yahoo's `query1` address answered; `www.sec.gov` did not. The statements inside a report are also single pages (`R2.htm`, `R3.htm` and so on in the report's folder), which a web reading tool may open.
-- To see figures without the SEC: `FLOOR_SEC_SAMPLES=/app/samples docker compose up -d api`. `make start` goes back to the SEC.
+- To see figures without the SEC: `FLOOR_SEC_SAMPLES=/app/samples docker compose up -d api`. `make start` goes back to the SEC. `FLOOR_PRICES_INVENTED=true` does the same for prices.

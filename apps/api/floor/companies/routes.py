@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+from datetime import UTC, date, datetime
 from functools import lru_cache
 from typing import Annotated, Literal
 
@@ -7,13 +8,16 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from floor.companies import reading, store
+from floor.companies import price_reading, reading, store
 from floor.companies.models import Company
 from floor.companies.page import CompanyPage, page_of
+from floor.companies.price_page import PricePage, RowPrice, Span, price_page_of, row_price_of
 from floor.core.database import get_session
 from floor.core.errors import ErrorAnswer
 from floor.core.settings import get_settings
+from floor.sources import yahoo
 from floor.sources.company_reports import CompanyReports, Problem
+from floor.sources.prices import Currency, PriceProblem, Prices
 from floor.sources.sec import company_reports
 
 router = APIRouter()
@@ -25,6 +29,16 @@ def get_company_reports() -> CompanyReports:
     return company_reports(get_settings())
 
 
+@lru_cache
+def get_prices() -> Prices:
+    """One for the whole API, for the same reason."""
+    return yahoo.prices(get_settings())
+
+
+def get_today() -> date:
+    return datetime.now(UTC).date()
+
+
 class CompanyRow(BaseModel):
     model_config = ConfigDict(from_attributes=True)
 
@@ -32,12 +46,21 @@ class CompanyRow(BaseModel):
     name: str
     market: Literal["US", "IL"]
     reports: Literal["domestic", "foreign", "none"]
+    price: RowPrice | None = None  # empty: none was read yet
 
 
 @router.get("/companies", responses={503: {"model": ErrorAnswer}})
-def companies(session: Annotated[Session, Depends(get_session)]) -> list[CompanyRow]:
+def companies(
+    session: Annotated[Session, Depends(get_session)],
+    today: Annotated[date, Depends(get_today)],
+) -> list[CompanyRow]:
     """The companies on the owner's list, in the owner's order."""
-    return [CompanyRow.model_validate(company) for company in store.shown(session)]
+    rows = []
+    for company in store.shown(session):
+        row = CompanyRow.model_validate(company)
+        row.price = row_price_of(session, company, today, get_settings())
+        rows.append(row)
+    return rows
 
 
 def listed(ticker: str, session: Annotated[Session, Depends(get_session)]) -> Company:
@@ -75,3 +98,48 @@ def refresh_company(
     if company.sec_id is None:
         raise HTTPException(409, "This company files no reports with the SEC.")
     return Refreshed(problem=reading.refresh(session, company, source))
+
+
+@router.get("/companies/{ticker}/prices", responses=ERRORS)
+def price_page(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+    today: Annotated[date, Depends(get_today)],
+    span: Span = "year",
+    currency: Currency | None = None,
+) -> PricePage:
+    """Without a currency: the share's own."""
+    return price_page_of(session, company, currency, span, today, get_settings())
+
+
+class PricesRefreshed(BaseModel):
+    problem: PriceProblem | None  # empty: it worked
+
+
+@router.post("/companies/{ticker}/prices/refresh", responses=ERRORS)
+def refresh_prices(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+    source: Annotated[Prices, Depends(get_prices)],
+) -> PricesRefreshed:
+    ticker = company.ticker
+    return PricesRefreshed(
+        problem=price_reading.refresh(
+            *(session, ticker, source.source, lambda: source.share(ticker)),
+            settings=get_settings(),
+        )
+    )
+
+
+@router.post("/dollar/refresh", responses={503: {"model": ErrorAnswer}})
+def refresh_dollar(
+    session: Annotated[Session, Depends(get_session)],
+    source: Annotated[Prices, Depends(get_prices)],
+) -> PricesRefreshed:
+    """The dollar-shekel rate, which every conversion uses."""
+    return PricesRefreshed(
+        problem=price_reading.refresh(
+            *(session, price_reading.DOLLAR, source.source, source.dollar),
+            settings=get_settings(),
+        )
+    )

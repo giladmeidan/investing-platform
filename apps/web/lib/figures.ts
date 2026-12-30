@@ -36,8 +36,10 @@ export function inFull(value: Value): string {
   return `${value.currency} ${minus(number.format(value.value as `${number}`))}`;
 }
 
-export function percent(value: number): string {
-  return `${plain(value * 100, 1)}%`;
+/** `signed`: for a change, where a rise gets its plus. */
+export function percent(value: number, signed = false): string {
+  const text = plain(value * 100, 1);
+  return `${signed && value > 0 && text !== "0.0" ? "+" : ""}${text}%`;
 }
 
 function plain(value: number, digits: number): string {
