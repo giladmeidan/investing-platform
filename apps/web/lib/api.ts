@@ -36,7 +36,7 @@ export function readCompany(
 
 /** Waits for the outside source, so it may take much longer than reading. */
 export function refreshCompany(ticker: string): Promise<Result<Refreshed>> {
-  const wait = Number(process.env.REFRESH_TIMEOUT_MS ?? 60000);
+  const wait = Number(process.env.REFRESH_TIMEOUT_MS ?? 100000);
   return known(ask("POST", `/companies/${encodeURIComponent(ticker)}/refresh`, wait));
 }
 

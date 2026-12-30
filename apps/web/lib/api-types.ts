@@ -177,11 +177,8 @@ export interface components {
       label: string;
       /** Start */
       start: string | null;
-      /**
-       * End
-       * Format: date
-       */
-      end: string;
+      /** End */
+      end: string | null;
       sales?: components["schemas"]["Value"] | null;
       operating_profit?: components["schemas"]["Value"] | null;
       net_profit?: components["schemas"]["Value"] | null;
@@ -197,7 +194,7 @@ export interface components {
       /** Value */
       value: number | null;
       /** Why */
-      why: ("missing" | "not_meaningful") | null;
+      why: ("missing" | "not_meaningful" | "not_comparable") | null;
     };
     /** Refreshed */
     Refreshed: {
@@ -244,6 +241,11 @@ export interface components {
        */
       read_at: string;
       report: components["schemas"]["ReportLink"];
+      /**
+       * Stated Until
+       * Format: date
+       */
+      stated_until: string;
       /** Corrected */
       corrected: boolean;
     };

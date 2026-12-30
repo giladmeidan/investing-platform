@@ -92,10 +92,17 @@ def test_two_requests_that_say_who_is_asking(sec: Sec) -> None:
     ]
 
 
-@pytest.mark.parametrize("contact", ["", "  ", "me", "a@b.example\r\nX: y", "a b@c.example"])
+@pytest.mark.parametrize(
+    "contact", ["", "  ", "me", "a@b.example\r\nX: y", "a@", "\u00e9@b.example"]
+)
 def test_without_a_contact_nothing_is_asked(sec: Sec, contact: str) -> None:
     assert problem_of(reader(sec, sec_contact=contact)).problem == "no_contact"
     assert sec.asked == []
+
+
+def test_a_name_may_stand_beside_the_address(sec: Sec) -> None:
+    reader(sec, sec_contact=f"Floor Reader {CONTACT}").read(320193)
+    assert sec.asked[0][1] == f"research-floor Floor Reader {CONTACT}"
 
 
 def test_the_contact_is_not_in_the_printed_settings() -> None:
@@ -199,7 +206,7 @@ def test_the_pace_holds_for_everyone_together() -> None:
     assert time.monotonic() - started >= 10 / 50
 
 
-@pytest.mark.parametrize("rate", [0, 5, 10])
+@pytest.mark.parametrize("rate", [0, 9, 10])
 def test_the_pace_cannot_be_set_near_the_secs_limit(rate: float) -> None:
     with pytest.raises(ValueError, match="sec_requests_per_second"):
         Settings(sec_requests_per_second=rate)

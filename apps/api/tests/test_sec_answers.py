@@ -84,7 +84,7 @@ def test_a_name_that_was_once_only_a_part_is_never_used_for_the_whole() -> None:
 
 def test_total_sales_below_the_sales_to_customers_are_not_believed() -> None:
     reading = read({SALES: [year(2023, 5)], SALES_TO_CUSTOMERS: [year(2023, 80), year(2022, 70)]})
-    assert shown(reading) == {"2022": 70}
+    assert shown(reading) == {"2023": 80, "2022": 70}
 
 
 def test_a_correction_replaces_the_older_value_and_keeps_it() -> None:
@@ -97,8 +97,41 @@ def test_a_correction_replaces_the_older_value_and_keeps_it() -> None:
 
 
 def test_a_correction_under_another_name_counts_too() -> None:
-    reading = read({SALES: [year(2022, 100)], SALES_TO_CUSTOMERS: [year(2022, 90, filed=2024)]})
-    assert shown(reading) == {"2022": 90}
+    reading = read(
+        {
+            SALES: [year(2021, 80), year(2022, 100)],
+            SALES_TO_CUSTOMERS: [year(2021, 80, filed=2024), year(2022, 90, filed=2024)],
+        }
+    )
+    assert shown(reading) == {"2022": 90, "2021": 80}
+
+
+@pytest.mark.parametrize(
+    ("rows", "measure", "expected"),
+    [
+        # No report has both names, and no year has the same value under both.
+        ({SALES: [year(2021, 110)], SALES_TO_CUSTOMERS: [year(2022, 30)]}, "sales", {"2021": 110}),
+        (
+            {SALES_TO_CUSTOMERS: [year(2022, 20)], "RevenuesNetOfInterestExpense": [year(2022, 9)]},
+            *("sales", {"2022": 20}),
+        ),
+        (
+            {SALES_TO_CUSTOMERS: [year(2022, 9)], "RevenuesNetOfInterestExpense": [year(2022, 20)]},
+            *("sales", {}),
+        ),
+        (
+            {
+                "ProfitLoss": [year(2021, 8), year(2022, 15)],
+                "NetIncomeLossAttributableToNoncontrollingInterest": [year(2022, 4)],
+            },
+            *("net_profit", {"2021": 8}),
+        ),
+    ],
+)
+def test_a_part_without_proof_is_missing(
+    rows: dict[str, list[Any]], measure: str, expected: dict[str, int]
+) -> None:
+    assert shown(read(rows), measure) == expected
 
 
 def test_an_unchanged_figure_links_to_the_report_of_its_own_year() -> None:
@@ -127,6 +160,8 @@ def test_rounding_is_not_a_correction(first: int, later: int, stays: int) -> Non
 def test_two_values_in_one_report_are_unclear_so_the_figure_is_missing() -> None:
     reading = read({SALES: [year(2022, 1), year(2023, 5), year(2023, 6)]})
     assert shown(reading) == {"2022": 1}
+    later = read({SALES: [year(2022, 1), year(2022, 5, filed=2024), year(2022, 6, filed=2024)]})
+    assert shown(later) == {}  # not the older value, which may be the wrong one
 
 
 def test_only_years_are_years_and_only_quarters_are_quarters() -> None:
@@ -168,6 +203,27 @@ def test_years_have_the_companys_own_names(
         filed = date.fromordinal(last.toordinal() + 40).isoformat()
         rows.append(row(start, end, 1, filed, fy=fy))
     assert list(shown(read({SALES: rows}))) == labels
+
+
+@pytest.mark.parametrize(
+    ("ends", "said", "labels"),
+    [
+        (
+            ["2024-12-31", "2023-12-31", "2022-06-30", "2021-06-30"],
+            [2024, 2023, 2022, 2021],
+            ["2024", "2023", "2022", "2021"],
+        ),
+        (
+            ["2022-06-30", "2021-06-30", "2019-12-31"],
+            [2022, 2021, 2019],
+            ["2022", "2021", "2019"],
+        ),
+    ],
+)
+def test_a_company_can_move_the_end_of_its_year(
+    ends: list[str], said: list[int], labels: list[str]
+) -> None:
+    test_years_have_the_companys_own_names(ends, list(said), labels)
 
 
 def test_quarters_follow_the_companys_year() -> None:

@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable
+from collections.abc import Callable, Iterable
 from datetime import date, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -31,6 +31,7 @@ class Value(BaseModel):
     currency: str
     read_at: datetime
     report: ReportLink
+    stated_until: date  # when the last report with this value was filed
     corrected: bool  # an earlier report gave another value, which stays stored
 
 
@@ -38,13 +39,13 @@ class Ratio(BaseModel):
     """Calculated by us. Without a value, `why` says what is wrong."""
 
     value: float | None
-    why: Literal["missing", "not_meaningful"] | None
+    why: Literal["missing", "not_meaningful", "not_comparable"] | None
 
 
 class Period(BaseModel):
     label: str
-    start: date | None  # empty for a year that no report gave figures for
-    end: date
+    start: date | None  # both empty for a period that no report gave figures for
+    end: date | None
     sales: Value | None = None
     operating_profit: Value | None = None
     net_profit: Value | None = None
@@ -98,7 +99,7 @@ def page_of(session: Session, company: Company, settings: Settings) -> CompanyPa
             )
         )
     years = with_gaps(rows_of(figures, "year"))
-    quarters = rows_of(figures, "quarter")
+    quarters = with_gaps(rows_of(figures, "quarter"))
     return CompanyPage(
         ticker=company.ticker,
         name=company.name,
@@ -132,6 +133,7 @@ def rows_of(figures: list[Figure], span: str) -> list[Row]:
             value=figure.value,
             currency=figure.currency,
             read_at=figure.read_at,
+            stated_until=figure.stated_until,
             report=ReportLink.model_validate(figure.report),
             corrected=any(
                 (old.measure, old.period_end, old.currency)
@@ -144,58 +146,78 @@ def rows_of(figures: list[Figure], span: str) -> list[Row]:
     return [by_end[end] for end in sorted(by_end, reverse=True)]
 
 
-def with_gaps(years: list[Row]) -> list[Row]:
-    """A year without any figure gets its own empty place, so that nobody reads over it."""
+def with_gaps(rows: list[Row]) -> list[Row]:
+    """A period without any figure gets its own empty place, so that nobody reads over it."""
     filled: list[Row] = []
-    for row in years:
-        while filled and (start := filled[-1][0] or year_before(filled[-1][1])):
-            if (start - row[1]).days < 300:
+    for row in rows:
+        while filled and (name := name_before(filled[-1][2])) != row[2]:
+            if order(name) < order(row[2]):  # two names in the wrong order: nothing to fill
                 break
-            end = start - timedelta(days=1)
-            filled.append((None, end, str(int(filled[-1][2]) - 1), {}))
+            filled.append((None, filled[-1][0] or filled[-1][1], name, {}))
         filled.append(row)
     return filled
 
 
-def year_before(end: date) -> date:
-    return end - timedelta(days=364)
+def order(name: str) -> tuple[int, str]:
+    """ "2025" or "Q3 2025"."""
+    return int(name[-4:]), name
+
+
+def name_before(name: str) -> str:
+    """The fourth quarter is never reported by itself, so it is no gap."""
+    year = int(name[-4:])
+    if not name.startswith("Q"):
+        return str(year - 1)
+    quarter = int(name[1])
+    return f"Q{quarter - 1} {year}" if quarter > 1 else f"Q3 {year - 1}"
 
 
 def periods_of(rows: list[Row]) -> list[Period]:
     found = []
     for start, end, label, values in rows:
-        before: dict[str, Value] = next(
-            (row[3] for row in rows if 350 <= (end - row[1]).days <= 380), {}
-        )
+        before = next((row[3] for row in rows if start and 350 <= (end - row[1]).days <= 380), {})
         sales, profit = values.get("sales"), values.get("operating_profit")
         found.append(
             Period(
                 label=label,
                 start=start,
-                end=end,
+                end=end if start else None,
                 **values,
-                sales_growth=ratio(
-                    [sales], sales and growth(sales.value, base(before.get("sales"), sales))
-                ),
-                operating_margin=ratio(
-                    [sales, profit], profit and margin(profit.value, base(sales, profit))
-                ),
+                sales_growth=ratio(sales, before.get("sales"), growth),
+                operating_margin=ratio(profit, sales, margin)
+                if sales
+                else Ratio(value=None, why="missing"),
             )
         )
     return found
 
 
-def base(value: Value | None, other: Value) -> Decimal | None:
-    """Never calculates across two currencies."""
-    return value.value if value and value.currency == other.currency else None
-
-
-def ratio(needed: list[Value | None], result: Decimal | Value | None) -> Ratio:
-    if None in needed:
+def ratio(
+    value: Value | None,
+    base: Value | None,
+    calculate: Callable[[Decimal, Decimal | None], Decimal | None],
+) -> Ratio:
+    if value is None:
         return Ratio(value=None, why="missing")
-    if not isinstance(result, Decimal):
+    if base and not comparable(value, base):
+        return Ratio(value=None, why="not_comparable")
+    result = calculate(value.value, base.value if base else None)
+    if result is None:
         return Ratio(value=None, why="not_meaningful")
     return Ratio(value=float(result), why=None)
+
+
+def comparable(one: Value, other: Value) -> bool:
+    """Both in one currency, and both still true at the same time.
+
+    After a company sells a part of itself, its reports restate a few years without that part.
+    The year before those is never restated, and the two say nothing about growth.
+    """
+    return (
+        one.currency == other.currency
+        and one.stated_until >= other.report.filed_on
+        and other.stated_until >= one.report.filed_on
+    )
 
 
 def newer_than_figures(

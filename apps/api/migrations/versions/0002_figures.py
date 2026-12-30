@@ -40,6 +40,7 @@ def upgrade() -> None:
         sa.Column("period_end", sa.Date, nullable=False),
         sa.Column("value", sa.Numeric, nullable=False),
         sa.Column("currency", sa.Text, nullable=False),
+        sa.Column("stated_until", sa.Date, nullable=False),
         moment("read_at"),
         moment("replaced_at", nullable=True),
         sa.CheckConstraint(

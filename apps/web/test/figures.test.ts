@@ -15,6 +15,7 @@ const value = (text: string): Value => ({
   currency: "USD",
   read_at: "2026-01-01T00:00:00Z",
   report: { form: "10-K", filed_on: "2026-01-01", period_end: null, url: "https://x" },
+  stated_until: "2026-01-01",
   corrected: false,
 });
 

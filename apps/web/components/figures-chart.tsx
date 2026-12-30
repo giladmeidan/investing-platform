@@ -72,7 +72,7 @@ export function FiguresChart(props: {
         {years.map((year, place) => {
           const middle = LEFT + slot * (place + 0.5);
           return (
-            <g key={year.end}>
+            <g key={year.label}>
               {SERIES.map(([key, name, fill], side) => {
                 const value = millions(year, key);
                 const x = middle + (side === 0 ? -BAR - 1 : 1);
@@ -85,7 +85,7 @@ export function FiguresChart(props: {
                       textAnchor="middle"
                       className="fill-dim text-[18px] sm:text-[11px]"
                     >
-                      ?<title>{`${name} ${year.label}: not reported`}</title>
+                      ?<title>{`${name} ${year.label}: not found`}</title>
                     </text>
                   );
                 }

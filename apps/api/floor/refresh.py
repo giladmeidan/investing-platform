@@ -1,22 +1,23 @@
-"""`make refresh`: reads the reports of every company on the list, one after the other."""
+"""`make refresh`: reads the reports of every company on the list, one after the other.
+
+It asks the running API to do it, so that one process keeps the pace of all requests to the SEC.
+"""
 
 from __future__ import annotations
 
+import json
 import sys
+import urllib.error
+import urllib.request
+from collections.abc import Callable
+from typing import Any
+from urllib.parse import quote
 
-from sqlalchemy.exc import OperationalError
-from sqlalchemy.orm import Session
+API = "http://127.0.0.1:8000"  # inside the API's own container
+WAIT_SECONDS = 120
 
-from floor.companies import reading, store
-from floor.core.database import get_engine
-from floor.core.logs import set_up_logs
-from floor.core.settings import get_settings
-from floor.sources.company_reports import CompanyReports, Problem
-from floor.sources.sec import company_reports
-
-SAID: dict[Problem | None, str] = {
+SAID: dict[str | None, str] = {
     None: "updated",
-    "no_contact": "not read",
     "unreachable": "the SEC did not answer in time",
     "refused": "the SEC refused",
     "unknown_company": "the SEC has no company with this sec_id; correct it in your list",
@@ -28,16 +29,18 @@ NO_CONTACT = (
     "  SEC_CONTACT=<your address>"
 )
 
+type Ask = Callable[[str, str], Any]  # method and path; gives the API's answer
 
-def refresh_all(session: Session, source: CompanyReports) -> bool:
+
+def refresh_all(ask: Ask) -> bool:
     """Prints one line per company. True when all of them worked."""
     good = True
-    for company in list(store.shown(session)):
-        ticker = company.ticker
-        if company.sec_id is None:
+    for company in ask("GET", "/companies"):
+        ticker = company["ticker"]
+        if company["reports"] == "none":
             print(f"{ticker}: limited, it files no reports with the SEC")
             continue
-        problem = reading.refresh(session, company, source)
+        problem = ask("POST", f"/companies/{quote(ticker, safe='')}/refresh")["problem"]
         if problem == "no_contact":
             print(NO_CONTACT)
             return False
@@ -49,15 +52,23 @@ def refresh_all(session: Session, source: CompanyReports) -> bool:
     return good
 
 
+def ask_api(method: str, path: str) -> Any:
+    request = urllib.request.Request(API + path, method=method)
+    # This computer only, so never through a proxy.
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(request, timeout=WAIT_SECONDS) as answer:
+        return json.load(answer)
+
+
 def main() -> int:
-    settings = get_settings()
-    set_up_logs("ERROR")  # the lines above are for a person
     try:
-        with Session(get_engine()) as session:
-            return 0 if refresh_all(session, company_reports(settings)) else 1
-    except OperationalError as error:
-        print(f"The database is not answering: {error.orig}", file=sys.stderr)
-        return 1
+        return 0 if refresh_all(ask_api) else 1
+    except urllib.error.HTTPError as error:
+        message = json.load(error)["error"]["message"]
+        print(f"Stopped: {message}", file=sys.stderr)
+    except OSError as error:
+        print(f"Stopped: the app's API is not answering ({error})", file=sys.stderr)
+    return 1
 
 
 if __name__ == "__main__":

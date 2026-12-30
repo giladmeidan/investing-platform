@@ -61,7 +61,7 @@ for (const width of [1280, 390]) {
     await heading(page, "Tower Semiconductor");
     await page.getByRole("button", { name: "Refresh" }).click();
     await expect(
-      page.getByText("from the SEC's data on TOWER SEMICONDUCTOR"),
+      page.getByRole("main").getByText("from the SEC's data on TOWER SEMICONDUCTOR"),
     ).toBeVisible();
 
     const years = page.getByRole("region", { name: "Financial years, table" });
@@ -74,7 +74,9 @@ for (const width of [1280, 390]) {
       /2021/,
     ]);
     await expect(years.getByRole("row", { name: "Sales 1,566.1" })).toBeVisible();
-    await expect(page.getByText("so there are no quarters")).toBeVisible();
+    await expect(
+      page.getByRole("main").getByText("so there are no quarters"),
+    ).toBeVisible();
     const wider = await page.evaluate(
       () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
     );
@@ -97,7 +99,8 @@ for (const width of [1280, 390]) {
 
 test("a limited company says why it has no figures", async ({ page }) => {
   await page.goto("/companies/BEZQ.TA");
-  await expect(page.getByText("files no reports with the SEC")).toBeVisible();
+  const main = page.getByRole("main"); // the page also arrives in hidden parts at first
+  await expect(main.getByText("files no reports with the SEC")).toBeVisible();
   await expect(page.getByRole("button", { name: "Refresh" })).toHaveCount(0);
 });
 

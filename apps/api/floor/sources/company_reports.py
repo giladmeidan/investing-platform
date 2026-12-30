@@ -39,6 +39,7 @@ class Figure:
     currency: str
     report: Report
     current: bool  # False: a later report gave another value
+    stated_until: date  # when the last report that gives this same value was filed
 
 
 @dataclass(frozen=True)

@@ -7,6 +7,7 @@ from datetime import UTC, datetime, timedelta
 
 from sqlalchemy import select, update
 from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
 
 from floor.companies.models import Company, Figure, Report, ReportReading
@@ -27,6 +28,13 @@ def refresh(session: Session, company: Company, source: CompanyReports) -> Probl
         reading = source.read(sec_id)
         with session.begin():
             save(session, company_id, sec_id, source.source, reading)
+    except (DataError, IntegrityError) as error:
+        # The values themselves stay out of the log.
+        problem = "odd"
+        fields = {"ticker": ticker, "why": f"the database refused it: {type(error).__name__}"}
+        log.warning("reading failed", extra={"fields": fields})
+        with session.begin():
+            save_problem(session, company_id, sec_id, problem)
     except SourceError as error:
         problem = error.problem
         log.warning("reading failed", extra={"fields": {"ticker": ticker, "why": str(error)}})
@@ -85,6 +93,7 @@ def save(session: Session, company_id: int, sec_id: int, source: str, reading: R
         elif figure.current:
             row.replaced_at = None
         row.label = figure.label
+        row.stated_until = figure.stated_until
         row.read_at = now
     session.execute(
         upsert_reading(

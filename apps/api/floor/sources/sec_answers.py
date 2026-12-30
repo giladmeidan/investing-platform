@@ -14,7 +14,7 @@ from collections import Counter, defaultdict
 from collections.abc import Iterable
 from datetime import date, timedelta
 from decimal import Decimal
-from typing import Annotated, Any
+from typing import Annotated, Any, NamedTuple
 
 from pydantic import BaseModel, Field, ValidationError
 
@@ -47,6 +47,14 @@ NAMES: dict[Measure, tuple[str, ...]] = {
     # The shareholders' part first. ProfitLoss also holds the part of minority owners.
     "net_profit": ("NetIncomeLoss", "ProfitLoss"),
     "operating_cash_flow": ("NetCashProvidedByUsedInOperatingActivities",),
+}
+
+# Not shown, but they prove that the value beside them in the same report is not the whole.
+MINORITIES = "NetIncomeLossAttributableToNoncontrollingInterest"
+LARGER: dict[str, tuple[str, ...]] = {
+    "Revenues": NAMES["sales"][1:3],  # all sales cannot be less than the sales to customers
+    "RevenueFromContractWithCustomerExcludingAssessedTax": ("RevenuesNetOfInterestExpense",),
+    "RevenueFromContractWithCustomerIncludingAssessedTax": ("RevenuesNetOfInterestExpense",),
 }
 
 # In days. Some companies use years of 52 or 53 weeks, and quarters of 12 to 16 weeks.
@@ -201,7 +209,8 @@ def labels_of(years: list[Period], rows: Iterable[Row]) -> dict[date, int]:
     """The financial year of each period, as the company counts them.
 
     A year that ends in January 2026 is 2025 for some companies and 2026 for others. Only the
-    report about that year says which. One report with a wrong year is outvoted by the others.
+    report about that year says which. One report with a wrong year is outvoted by those about
+    other years with the same last day. A company that moved its last day counts anew.
     """
     ends = [end for _, end in years]
     newest_in_report: dict[str, Row] = {}
@@ -210,38 +219,41 @@ def labels_of(years: list[Period], rows: Iterable[Row]) -> dict[date, int]:
             held = newest_in_report.get(row.accn)
             if held is None or row.end > held.end:
                 newest_in_report[row.accn] = row
-    offsets = sorted(
-        row.fy - year_position(row.end)
+    said = [
+        (row.end, row.fy - year_position(row.end))
         for row in newest_in_report.values()
         if row.fy is not None
         and row.end in ends
         and abs(row.fy - row.end.year) <= 1
         and row.filed - row.end < OWN_REPORT  # not a later report that only repeats this year
-    )
-    if not offsets:  # by the calendar, where the first days of January belong to the year before
-        return {end: (end - SAME_PERIOD).year for end in ends}
-    offset = offsets[len(offsets) // 2]
-    return {end: round(year_position(end) + offset) for end in ends}
+    ]
+    labels = {}
+    for end in ends:
+        offsets = sorted(offset for other, offset in said if same_last_day(end, other))
+        if offsets:
+            labels[end] = round(year_position(end) + offsets[len(offsets) // 2])
+        else:  # by the calendar, where the first days of January belong to the year before
+            labels[end] = (end - SAME_PERIOD).year
+    return labels
 
 
-def quarter_label(end: date, last_year: date, label: int) -> str:
-    """Counted from the end of a known financial year, which is its fourth quarter."""
-    after = round((end - last_year).days / QUARTER_DAYS) - 1
-    return f"Q{after % 4 + 1} {label + after // 4 + 1}"
+def same_last_day(one: date, other: date) -> bool:
+    """Years of 52 or 53 weeks end on a slightly different day each time."""
+    apart = abs(year_position(one) - year_position(other)) % 1
+    return min(apart, 1 - apart) < 15 / 365
+
+
+def quarter_label(quarter: Period, years: list[Period], labels: dict[date, int]) -> str:
+    """Counted from the end of a financial year, which is its fourth quarter."""
+    start, end = quarter
+    around = [one for one in years if one[0] - SAME_PERIOD <= start and end <= one[1] + SAME_PERIOD]
+    before = [one for one in years if one[1] <= end]
+    _, last = (around or before or years[-1:])[0]
+    after = round((end - last).days / QUARTER_DAYS) - 1
+    return f"Q{after % 4 + 1} {labels[last] + after // 4 + 1}"
 
 
 # --- Values
-
-
-def stated(rows: Iterable[Row]) -> dict[str, Row]:
-    """What each report says. A report that gives two values for one period says nothing."""
-    by_report: dict[str, Row] = {}
-    unclear = set()
-    for row in rows:
-        if row.accn in by_report and by_report[row.accn].val != row.val:
-            unclear.add(row.accn)
-        by_report[row.accn] = row
-    return {accn: row for accn, row in by_report.items() if accn not in unclear}
 
 
 def is_rounding(old: Decimal, new: Decimal) -> bool:
@@ -250,43 +262,95 @@ def is_rounding(old: Decimal, new: Decimal) -> bool:
     return in_millions and abs(new - old) <= min(Decimal(500_000), abs(old) / 2000)
 
 
-def without_parts(one: dict[str, dict[str, Row]]) -> None:
-    """All sales cannot be less than the sales to customers. A report that says so is unclear."""
-    everything, customers = (one.get(name, {}) for name in NAMES["sales"][:2])
-    for accn in everything.keys() & customers.keys():
-        if everything[accn].val < customers[accn].val:
-            del everything[accn], customers[accn]
+class Said:
+    """What the reports say about one period, by the SEC's name and then by report."""
+
+    def __init__(self, rows: Rows, period: Period) -> None:
+        self.values: dict[str, dict[str, Row]] = defaultdict(dict)
+        self.unclear: set[str] = set()  # reports that contradict themselves
+        for name, some in rows.items():
+            for row in some:
+                if not is_same(row, period):
+                    continue
+                other = self.values[name].get(row.accn)
+                if other is None or is_rounding(row.val, other.val):
+                    self.values[name][row.accn] = row
+                elif row.val != other.val and not is_rounding(other.val, row.val):
+                    self.unclear.add(row.accn)
+        self.leave_out_parts()
+
+    def leave_out_parts(self) -> None:
+        """Values that the same report shows to be only a part, or more than the whole."""
+        for name, larger in LARGER.items():
+            for accn, row in list(self.values[name].items()):
+                if any(
+                    accn in self.values[other] and self.values[other][accn].val > row.val
+                    for other in larger
+                ):
+                    del self.values[name][accn]
+        for accn, row in self.values[MINORITIES].items():
+            if row.val != 0:
+                self.values["ProfitLoss"].pop(accn, None)
 
 
-def values_of(rows: Rows, names: tuple[str, ...], periods: list[Period]) -> list[list[Row]]:
-    """For each period what the reports said, oldest first, only where the value changed."""
-    said = [
-        {name: stated(row for row in rows[name] if is_same(row, period)) for name in names}
-        for period in periods
-    ]
-    for one in said:
-        without_parts(one)
+def usable_names(names: tuple[str, ...], periods: list[Said]) -> list[str]:
+    """The names that mean the whole for this company.
+
+    Next to better names, a name must have given the same value as one of them for some period,
+    and never another value in the same report. Without that proof it may be only a part.
+    """
     usable: list[str] = []
     for name in names:
-        if all(
-            one[name][accn].val == one[better][accn].val
-            for one in said
+        beside = [
+            (one.values[name], one.values[better])
             for better in usable
-            for accn in one[name].keys() & one[better].keys()
-        ):
+            for one in periods
+            if one.values[better]
+        ]
+        agrees = any(
+            {row.val for row in mine.values()} & {row.val for row in others.values()}
+            for mine, others in beside
+        )
+        contradicts = any(
+            mine[accn].val != others[accn].val
+            for mine, others in beside
+            for accn in mine.keys() & others.keys()
+        )
+        if not beside or (agrees and not contradicts):
             usable.append(name)
+    return usable
+
+
+class Version(NamedTuple):
+    first: Row  # the first report with this value
+    until: date  # when the last one with it was filed
+    current: bool
+
+
+def values_of(rows: Rows, names: tuple[str, ...], periods: list[Period]) -> list[list[Version]]:
+    """For each period the values it had, oldest first. The last one is the figure, unless the
+    newest report about it contradicts itself: then the figure is missing."""
+    said = [Said(rows, period) for period in periods]
+    usable = usable_names(names, said)
     found = []
     for one in said:
         by_report: dict[str, Row] = {}
         for name in reversed(usable):
-            by_report |= one[name]
-        changes: list[Row] = []
+            by_report |= one.values[name]
+        versions: list[Version] = []
+        clear = True
         for row in sorted(by_report.values(), key=lambda row: (row.filed, row.accn)):
-            if changes and is_rounding(changes[-1].val, row.val):
+            clear = row.accn not in one.unclear
+            if not clear:
                 continue
-            if not changes or changes[-1].val != row.val:
-                changes.append(row)
-        found.append(changes)
+            last = versions[-1].first.val if versions else None
+            if last is not None and (last == row.val or is_rounding(last, row.val)):
+                versions[-1] = versions[-1]._replace(until=row.filed)
+            else:
+                versions.append(Version(row, row.filed, False))
+        if versions and clear:
+            versions[-1] = versions[-1]._replace(current=True)
+        found.append(versions)
     return found
 
 
@@ -327,7 +391,8 @@ def reading_of(
     if facts.cik != sec_id:
         raise SourceError("odd", "companyfacts: about another company")
 
-    wanted = {name for names in NAMES.values() for name in names}
+    wanted = {name for names in [*NAMES.values(), *LARGER.values()] for name in names}
+    wanted.add(MINORITIES)
     concepts = {
         name: checked(name, content)
         for name, content in facts.facts.get("us-gaap", {}).items()
@@ -350,12 +415,12 @@ def reading_of(
     rows: Rows = defaultdict(list)
     for name, concept in concepts.items():
         rows[name] = [row for row in concept.units.get(currency, []) if row.form in FORMS]
-    every = [row for some in rows.values() for row in some]
+    shown = {name for names in NAMES.values() for name in names}
+    every = [row for name, some in rows.items() if name in shown for row in some]
     year_periods = periods_of(every, "year", years)
     if not year_periods:
         return reading("none")
     labels = labels_of(year_periods, every)
-    last_year = year_periods[0][1]
 
     figures = []
     own_quarters = without_side_quarters([row for row in every if in_span(row, "quarter")])
@@ -368,23 +433,22 @@ def reading_of(
         for name, some in rows.items():
             fitting[name] = [row for row in some if in_span(row, span)]
         for measure, names in NAMES.items():
-            for (start, end), changes in zip(
+            for (start, end), versions in zip(
                 periods, values_of(fitting, names, periods), strict=True
             ):
                 label = (
                     str(labels[end])
                     if span == "year"
-                    else quarter_label(end, last_year, labels[last_year])
+                    else quarter_label((start, end), year_periods, labels)
                 )
-                for row in changes:
+                for row, until, is_current in versions:
                     report = reports.get(row.accn) or Report(
                         row.accn, row.form, row.filed, None, report_url(sec_id, row.accn)
                     )
-                    is_current = row is changes[-1]
                     figures.append(
                         Figure(
                             *(measure, span, label, start, end),
-                            *(row.val, currency, report, is_current),
+                            *(row.val, currency, report, is_current, until),
                         )
                     )
     return reading("figures", tuple(figures))

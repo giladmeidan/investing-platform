@@ -63,8 +63,8 @@ services:
     environment:
       API_URL: http://api.localhost:8000
       API_TIMEOUT_MS: ${FLOOR_API_TIMEOUT_MS:-8000}
-      # Longer than the two requests to the SEC may take together.
-      REFRESH_TIMEOUT_MS: ${FLOOR_REFRESH_TIMEOUT_MS:-60000}
+      # Longer than the API can take for the two requests to the SEC (FLOOR_SEC_TIMEOUT_SECONDS).
+      REFRESH_TIMEOUT_MS: ${FLOOR_REFRESH_TIMEOUT_MS:-100000}
       STATUS_EVERY_MS: ${FLOOR_STATUS_EVERY_MS:-5000}
     ports:
       - "127.0.0.1:${FLOOR_WEB_PORT:-3100}:3000"

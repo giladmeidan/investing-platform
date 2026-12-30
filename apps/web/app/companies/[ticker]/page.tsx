@@ -1,5 +1,5 @@
 import { revalidatePath } from "next/cache";
-import { notFound } from "next/navigation";
+import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
 import { FiguresChart } from "../../../components/figures-chart";
 import { RefreshButton } from "../../../components/refresh";
@@ -23,7 +23,10 @@ import { statusEveryMs } from "../../../lib/settings";
 
 type Company = components["schemas"]["CompanyPage"];
 type LastReading = components["schemas"]["LastReading"];
-type Props = { params: Promise<{ ticker: string }> };
+type Props = {
+  params: Promise<{ ticker: string }>;
+  searchParams: Promise<{ refresh?: string }>;
+};
 
 const tickerOf = async ({ params }: Props) => decodeURIComponent((await params).ticker);
 
@@ -62,20 +65,25 @@ export default async function Page(props: Props) {
           </p>
         </Reading>
       ) : (
-        <Figures company={data} />
+        <Figures
+          company={data}
+          unfinished={(await props.searchParams).refresh === "failed"}
+        />
       )}
     </Screen>
   );
 }
 
-function Figures({ company }: { company: Company }) {
+function Figures(props: { company: Company; unfinished: boolean }) {
+  const { company, unfinished } = props;
   const { reading, years, quarters, latest_reports: latest } = company;
   async function refresh() {
     "use server";
     const answer = await refreshCompany(company.ticker);
     revalidatePath("/companies/[ticker]", "page");
-    // The page itself says what the reading found. This is for when it could not even start.
-    if (!answer.ok) throw new Error("the API could not refresh");
+    // The page itself says how the reading went. This is for when the API never said.
+    const page = `/companies/${encodeURIComponent(company.ticker)}`;
+    redirect(answer.ok ? page : `${page}?refresh=failed`);
   }
   return (
     <>
@@ -96,12 +104,25 @@ function Figures({ company }: { company: Company }) {
           )}
         </p>
       </div>
+      {unfinished && (
+        <p
+          role="status"
+          className="border-b border-bad/40 bg-bad/10 px-4 py-2 text-sm sm:px-6"
+        >
+          <strong className="font-semibold text-bad">The refresh did not finish.</strong>{" "}
+          What you see is what was stored before.
+        </p>
+      )}
       {reading?.problem && <Failed reading={reading} />}
       {years.length > 0 ? (
         <>
           <Late reports={company.without_figures} />
           <YearChart years={years} />
-          <Table title="Financial years" periods={years} />
+          <Table title="Financial years" periods={years}>
+            &quot;Not found&quot; means that the company gave no such figure under a name
+            this app knows. &quot;Not comparable&quot; means that later reports restated
+            only one of the two figures.
+          </Table>
           {quarters.length > 0 ? (
             <Table title="Quarters" periods={quarters}>
               Companies do not report the fourth quarter by itself, so it is not here.
@@ -220,12 +241,14 @@ function Table(props: { title: string; periods: Period[]; children?: ReactNode }
               </th>
               {periods.map((period) => (
                 <th
-                  key={period.end}
+                  key={period.label}
                   scope="col"
                   className={`${EDGE} px-3 py-1.5 text-right font-medium`}
                 >
                   <span className="font-mono text-ink">{period.label}</span>
-                  <span className="block font-normal">to {day(period.end)}</span>
+                  <span className="block font-normal">
+                    {period.end ? `to ${day(period.end)}` : "no figures"}
+                  </span>
                 </th>
               ))}
             </tr>
@@ -237,7 +260,7 @@ function Table(props: { title: string; periods: Period[]; children?: ReactNode }
                   {label}
                 </th>
                 {periods.map((period) => (
-                  <Cell key={period.end}>
+                  <Cell key={period.label}>
                     <Shown
                       value={period[key]}
                       digits={digits}
@@ -258,7 +281,7 @@ function Table(props: { title: string; periods: Period[]; children?: ReactNode }
                   {label} <span className="text-xs text-dim">calculated</span>
                 </th>
                 {periods.map((period) => (
-                  <Cell key={period.end}>
+                  <Cell key={period.label}>
                     <Calculated ratio={period[key]} />
                   </Cell>
                 ))}
@@ -284,7 +307,7 @@ function Shown(props: {
   many: boolean;
 }) {
   const { value, digits, many } = props;
-  if (!value) return <Missing>not reported</Missing>;
+  if (!value) return <Missing>not found</Missing>;
   const { report } = value;
   return (
     <>
@@ -310,9 +333,15 @@ function Shown(props: {
   );
 }
 
+const WHY: Record<NonNullable<Ratio["why"]>, string> = {
+  missing: "not found",
+  not_meaningful: "not meaningful",
+  not_comparable: "not comparable",
+};
+
 function Calculated({ ratio }: { ratio: Ratio }) {
   if (ratio.value !== null) return percent(ratio.value);
-  return <Missing>{ratio.why === "missing" ? "not reported" : "not meaningful"}</Missing>;
+  return <Missing>{WHY[ratio.why ?? "missing"]}</Missing>;
 }
 
 function Missing({ children }: { children: ReactNode }) {

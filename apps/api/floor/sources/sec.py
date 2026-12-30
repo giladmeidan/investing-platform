@@ -38,7 +38,8 @@ class NoRedirects(urllib.request.HTTPRedirectHandler):
 
 
 class Pace:
-    """At least this long between two requests, whoever asks."""
+    """At least this long between two requests, whoever asks. It holds within one process, so
+    only the API asks the SEC: `make refresh` goes through it."""
 
     def __init__(self, per_second: float) -> None:
         self.gap = 1 / per_second
@@ -63,8 +64,8 @@ class SecReports:
 
     def read(self, sec_id: int) -> Reading:
         contact = self.settings.sec_contact.strip()
-        # A plain address: anything else could add lines to the request.
-        if not re.fullmatch(r"[\x21-\x7e]+@[\x21-\x7e]+", contact):
+        # A name may stand beside the address. Nothing that could add lines to the request.
+        if not re.fullmatch(r"[ -~]*[!-~]@[!-~][ -~]*", contact):
             raise SourceError("no_contact", "SEC_CONTACT is empty or not an email address")
         submissions = self.get(SUBMISSIONS.format(sec_id), contact)
         if submissions is None:

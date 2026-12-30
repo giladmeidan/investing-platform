@@ -92,6 +92,7 @@ class Figure(Base):
     value: Mapped[Decimal] = mapped_column(Numeric)
     currency: Mapped[str] = mapped_column(Text)
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    stated_until: Mapped[date]  # when the last report that gives this same value was filed
     # Set when a later report gave another value, or the source no longer gives this one.
     replaced_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

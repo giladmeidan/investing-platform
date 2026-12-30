@@ -23,10 +23,9 @@ class Settings(BaseSettings):
     # The SEC asks who is reading. Only ever sent to the SEC: never logged, never shown.
     sec_contact: str = Field(default="", repr=False)
     sec_url: str = "https://data.sec.gov"
-    # The SEC's limit is 10. A refresh in the app and `make refresh` can run at the same time,
-    # so each stays below half of it.
-    sec_requests_per_second: float = Field(default=4, gt=0, lt=5)
-    sec_timeout_seconds: float = 20  # for one request; a reading is two
+    sec_requests_per_second: float = Field(default=4, gt=0, le=8)  # the SEC's limit is 10
+    # For one request; a reading is two. One that stops half-way can take twice as long.
+    sec_timeout_seconds: float = 20
     sec_max_bytes: int = 100_000_000
     # A folder with sample answers to read instead of the SEC. For tests only.
     sec_samples: str = ""

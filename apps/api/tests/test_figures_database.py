@@ -23,7 +23,6 @@ from floor.core.settings import Settings
 from floor.prepare import migrate
 from floor.refresh import refresh_all
 from floor.sources.company_reports import (
-    CompanyReports,
     Figure,
     Measure,
     Reading,
@@ -61,7 +60,7 @@ def figure(year: int, value: int, measure: Measure = "sales", **more: Any) -> Fi
     filed = more.pop("filed", year + 1)
     whole = Figure(
         *(measure, "year", str(year), date(year, 1, 1), date(year, 12, 31)),
-        *(Decimal(value), "USD", report(filed), True),
+        *(Decimal(value), "USD", report(filed), True, date(filed + 2, 2, 20)),
     )
     return replace(whole, **more)
 
@@ -194,8 +193,52 @@ def test_a_failure_half_way_stores_nothing(client: TestClient, fake: Fake, engin
     before = [table(engine, name) for name in names]
     # The database refuses the second of these: two current figures for one year.
     fake.answer = reading(figure(2022, 70), figure(2023, 1), figure(2023, 2, filed=2025))
-    assert client.post("/companies/AAPL/refresh").status_code == 500
-    assert [table(engine, name) for name in names] == before
+    assert refresh(client) == "odd"
+    assert [table(engine, name) for name in names[:2]] == before[:2]
+    fake.answer = replace(reading(figure(2023, 1)), company="Example\0")
+    assert refresh(client) == "odd"
+    assert [table(engine, name) for name in names[:2]] == before[:2]
+    (held,), (now,) = before[2], table(engine, names[2])
+    assert (now.read_at, now.company_name, now.problem) == (held.read_at, "Example Inc.", "odd")
+
+
+def test_growth_is_never_across_a_restatement(client: TestClient, fake: Fake) -> None:
+    """2021 was restated without a part that was sold, 2020 never was, 2022 and 2023 came after."""
+    sold = date(2024, 2, 20)
+    fake.answer = reading(
+        figure(2020, 100, stated_until=date(2023, 2, 20)),
+        figure(2021, 110, current=False, stated_until=date(2023, 2, 20)),
+        figure(2021, 95, filed=2024, stated_until=sold),
+        figure(2022, 120, current=False, stated_until=date(2023, 2, 20)),
+        figure(2022, 99, filed=2024),
+        figure(2022, 30, "operating_profit", stated_until=date(2023, 2, 20)),
+        figure(2023, 110, filed=2024),
+    )
+    refresh(client)
+    said = {
+        year["label"]: (year["sales_growth"]["value"], year["sales_growth"]["why"])
+        for year in page(client)["years"]
+    }
+    assert said["2021"] == (None, "not_comparable")
+    assert said["2022"][0] == pytest.approx(4 / 95)
+    assert said["2023"][0] == pytest.approx(11 / 99)
+    year = page(client)["years"][1]
+    assert year["operating_margin"] == {"value": None, "why": "not_comparable"}
+
+
+def test_a_missing_quarter_keeps_its_place(client: TestClient, fake: Fake) -> None:
+    def quarter(label: str, start: date, end: date) -> Figure:
+        whole = figure(2025, 5)
+        return replace(whole, span="quarter", label=label, start=start, end=end)
+
+    fake.answer = reading(
+        quarter("Q3 2026", date(2026, 7, 1), date(2026, 9, 30)),
+        quarter("Q1 2026", date(2026, 1, 1), date(2026, 3, 31)),
+        quarter("Q3 2025", date(2025, 7, 1), date(2025, 9, 30)),
+    )
+    refresh(client)
+    shown = [(one["label"], one["end"] is None) for one in page(client)["quarters"]]
+    assert shown == [("Q3 2026", False), ("Q2 2026", True), ("Q1 2026", False), ("Q3 2025", False)]
 
 
 def test_an_answer_that_lost_years_is_not_believed(client: TestClient, fake: Fake) -> None:
@@ -270,21 +313,22 @@ def test_a_limited_company_and_an_unknown_one(client: TestClient) -> None:
     assert client.get("/companies/NONE").json()["error"]["code"] == "not_found"
 
 
-def test_the_whole_list(
-    client: TestClient, engine: Engine, capsys: pytest.CaptureFixture[str]
-) -> None:
-    def run(source: CompanyReports) -> tuple[bool, str]:
-        with Session(engine) as session:
-            return refresh_all(session, source), capsys.readouterr().out
+def test_the_whole_list(client: TestClient, fake: Fake, capsys: pytest.CaptureFixture[str]) -> None:
+    def ask(method: str, path: str) -> Any:
+        return client.request(method, path).raise_for_status().json()
 
-    good, said = run(SAMPLES)
+    def run() -> tuple[bool, str]:
+        return refresh_all(ask), capsys.readouterr().out
+
+    fake.answer = SAMPLES.read(320193)
+    good, said = run()
     assert good
     assert said == "AAPL: updated\nBEZQ.TA: limited, it files no reports with the SEC\n"
-    fake = Fake()
-    good, said = run(fake)
+    fake.answer = SourceError("unreachable", "")
+    good, said = run()
     assert not good
     assert "AAPL: the SEC did not answer in time; the last figures stay" in said
     fake.answer = SourceError("no_contact", "")
-    good, said = run(fake)
+    good, said = run()
     assert not good
     assert "SEC_CONTACT=" in said
