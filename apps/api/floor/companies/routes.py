@@ -8,8 +8,9 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from floor.companies import price_reading, reading, store
+from floor.companies import news_reading, price_reading, reading, store
 from floor.companies.models import Company
+from floor.companies.news_page import NewsPage, news_page_of
 from floor.companies.page import CompanyPage, page_of
 from floor.companies.price_page import PricePage, RowPrice, Span, price_page_of, row_price_of
 from floor.core.database import get_session
@@ -17,6 +18,8 @@ from floor.core.errors import ErrorAnswer
 from floor.core.settings import get_settings
 from floor.sources import yahoo
 from floor.sources.company_reports import CompanyReports, Problem
+from floor.sources.news import News, NewsProblem
+from floor.sources.news_readers import news_reader
 from floor.sources.prices import Currency, PriceProblem, Prices
 from floor.sources.sec import company_reports
 
@@ -33,6 +36,12 @@ def get_company_reports() -> CompanyReports:
 def get_prices() -> Prices:
     """One for the whole API, for the same reason."""
     return yahoo.prices(get_settings())
+
+
+@lru_cache
+def get_news() -> News:
+    """One for the whole API, for the same reason."""
+    return news_reader(get_settings())
 
 
 def get_today() -> date:
@@ -143,3 +152,25 @@ def refresh_dollar(
             settings=get_settings(),
         )
     )
+
+
+@router.get("/companies/{ticker}/news", responses=ERRORS)
+def news_page(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+    today: Annotated[date, Depends(get_today)],
+) -> NewsPage:
+    return news_page_of(session, company, today, get_settings())
+
+
+class NewsRefreshed(BaseModel):
+    problem: NewsProblem | None  # empty: it worked
+
+
+@router.post("/companies/{ticker}/news/refresh", responses=ERRORS)
+def refresh_news(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+    source: Annotated[News, Depends(get_news)],
+) -> NewsRefreshed:
+    return NewsRefreshed(problem=news_reading.refresh(session, company, source))

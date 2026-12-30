@@ -1,4 +1,4 @@
-"""`make refresh`: reads the reports and prices of every company on the list, one by one.
+"""`make refresh`: reads the reports, prices and news of every company on the list, one by one.
 
 It asks the running API to do it, so that one process keeps the pace of all requests.
 """
@@ -37,14 +37,24 @@ SAID_OF_PRICES: dict[str | None, str] = {
     "odd": "Yahoo's answer could not be used",
 }
 
+SAID_OF_NEWS: dict[str | None, str] = {
+    None: "updated",
+    "unreachable": "the news source could not be reached",
+    "refused": "the news source refused",
+    "odd": "the news source's answer could not be used",
+}
+
 type Ask = Callable[[str, str], Any]  # method and path; gives the API's answer
 
 
 def refresh_all(ask: Ask) -> bool:
     """Prints what happened to each company. True when all of it worked."""
     companies = ask("GET", "/companies")
-    reports = refresh_reports(ask, companies)  # a problem with one source never stops the other
-    return refresh_prices(ask, companies) and reports
+    # A problem with one source never stops the others.
+    reports = refresh_reports(ask, companies)
+    prices = refresh_prices(ask, companies)
+    news = refresh_news(ask, companies)
+    return reports and prices and news
 
 
 def refresh_reports(ask: Ask, companies: list[Any]) -> bool:
@@ -76,6 +86,17 @@ def refresh_prices(ask: Ask, companies: list[Any]) -> bool:
         problem = ask("POST", f"{path}/refresh")["problem"]
         stay = "" if problem is None else "; the last ones stay"
         print(f"{name}: {SAID_OF_PRICES[problem]}{stay}")
+        good = good and problem is None
+    return good
+
+
+def refresh_news(ask: Ask, companies: list[Any]) -> bool:
+    good = True
+    for company in companies:
+        ticker = company["ticker"]
+        problem = ask("POST", f"/companies/{quote(ticker, safe='')}/news/refresh")["problem"]
+        stay = "" if problem is None else "; the last ones stay"
+        print(f"{ticker} news: {SAID_OF_NEWS[problem]}{stay}")
         good = good and problem is None
     return good
 
