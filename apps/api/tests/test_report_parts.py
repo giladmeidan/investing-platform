@@ -811,9 +811,12 @@ def test_risks_with_a_number_of_the_companys_own_that_point_elsewhere() -> None:
     assert states(parts("20-F", item, *FOREIGN[1:]))["risks"] == "elsewhere"
 
 
-def test_a_part_that_stops_in_the_middle_of_a_sentence_is_not_found() -> None:
-    cut = p(LONG + "And here the page goes over to another place, where the rest of it is, and")
-    assert states(parts("10-K", WHOLE[0] + cut, *WHOLE[1:]))["business"] == "not_found"
+def test_a_part_may_end_without_a_full_stop() -> None:
+    last = "- TREM: a receptor on cells \u2013 TSLP: another protein, " + LONG + "and its receptor"
+    line = p("Item 1A. Risk Factors") + words("Risk")
+    found = parts("10-K", WHOLE[0] + p(last), line, *WHOLE[2:])
+    assert found["business"].passages[-1].text == last
+    assert states(found)["risks"] == "found"
 
 
 def test_a_long_line_with_the_page_number_on_every_page() -> None:
@@ -872,3 +875,11 @@ def test_page_numbers_behind_a_letter() -> None:
         p(LONG) + p(f"Invented Q3 2026 Form 10-Q p.{n}") + "<hr>" for n in range(40, 47)
     )
     assert blocks(pages) == [("text", LONG.strip())] * 7
+
+
+def test_a_dash_keeps_its_unit() -> None:
+    table = rows(
+        '<td></td><td colspan="2">2026</td><td colspan="2">2025</td>',
+        "<td>Change</td><td>\u2014</td><td>%</td><td>3</td><td>pts.</td>",
+    )
+    assert blocks(table) == [("table", " | 2026 | 2025\nChange | \u2014% | 3pts.")]

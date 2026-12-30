@@ -651,8 +651,6 @@ def part_of(
         heading = heading.removesuffix(first.rest).strip()
     if not passages:
         return Part(name, "not_found", "", "", ())
-    if is_cut(blocks[end - 1]) and not re.match(r"\W", blocks[end - 1].text):
-        return Part(name, "not_found", "", "", ())  # there is more of it somewhere
     size = sum(len(one.text) for one in passages)
     said = " ".join(one.text for one in passages)
     is_short = size < ONLY_A_REFERENCE
