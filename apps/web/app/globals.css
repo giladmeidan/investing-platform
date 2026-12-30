@@ -1,0 +1,30 @@
+@import "tailwindcss";
+
+/* The look, in one place. Dark only (product plan). */
+@theme {
+  --color-*: initial;
+  --color-ground: #0b0e12; /* behind everything */
+  --color-panel: #11151b; /* the menu, table heads */
+  --color-raised: #1a2028; /* under the pointer, chosen */
+  --color-line: #262d37;
+  --color-ink: #e3e7ec;
+  --color-dim: #98a2b0;
+  --color-faint: #5b6574; /* never for text */
+  --color-accent: #f2b04a; /* tickers, the chosen screen, focus */
+  --color-good: #4cc38a;
+  --color-bad: #f0776c;
+  --font-sans: "IBM Plex Sans Variable", system-ui, sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+}
+
+@layer base {
+  html {
+    color-scheme: dark;
+  }
+  body {
+    @apply bg-ground font-sans text-ink antialiased;
+  }
+  :focus-visible {
+    @apply outline-2 -outline-offset-2 outline-accent;
+  }
+}

@@ -1,0 +1,16 @@
+# Nothing gets into an image unless it is named here. Never the owner's list, .env or data.
+*
+!package.json
+!pnpm-lock.yaml
+!pnpm-workspace.yaml
+!pyproject.toml
+!uv.lock
+!apps
+**/node_modules
+**/.next
+**/__pycache__
+**/tests
+**/test
+**/journey
+**/*.local.*
+**/.env*

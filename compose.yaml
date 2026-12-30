@@ -1,0 +1,73 @@
+# The whole app. `make start` runs it (scripts/start.sh). Settings come from .env, or the defaults here.
+# They start with FLOOR_, so that nothing else on this computer sets them by accident.
+#
+# Every published port must start with 127.0.0.1: there is no sign-in (ADR-005).
+# scripts/tests/test_compose.py guards this.
+name: research-floor
+
+services:
+  db:
+    image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    environment:
+      POSTGRES_USER: floor
+      POSTGRES_PASSWORD: floor # protects nothing: reachable from this computer only
+      POSTGRES_DB: floor
+    ports:
+      - "127.0.0.1:${FLOOR_DB_PORT:-55433}:5432"
+    volumes:
+      - data:/var/lib/postgresql
+    healthcheck:
+      # Over TCP: while a new database is being set up, only the socket answers.
+      test: pg_isready -h 127.0.0.1 -U floor
+      interval: 2s
+      timeout: 3s
+      retries: 30
+
+  api:
+    image: research-floor-api # built here, never downloaded
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: apps/api/Dockerfile
+    environment:
+      DATABASE_URL: postgresql+psycopg://floor:floor@db:5432/floor
+      DATABASE_CONNECT_SECONDS: ${FLOOR_DATABASE_CONNECT_SECONDS:-3}
+      COMPANIES_FILE: ${COMPANIES_FILE:-config/companies.local.yaml}
+      ALLOWED_HOSTS: localhost,127.0.0.1,api.localhost
+      LOG_LEVEL: ${FLOOR_LOG_LEVEL:-INFO}
+    ports:
+      - "127.0.0.1:${FLOOR_API_PORT:-8100}:8000"
+    networks:
+      default:
+        # What the web app calls. No outside site can have a name that ends in .localhost.
+        aliases: [api.localhost]
+    volumes:
+      - ./config:/app/config:ro
+    healthcheck:
+      test: >-
+        python -c "import urllib.request as r; r.urlopen('http://127.0.0.1:8000/health', timeout=4)"
+      interval: 3s
+      timeout: 6s
+      retries: 20
+
+  web:
+    image: research-floor-web # built here, never downloaded
+    pull_policy: never
+    build:
+      context: .
+      dockerfile: apps/web/Dockerfile
+    environment:
+      API_URL: http://api.localhost:8000
+      API_TIMEOUT_MS: ${FLOOR_API_TIMEOUT_MS:-8000}
+      STATUS_EVERY_MS: ${FLOOR_STATUS_EVERY_MS:-5000}
+    ports:
+      - "127.0.0.1:${FLOOR_WEB_PORT:-3100}:3000"
+    healthcheck:
+      test: >-
+        node -e "fetch('http://127.0.0.1:3000/today').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"
+      interval: 3s
+      timeout: 6s
+      retries: 20
+
+volumes:
+  data:

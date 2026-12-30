@@ -12,6 +12,8 @@ from private_files import private_files
         "config/companies.local.yaml",
         ".claude/settings.local.json",
         "Companies.LOCAL.csv",
+        "config/companies.local.yml",
+        "config/mine.yaml",
     ],
 )
 def test_private(path: str) -> None:
