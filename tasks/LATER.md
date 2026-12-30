@@ -4,13 +4,13 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 
 - **A fresher dollar rate.** The rate of a day is used from 18 hours after the next one is over, because it is not known when Yahoo rewrites it. When the owner converts often, look at the answer some hours after midnight in London, and on a Saturday, and lower `rate_settles_hours`.
 - **Companies that report in `ifrs-full`.** When one is on the owner's list.
-- **Fourth quarters and quarterly cash flow, calculated** from the year and the quarters before it. In the owner's first real refresh most quarters after the first had no cash flow, because reports give it since the start of the year. When the owner or the analyst (T006) needs a full row of quarters.
+- **Fourth quarters and quarterly cash flow, calculated** from the year and the quarters before it. In the owner's first real refresh most quarters after the first had no cash flow, because reports give it since the start of the year. When the owner or the analyst (T008) needs a full row of quarters.
 - **Corrections that a company files between two annual reports (form 8-K).** Now they show with the next annual report. When one is found that matters.
 - **Hooks that refuse risky commands.** When sessions often run on the owner's Mac.
 - **Splitting CI into parallel parts.** When the gate takes longer than 10 minutes.
-- **Traces and dashboards for agent runs (OpenTelemetry, Grafana).** With T007, the first scheduled runs.
+- **Traces and dashboards for agent runs (OpenTelemetry, Grafana).** After T010, the first scheduled runs.
 - **Search by meaning (pgvector).** When Ask cannot find what is in the files.
 - **Sign-in and cloud hosting.** When the owner wants to use it away from the Mac.
 - **More news for Tel Aviv companies, from Google News.** Its feed had far more on Bezeq than Yahoo's, but it is for personal feed readers only and searches by name. When the owner misses news on one of them.
-- **Hiding stories about a namesake.** When one shows up on the owner's list; the analyst (T006) could also judge it.
-- **Forbidding other sites to show the app inside a page** (`X-Frame-Options` or `frame-ancestors`). Such a site could lead a click onto a button; today that is only Refresh. Before the first button that changes something of the owner's (feedback on ideas, phase 3).
+- **Hiding stories about a namesake.** When one shows up on the owner's list; a later agent could also judge it.
+- **Forbidding other sites to show the app inside a page** (`X-Frame-Options` or `frame-ancestors`). Such a site could lead a click onto a button; today that is only Refresh. T010 takes it in, with the first button that changes a setting.

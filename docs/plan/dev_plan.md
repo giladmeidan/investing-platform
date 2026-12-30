@@ -24,17 +24,29 @@ What we learned is in [the retro](retro-phase-1.md).
 5. With the network off, the app still opens and shows the last data with its date.
 6. A failing check stops a merge.
 
-## Phase 2: One true company file (sketch)
+## Phase 2: One true company file
 
-| Task | What the owner can try |
-|---|---|
-| T006 The first company file | Read a sourced file from the analyst and fact checker, with its cost. Brings the AI connection, the spending limit and the first evaluation cases |
-| T007 The floor runs by itself | Files update on a schedule and catch up after the Mac sleeps; Floor activity shows each run and its cost |
+Approved 30 December 2026. The rules, the checked facts and the cost estimate are in [phase-2.md](phase-2.md).
+
+| Task | What the owner can try | Track |
+|---|---|---|
+| T006 The spending limit | Make one tiny AI call, see its cost, then see the limit refuse the next | Full |
+| T007 Report text | Read a report's main parts inside the app, without AI | Full |
+| T008 The first company file | Press "Write the file" and read it, each sentence with its source | Full |
+| T009 The fact checker | See what was corrected or taken out, and how many planted mistakes were caught | Full |
+| T010 The floor runs by itself | See what was caught up after the Mac slept, and what it cost | Full |
+
+**Exit criteria**
+1. Every company on the owner's list that files with the SEC has a company file, and the others say why they have none.
+2. Every sentence of a file opens the passage or figure it came from.
+3. No file is shown as checked unless the fact checker finished, and it meets its marks: every planted wrong number caught, at least 9 of 10 other planted mistakes, at most 1 of 10 true sentences removed.
+4. No call can pass the limits: 7 USD a month for running, 3 for testing, 0.50 for one run. Floor activity shows what was spent.
+5. A new report is picked up without the owner, also after the Mac slept. Nothing new costs nothing.
 
 ## Phase 3: Ideas and daily use (sketch)
 
-T008 idea cards with the challenger · T009 feedback and the record · T010 Today · T011 the Saturday meeting · T012 Ask the floor
+T011 idea cards with the challenger · T012 feedback and the record · T013 Today · T014 the Saturday meeting · T015 Ask the floor
 
 ## Phase 4: Ready to show (sketch)
 
-T013 the full 30 evaluation cases against agreed marks · T014 demo mode with sample data, no key and no cost · T015 the diagram, decision notes and walk-through
+T016 the full 30 evaluation cases against agreed marks · T017 demo mode with sample data, no key and no cost · T018 the diagram, decision notes and walk-through

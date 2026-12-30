@@ -256,6 +256,11 @@ def test_more_files_than_one_page(github: GitHub) -> None:
         "package.json",
         "pyproject.toml",
         "pnpm-workspace.yaml",
+        "apps/api/floor/agents/analyst.py",
+        "apps/api/floor/calculations/figures.py",
+        "apps/api/floor/companies/price_page.py",
+        "apps/api/floor/llm/ledger.py",
+        "apps/api/floor/sources/sec_answers.py",
     ],
 )
 def test_guarded(github: GitHub, path: str) -> None:
@@ -267,6 +272,7 @@ def test_guarded(github: GitHub, path: str) -> None:
 
 def test_what_an_app_needs_is_not_guarded(github: GitHub) -> None:
     paths = ["apps/web/package.json", "apps/api/pyproject.toml", "pnpm-lock.yaml", "uv.lock"]
+    paths += ["apps/api/floor/core/logs.py", "apps/api/tests/test_x.py", "apps/web/app/page.tsx"]
     github.set_files(*[{"filename": path, "status": "modified"} for path in paths])
     assert land_check.evaluate(github, 7).kind == "Amber"
 

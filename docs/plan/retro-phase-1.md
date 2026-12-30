@@ -43,7 +43,7 @@ There was also luck in it. These tasks got a separate reader only because they h
 | A figure, or how a source is read, is tried on real companies the builder did not try, and compared with a second source | `docs/process/testing.md`, `definition_of_done.md`, the `verifier` | Made |
 | A fix is tried on another case of the same fault, not only on the example in the finding | `docs/process/workflow.md` | Made |
 | The path says who really builds: T001 to T004 were built by the session itself. The reviewer never is the one who built | `docs/process/workflow.md` | Made |
-| Code that chooses a figure, reads a source or runs an agent is always read and merged by someone who did not build it | `scripts/land_check.py`, `docs/process/standing-answers.md` | Proposed with the plan of phase 2, because only the owner changes who merges what |
+| Code that chooses a figure, reads a source or runs an agent is always read and merged by someone who did not build it | `scripts/land_check.py`, `docs/process/standing-answers.md` | Made, after the owner approved it with the plan of phase 2 |
 
 ## For phase 2
 

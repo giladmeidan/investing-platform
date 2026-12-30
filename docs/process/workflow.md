@@ -29,7 +29,7 @@ A fast task that turns out to touch the list becomes full at once. A full task n
 4. **Open a draft pull request.** CI runs the whole gate while the review runs. Nobody waits for one before the other.
 5. **Review.** One round, never by whoever built it. Every blocker and major is fixed, and the session checks each fix against its finding, and on another case of the same fault.
 6. **Verify** (full track).
-7. **Land** (`land` skill). The session that built it merges it, unless it is Guarded or Red (`standing-answers.md`).
+7. **Land** (`land` skill). The session that built it merges it, unless it is Guarded or Red (`standing-answers.md`). Code that chooses a figure, reads a source or runs an agent is Guarded.
 8. **Demo.** At the end of a phase the owner runs it, in about 15 minutes. From the rehearsal to the owner's run, nothing that the demo shows is merged.
 9. **Retro.** Short. What slowed us down or slipped through becomes a check first, a written rule second.
 
