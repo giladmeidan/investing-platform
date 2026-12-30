@@ -1,4 +1,5 @@
 # The whole app. `make start` runs it (scripts/start.sh). Settings come from .env, or the defaults here.
+# They start with FLOOR_, so that nothing else on this computer sets them by accident.
 #
 # Every published port must start with 127.0.0.1: there is no sign-in (ADR-005).
 # scripts/tests/test_compose.py guards this.
@@ -12,7 +13,7 @@ services:
       POSTGRES_PASSWORD: floor # protects nothing: reachable from this computer only
       POSTGRES_DB: floor
     ports:
-      - "127.0.0.1:${DB_PORT:-55433}:5432"
+      - "127.0.0.1:${FLOOR_DB_PORT:-55433}:5432"
     volumes:
       - data:/var/lib/postgresql
     healthcheck:
@@ -30,12 +31,16 @@ services:
       dockerfile: apps/api/Dockerfile
     environment:
       DATABASE_URL: postgresql+psycopg://floor:floor@db:5432/floor
-      DATABASE_CONNECT_SECONDS: ${DATABASE_CONNECT_SECONDS:-3}
+      DATABASE_CONNECT_SECONDS: ${FLOOR_DATABASE_CONNECT_SECONDS:-3}
       COMPANIES_FILE: ${COMPANIES_FILE:-config/companies.local.yaml}
-      ALLOWED_HOSTS: localhost,127.0.0.1,api
-      LOG_LEVEL: ${LOG_LEVEL:-INFO}
+      ALLOWED_HOSTS: localhost,127.0.0.1,api.localhost
+      LOG_LEVEL: ${FLOOR_LOG_LEVEL:-INFO}
     ports:
-      - "127.0.0.1:${API_PORT:-8100}:8000"
+      - "127.0.0.1:${FLOOR_API_PORT:-8100}:8000"
+    networks:
+      default:
+        # What the web app calls. No outside site can have a name that ends in .localhost.
+        aliases: [api.localhost]
     volumes:
       - ./config:/app/config:ro
     healthcheck:
@@ -52,11 +57,11 @@ services:
       context: .
       dockerfile: apps/web/Dockerfile
     environment:
-      API_URL: http://api:8000
-      API_TIMEOUT_MS: ${API_TIMEOUT_MS:-8000}
-      STATUS_EVERY_MS: ${STATUS_EVERY_MS:-5000}
+      API_URL: http://api.localhost:8000
+      API_TIMEOUT_MS: ${FLOOR_API_TIMEOUT_MS:-8000}
+      STATUS_EVERY_MS: ${FLOOR_STATUS_EVERY_MS:-5000}
     ports:
-      - "127.0.0.1:${WEB_PORT:-3100}:3000"
+      - "127.0.0.1:${FLOOR_WEB_PORT:-3100}:3000"
     healthcheck:
       test: >-
         node -e "fetch('http://127.0.0.1:3000/today').then((r) => process.exit(r.ok ? 0 : 1), () => process.exit(1))"

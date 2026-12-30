@@ -10,10 +10,11 @@ shift 2
 docker info >/dev/null 2>&1 || { echo "Docker is not running. Start Docker Desktop, then try again." >&2; exit 1; }
 
 export COMPANIES_FILE=config/companies.example.yaml
-export DB_PORT=${TEST_DB_PORT:-55439} API_PORT=${TEST_API_PORT:-8109} WEB_PORT=${TEST_WEB_PORT:-3109}
-export STATUS_EVERY_MS=500 DATABASE_CONNECT_SECONDS=1
-export TEST_DATABASE_URL="postgresql+psycopg://floor:floor@127.0.0.1:$DB_PORT/floor"
-export TEST_WEB_URL="http://127.0.0.1:$WEB_PORT"
+export FLOOR_DB_PORT=${TEST_DB_PORT:-55439} FLOOR_API_PORT=${TEST_API_PORT:-8109}
+export FLOOR_WEB_PORT=${TEST_WEB_PORT:-3109}
+export FLOOR_STATUS_EVERY_MS=500 FLOOR_DATABASE_CONNECT_SECONDS=1 FLOOR_API_TIMEOUT_MS=8000
+export TEST_DATABASE_URL="postgresql+psycopg://floor:floor@127.0.0.1:$FLOOR_DB_PORT/floor"
+export TEST_WEB_URL="http://127.0.0.1:$FLOOR_WEB_PORT"
 export TEST_COMPOSE="docker compose --progress quiet --file compose.yaml --project-name $name"
 
 clean_up() { $TEST_COMPOSE down --volumes --timeout 1 >/dev/null 2>&1; }

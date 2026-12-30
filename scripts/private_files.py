@@ -11,7 +11,8 @@ def private_files(paths: list[str]) -> list[str]:
     for path in paths:
         name = path.rsplit("/", 1)[-1].lower()
         is_env = name == ".env" or (name.startswith(".env.") and name != ".env.example")
-        if is_env or ".local." in name:
+        is_list = path.startswith("config/") and path != "config/companies.example.yaml"
+        if is_env or is_list or ".local." in name:
             found.append(path)
     return found
 

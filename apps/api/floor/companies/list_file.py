@@ -31,7 +31,7 @@ class ListedCompany(BaseModel):
     name: Text
     ticker: Ticker
     market: Literal["US", "IL"]
-    sec_id: Annotated[int, Field(gt=0)] | None = None
+    sec_id: Annotated[int, Field(gt=0, lt=10**10)] | None = None
     reports: Literal["domestic", "foreign", "none"]
 
     @model_validator(mode="after")
@@ -75,6 +75,27 @@ def problems_of(error: ValidationError) -> list[str]:
     return found
 
 
+def repeated_keys(node: yaml.Node | None) -> list[str]:
+    """YAML quietly keeps the last of two equal names, so a company could vanish unseen."""
+    found = []
+    if isinstance(node, yaml.MappingNode):
+        seen: dict[str, int] = {}
+        for key, value in node.value:
+            line = key.start_mark.line + 1
+            if key.value in seen:
+                found.append(f"line {line}: {key.value} is already on line {seen[key.value]}")
+            seen.setdefault(key.value, line)
+            found += repeated_keys(value)
+    elif isinstance(node, yaml.SequenceNode):
+        for item in node.value:
+            found += repeated_keys(item)
+    return found
+
+
+def with_mistakes(path: Path, mistakes: list[str]) -> ListError:
+    return ListError("\n".join([f"{path} has mistakes:", *(f"  - {m}" for m in mistakes)]))
+
+
 def read_list(path: Path) -> list[ListedCompany]:
     """Every company in the file. Raises ListError with every mistake in it."""
     try:
@@ -88,6 +109,9 @@ def read_list(path: Path) -> list[ListedCompany]:
     except (yaml.YAMLError, OSError, UnicodeDecodeError) as error:
         raise ListError(f"{path} cannot be read: {error}") from None
 
+    if repeated := repeated_keys(tree):
+        hint = "each company starts with a dash, and each name is there once"
+        raise with_mistakes(path, [f"{one} ({hint})" for one in repeated])
     if not isinstance(content, dict) or list(content) != ["companies"]:
         raise ListError(f"{path} must have one part, named companies")
     entries = content["companies"]
@@ -120,5 +144,5 @@ def read_list(path: Path) -> list[ListedCompany]:
             seen[value] = line
         companies.append(company)
     if mistakes:
-        raise ListError("\n".join([f"{path} has mistakes:", *(f"  - {m}" for m in mistakes)]))
+        raise with_mistakes(path, mistakes)
     return companies

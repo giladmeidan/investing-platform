@@ -65,6 +65,15 @@ def test_a_ticker_that_yaml_takes_for_a_yes_or_no_stays_a_ticker(tmp_path: Path)
             "  - { name: SAP, tiker: SAP, ticker: SAP, market: US, reports: none }",
             "line 3 (SAP): tiker is not a known setting",
         ),
+        (
+            "  - { name: SAP, ticker: SAP, market: US, sec_id: 99999999999, reports: foreign }",
+            "line 3 (SAP): sec_id is '99999999999', which is not valid",
+        ),
+        (BEZEQ + "\ncompanies:\n" + BEZEQ, "line 4: companies is already on line 1"),
+        (
+            "  - name: Bezeq\n    ticker: BEZQ.TA\n    name: SAP\n    ticker: SAP",
+            "line 5: name is already on line 3",
+        ),
         ("  - SAP", "line 3: not a company"),
         ("  - { name: SAP, ticker: ", "line 3: this is not valid YAML"),
     ],

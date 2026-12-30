@@ -4,7 +4,7 @@ title: Open the app with its five screens
 phase: 1
 track: full
 depends: T001
-status: review
+status: verifying
 branch: task/T002-the-app-opens
 pr:
 done:
@@ -73,6 +73,14 @@ Built in the project thread itself, as T001 was, not by a `builder` agent. Revie
 - Not run on a Mac.
 
 ## Review
+| # | Severity | Where | What is wrong | How to see it fail | Status |
+|---|---|---|---|---|---|
+| 1 | major | `apps/api/floor/companies/list_file.py:84` | YAML keeps the last of two equal keys, and nothing checks for that. A second `companies:` part, or a forgotten `-` between two companies, silently drops companies from the list, and those already in the database are hidden. Criterion 4 promises a stop that names the line. Two parts of different length crash with a `zip()` traceback | A list with `companies:` and company A, then `companies:` and company B: `make start` says "(1 companies)" and opens, A is gone. The same with one `- ` left out between two companies written over several lines | fixed |
+| 2 | major | `.gitignore:5`, `scripts/private_files.py:14`, `.env.example:8` | `COMPANIES_FILE` may name any file in `config/`, but git ignores only `*.local.yaml` and the private check knows only `.local.`. The owner's list under another name can be committed to this public repository with every check green (invariant 10). `companies.local.yml` is not ignored either | Copy the example to `config/mine.yaml`, `git add config/mine.yaml`, `make private`: "none of the 129 tracked files is private" | fixed |
+| 3 | major | `scripts/tests/test_compose.py:12`, `scripts/land_check.py:46` | The guard on 127.0.0.1 reads only `compose.yaml`, but Compose also merges an override file by itself. Only the name `compose.override.yaml` is Guarded; `compose.override.yml`, `docker-compose.override.yml` and `docker-compose.override.yaml` are not, and the test passes with any of them. An `include:` in `compose.yaml` is not looked at either (invariant 9) | Add `compose.override.yml` with the web port `0.0.0.0:3999:3000`: `test_compose.py` passes, `docker compose config` shows `host_ip: 0.0.0.0`, and `is_guarded` says False | fixed |
+| 4 | minor | `compose.yaml:56` | Settings with common names are taken from the shell that runs `make start`. `API_TIMEOUT_MS` is one that agent sessions may already set, here to 600000, so the 8 second limit became ten minutes and a hanging API is not reported | `API_TIMEOUT_MS=600000 make start`, `docker pause research-floor-db-1`, then ask `/status`: no answer in 50 seconds. With 8000 a hanging API is reported after 8 | fixed |
+| 5 | minor | `apps/api/floor/companies/list_file.py:34` | A `sec_id` too large for the database passes the check. The start then stops with a long traceback that names no line, after the check was meant to be over | `sec_id: 99999999999999999999` in the list, `make start`: `NumericValueOutOfRange` | fixed |
+| 6 | minor | `compose.yaml:35` | The API's published port also accepts the host name `api`, which is not a name of this computer (ADR-005). A network's own name server could point `api` here. The tests use the default setting, so they do not see it | `curl -H 'Host: api' http://127.0.0.1:8100/companies` answers 200 with the list | fixed |
 
 ## Verification
 

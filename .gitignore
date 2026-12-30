@@ -4,6 +4,9 @@
 !.env.example
 *.local.yaml
 *.local.json
+# The owner may give a list any name.
+/config/*
+!/config/companies.example.yaml
 
 # Data stays on this computer
 /data/

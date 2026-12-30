@@ -11,6 +11,14 @@ ROOT = tasks.FOLDER.parent
 COMPOSE: dict[str, Any] = yaml.safe_load((ROOT / "compose.yaml").read_text())
 
 
+def test_compose_reads_nothing_beside_this_file() -> None:
+    files = [
+        path.name for path in ROOT.iterdir() if re.match(r"(docker-)?compose.*ya?ml$", path.name)
+    ]
+    assert files == ["compose.yaml"]  # Compose adds an override file by itself
+    assert set(COMPOSE) == {"name", "services", "volumes"}
+
+
 def test_every_port_is_on_this_computer_only() -> None:
     ports = [port for service in COMPOSE["services"].values() for port in service["ports"]]
     assert len(ports) == 3

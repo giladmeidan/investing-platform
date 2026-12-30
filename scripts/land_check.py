@@ -42,8 +42,8 @@ GUARDED_NAMES = {
     "conftest.py",
     "sitecustomize.py",
     "usercustomize.py",
-    "compose.yaml",
-    "compose.override.yaml",
+    "Dockerfile",
+    ".dockerignore",
     "ruff.toml",
     ".ruff.toml",
     "mypy.ini",
@@ -55,7 +55,9 @@ GUARDED_NAMES = {
     ".gitleaksignore",
     "no-network.ts",
 }
-GUARDED_PATTERN = re.compile(r"(eslint|prettier|vitest|playwright)\.config\.\w+|tsconfig.*\.json")
+GUARDED_PATTERN = re.compile(
+    r"(eslint|prettier|vitest|playwright)\.config\.\w+|tsconfig.*\.json|(docker-)?compose.*\.ya?ml"
+)
 
 # At the top they choose the tools of the gate. Those of an app only hold what the app needs.
 GUARDED_PATHS = {"package.json", "pyproject.toml"}
