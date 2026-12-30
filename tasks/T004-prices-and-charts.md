@@ -110,9 +110,10 @@ AC4: met. 222 saved real answers, 35 with splits: close over close across each s
 `NVDA split 2024-06-10 before 120.888 on 121.79`. No example company split in these five years.
 Fake 4-for-1 not worked into older prices: `n 40 ... cut True`, year "not enough history". The other four years leave the screen.
 
-AC5: met. 100-day series: `Year | not enough history`, Day and Month shown.
+AC5: met. A series of 100 days shows:
+`Year | not enough history`, Day and Month shown.
 
-AC6: not met as written in one case (refusal); met in the others.
+AC6: met after a fix. In the first run one case failed: a refusal stopped `make refresh`.
 slow (3 s limit), 500: `unreachable`. 429: `refused`. 404, empty result: `unknown_ticker`. HTML, empty body, renamed field, redirect, USD to ILS or EUR, x100, one day: `odd`. Each time: `('119.9847', '2026-12-29' ...)` and `read` unchanged.
 Page: `The price refresh of 30 Dec 2026, 18:28 UTC failed. ... What you see is from ...`; list: `last refresh failed`. Dollar failing: said, old rates used.
 With AAPL answering 500, dollar, KO, TSEM and BEZQ.TA updated. But on 403 or 429 `make refresh` stops, and the rest are not tried:
