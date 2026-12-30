@@ -82,18 +82,20 @@ export function readText(
 export async function refreshCompany(ticker: string, reports: boolean): Promise<boolean> {
   const wait = Number(process.env.REFRESH_TIMEOUT_MS ?? 100000);
   const path = `/companies/${encodeURIComponent(ticker)}`;
-  const refresh = async (one: string) =>
-    (await ask<Refreshed>("POST", `${one}/refresh`, wait)).ok;
-  // The figures come first: with them comes the list of reports that have a text.
+  const refresh = (one: string) => ask<Refreshed>("POST", `${one}/refresh`, wait);
+  // The figures come first: with them comes the list of reports that have a text. After a
+  // refusal the SEC is not asked again.
   const both = async () => {
     const figures = await refresh(path);
-    return (await refresh(`${path}/texts`)) && figures;
+    if (figures.ok && figures.data.problem === "refused") return figures;
+    const texts = await refresh(`${path}/texts`);
+    return figures.ok ? texts : figures;
   };
   const answers = await Promise.all([
     ...(reports ? [both()] : []),
     ...[`${path}/prices`, "/dollar", `${path}/news`].map(refresh),
   ]);
-  return answers.every(Boolean);
+  return answers.every((answer) => answer.ok);
 }
 
 const timeoutMs = () => Number(process.env.API_TIMEOUT_MS ?? 8000);

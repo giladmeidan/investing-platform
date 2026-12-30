@@ -97,6 +97,67 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const width of [1280, 390]) {
+  test(`read a report's parts and open a passage in the original, ${width} wide`, async ({
+    page,
+  }) => {
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/companies/AAPL");
+    await page.getByRole("button", { name: "Refresh" }).click();
+    const main = page.getByRole("main");
+    await main.getByRole("link", { name: "Annual report" }).click();
+    await heading(page, "Apple: annual report");
+
+    const business = main.getByRole("article", { name: "Business" });
+    await expect(business.getByRole("heading", { level: 2 })).toHaveText(
+      "Item 1. Business",
+    );
+    // Page code is only text, and what the report hides is not there.
+    await expect(business).toContainText('<script>alert("shown as text")</script>');
+    await expect(business).toContainText("Hello reader.");
+    await expect(business).not.toContainText("SECRET");
+    await expect(business.locator("script, img")).toHaveCount(0);
+
+    const parts = main.getByRole("navigation", { name: "Parts of the report" });
+    await parts.getByRole("link", { name: "Management's discussion" }).click();
+    const view = main.getByRole("article", { name: "Management's discussion" });
+    await expect(view).toContainText("Telephones | $120 | $100");
+    const wider = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(wider, "the page is wider than the window").toBe(false);
+
+    await parts.getByRole("link", { name: "Risks" }).click();
+    const risks = main.getByRole("article", { name: "Risks" });
+    // The report is on the SEC's site, which a test never opens.
+    await page
+      .context()
+      .route("https://www.sec.gov/**", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<h1>The report</h1>" }),
+      );
+    const opened = page.waitForEvent("popup");
+    await risks.getByRole("link", { name: "Passage 15 in the original" }).click();
+    const report = await opened;
+    await heading(report, "The report");
+    expect(report.url()).toMatch(
+      /^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/320193\/000032019326000026\/aapl-20260926\.htm#i2/,
+    );
+    expect(dialogs).toEqual([]);
+  });
+}
+
+test("a report that was not read yet says so", async ({ page }) => {
+  await page.goto("/companies/KO/reports/annual");
+  await expect(
+    page.getByRole("main").getByText("No text of this report yet."),
+  ).toBeVisible();
+});
+
 test("a limited company says why it has no figures", async ({ page }) => {
   await page.goto("/companies/BEZQ.TA");
   const main = page.getByRole("main"); // the page also arrives in hidden parts at first
