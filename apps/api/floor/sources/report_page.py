@@ -40,11 +40,13 @@ FENCES = frozenset({"table", "ul", "ol", "div", "body"})  # and that search stop
 
 ANCHOR = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,199}")
 HIDDEN_STYLE = re.compile(
-    r"display:none|visibility:(hidden|collapse)|font-size:0*(\.0+)?(px|pt|em|rem|%)?(;|!|$)"
+    r"display:none|visibility:(hidden|collapse)"
     r"|opacity:0*(\.0+)?(;|!|$)|(left|top|text-indent|margin-left|margin-top):-\d{4,}"
     r"|(^|;)(max-)?(height|width):0(px|pt)?(;|!|$).*overflow:hidden"
     r"|overflow:hidden.*;(max-)?(height|width):0(px|pt)?(;|!|$)"
 )
+# Text without a size cannot be seen, but what is inside may have a size of its own.
+FONT_SIZE = re.compile(r"font-size:(\d{0,5}(?:\.\d{1,9})?)(px|pt|em|rem|%)?(?:;|!|$)")
 WHITE = re.compile(r"(^|;)color:(#fff|#ffffff|white|rgb\(255,255,255\))(;|!|$)")
 BACKGROUND = re.compile(
     r"(^|;)background(-color)?:(?!(#fff|#ffffff|white|transparent|none)(;|!|$))"
@@ -102,6 +104,7 @@ class Line:
 class Element:
     tag: str
     hidden: bool
+    sizeless: bool
     bold: bool
     line: Line | None  # where on the page it stands, if each printed line has a place
     dark: bool  # it, or what is around it, has a background: white text on it can be seen
@@ -172,7 +175,7 @@ class Reader(HTMLParser):
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         given = {name: value or "" for name, value in attrs}
         self.end_open(tag)
-        above = self.stack[-1] if self.stack else Element("", False, False, None, False)
+        above = self.stack[-1] if self.stack else Element("", False, False, False, None, False)
         style = re.sub(r"\s+", "", given.get("style", "").lower())
         hidden = (
             above.hidden
@@ -185,6 +188,10 @@ class Reader(HTMLParser):
         color = given.get("color", "").lower() if tag == "font" else ""
         if not dark and (color in ("white", "#ffffff") or (style and WHITE.search(style))):
             hidden = True
+        sizeless = above.sizeless
+        if style and (size := FONT_SIZE.search(style)) and size[1]:
+            is_relative = size[2] in ("em", "%")
+            sizeless = float(size[1]) == 0 or (above.sizeless and is_relative)
         bold = above.bold or tag in HEADINGS or tag in ("b", "strong", "u")
         if style and NOT_BOLD.search(style):
             bold = False
@@ -224,7 +231,9 @@ class Reader(HTMLParser):
         if tag not in EMPTY:
             if len(self.stack) >= MAX_DEPTH:
                 raise ValueError("nested too deeply")
-            self.stack.append(Element(tag, hidden, bold, line_of(style) or above.line, dark))
+            self.stack.append(
+                Element(tag, hidden, sizeless, bold, line_of(style) or above.line, dark)
+            )
         if style and found and found[2] == "after":
             self.page_ends()
 
@@ -291,7 +300,7 @@ class Reader(HTMLParser):
             for names, rule in CLASS_RULE.findall(data[:200_000]):
                 if HIDDEN_STYLE.search(re.sub(r"\s+", "", rule.lower())):
                     self.hiding |= {name.lower() for name in re.findall(r"\.([\w-]+)", names)}
-        elif not (self.stack and self.stack[-1].hidden):
+        elif not (self.stack and (self.stack[-1].hidden or self.stack[-1].sizeless)):
             self.add(data)
 
     # --- Paragraphs
@@ -386,10 +395,24 @@ class Reader(HTMLParser):
             or any(len(block.text) > LONG_CELL for row in rows for cell in row for block in cell)
         )
         if lays_out:
-            for row in rows:
-                for block in laid_out(row):
-                    self.put(block)
-            return
+            self.put_laid_out(rows)
+        else:
+            self.put_table(rows)
+
+    def put_laid_out(self, rows: list[list[list[Block]]]) -> None:
+        """Even in a table that lays out the page, some lines can be those of a real one."""
+        real: list[list[list[Block]]] = []
+        for row in [*rows, []]:
+            if is_real(row):
+                real.append(row)
+                continue
+            if real:
+                self.put_table(real)
+                real = []
+            for block in laid_out(row):
+                self.put(block)
+
+    def put_table(self, rows: list[list[list[Block]]]) -> None:
         lines = [
             joined_cells([" ".join(block.text for block in cell) for cell in row]) for row in rows
         ]
@@ -414,12 +437,22 @@ class Reader(HTMLParser):
 def is_mark(cell: list[Block]) -> bool:
     """A bullet, or a number such as (1) or a)."""
     return len(cell) == 1 and bool(
-        re.fullmatch(r"[^\w\s$€£¥%]{1,2}|o|\(?(\d{1,2}|[a-z]|[ivx]{1,4})[).]", cell[0].text)
+        re.fullmatch(r"[^\w\s$€£¥%]{1,2}|o|\(?(\d{1,2}|[A-Za-z]|[ivx]{1,4})[).]", cell[0].text)
+    )
+
+
+def is_real(row: list[list[Block]]) -> bool:
+    return (
+        len(row) >= 3
+        and not is_mark(row[0])
+        and all(one.kind != "table" and len(one.text) <= LONG_CELL for cell in row for one in cell)
     )
 
 
 def laid_out(row: list[list[Block]]) -> list[Block]:
     """A line of a table that is only layout: one paragraph, unless a cell has several."""
+    if not row:
+        return []
     blocks = [block for cell in row for block in cell]
     if len(blocks) == 1:
         return blocks
@@ -519,6 +552,31 @@ def without_furniture(
     return kept, moved
 
 
+def with_marks(blocks: list[Block]) -> tuple[list[Block], list[int]]:
+    """A bullet or a letter that stands alone belongs to the text after it. Also gives where each
+    block is now."""
+    kept: list[Block] = []
+    now_at: list[int] = []
+    mark: Block | None = None
+    for block in blocks:
+        now_at.append(len(kept))
+        if mark and block.kind != "table":
+            text, places = f"{mark.text} {block.text}", mark.places + block.places
+            bold = len(text) if block.kind == "heading" else 0
+            block = Block(block.kind, text, block.anchor, places, bold)
+        elif mark:
+            kept.append(mark)
+            now_at[-1] = len(kept)
+        mark = None
+        if is_mark([block]):
+            mark = block
+        else:
+            kept.append(block)
+    if mark:
+        kept.append(mark)
+    return kept, [*now_at, len(kept)]
+
+
 def goes_on(before: Block, after: Block) -> bool:
     """A paragraph that the end of a page cut in two."""
     return (
@@ -538,4 +596,6 @@ def page_of(body: bytes, least_repeats: int = 5) -> Page:
     reader.feed(text)
     reader.close_page()
     blocks, links = without_furniture(reader.blocks, reader.breaks, reader.links, least_repeats)
+    blocks, now_at = with_marks(blocks)
+    links = [Link(link.row, link.text, link.to, now_at[link.block]) for link in links]
     return Page(tuple(blocks), tuple(links), reader.whole)

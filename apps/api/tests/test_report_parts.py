@@ -241,6 +241,7 @@ def test_a_page_made_to_waste_time_is_refused() -> None:
         '<div style="DISPLAY:NONE"><p>X</p><table><tr><td>X</td></tr></table></div>',
         '<span style="visibility:hidden">X</span>',
         '<span style="font-size:0pt;color:red">X</span>',
+        '<span style="font-size:0.0em">X</span>',
         '<span style="color:#ffffff">X</span>',
         '<font color="white">X</font>',
         '<div style="position:absolute;left:-9999px">X</div>',
@@ -357,3 +358,56 @@ def test_a_smaller_company_that_need_not_say_its_risks() -> None:
     line = b("Item 1A. Risk Factors") + p("Not required of smaller reporting companies.")
     found = parts("10-K", WHOLE[0], line, *WHOLE[2:])
     assert found["risks"].state == "found"
+
+
+def test_text_with_a_size_of_its_own_is_seen_in_a_box_without_one() -> None:
+    box = '<div style="font-size:0;overflow:hidden;height:792pt">{}</div>'
+    seen = '<span style="font-size:9pt">Seen</span>'
+    unseen = '<span style="font-size:100%">X</span><span>X</span>'
+    assert blocks(box.format(p(seen) + p(unseen))) == [("text", "Seen")]
+
+
+def test_a_real_table_inside_a_layout_table_keeps_its_lines() -> None:
+    lines = "<tr><td>Pill</td><td><p>U.S.</p><p>Total</p></td><td>$</td><td>5,148</td></tr>" * 2
+    note = f"<tr><td>{LONG * 5}</td></tr>"
+    assert blocks(f"<table>{lines}{note}</table>") == [
+        ("table", "Pill | U.S. Total | $5,148\nPill | U.S. Total | $5,148"),
+        ("text", (LONG * 5).strip()),
+    ]
+
+
+def test_a_bullet_on_its_own_goes_with_its_text() -> None:
+    assert blocks(p("\u2022"), p("One"), b("A."), b("History"), p("Two")) == [
+        ("text", "\u2022 One"),
+        ("heading", "A. History"),
+        ("text", "Two"),
+    ]
+
+
+@pytest.mark.parametrize("heading", ["3.D RISK FACTORS", "D. Risk factors", "Risk Factors"])
+def test_the_risks_of_a_foreign_company(heading: str) -> None:
+    again = "<table><tr><td><b>ITEM 3 KEY INFORMATION</b></td></tr></table>"
+    found = parts(
+        "20-F",
+        b("ITEM 3 KEY INFORMATION") + p("A. [Reserved]"),
+        b(heading) + words("Risk") + again + words("More risk"),
+        b("ITEM 4 INFORMATION ON THE COMPANY") + words("Business"),
+        b("ITEM 5 OPERATING AND FINANCIAL REVIEW AND PROSPECTS") + words("View"),
+        b("ITEM 6 DIRECTORS, SENIOR MANAGEMENT AND EMPLOYEES") + p("Names."),
+    )
+    assert states(found) == {"business": "found", "risks": "found", "management": "found"}
+    assert len(found["risks"].passages) == 60
+
+
+def test_the_rest_of_a_title_and_the_top_of_the_next_page_are_not_passages() -> None:
+    title = b("Item 7. MANAGEMENT'S DISCUSSION AND ANALYSIS") + b("OF RESULTS OF OPERATIONS")
+    found = parts("10-K", *WHOLE[:3], title, words("View"), b("Parts I and II"), WHOLE[4])
+    assert found["management"].heading.endswith("OF RESULTS OF OPERATIONS")
+    assert found["management"].passages[0].text.startswith("View 0.")
+    assert found["management"].passages[-1].text.startswith("View 29.")
+
+
+def test_a_small_table_of_contents_is_not_a_reference() -> None:
+    table = "<table><tr><td>Page</td><td>1</td></tr><tr><td>See below</td><td>2</td></tr></table>"
+    line = b("Item 7. Management's Discussion and Analysis") + table + p("See pages 3 to 9.")
+    assert states(parts("10-K", *WHOLE[:3], line, WHOLE[4]))["management"] == "not_found"

@@ -6,7 +6,7 @@ track: full
 depends: T006
 status: building
 branch: task/T007-report-text
-pr:
+pr: 11
 done:
 waits:
 spend:

@@ -46,7 +46,7 @@ ANNUAL = items(
     ("5", "5", r"MARKET"),
     ("6", "6", r"\W?RESERVED|SELECTED|\W?REMOVED"),
     ("7", "7", MANAGEMENT),
-    ("7A", "7A", r"(QUANTITATIVE|QUALITATIVE|DISCLOSURES? ABOUT MARKET)"),
+    ("7A", "7A", r"QUANTITATIVE|QUALITATIVE|DISCLOSURES? ABOUT MARKET|MARKET RISK"),
     ("8", "8", r"(CONSOLIDATED )?FINANCIAL STATEMENTS"),
     ("9", "9", r"CHANGES IN"),
     ("9A", "9A", r"(EVALUATION OF )?(DISCLOSURE )?CONTROLS"),
@@ -63,7 +63,7 @@ ANNUAL = items(
 QUARTERLY = items(
     ("I1", "1", r"(CONDENSED |CONSOLIDATED |UNAUDITED |INTERIM )*FINANCIAL (STATEMENTS|INFO)"),
     ("I2", "2", MANAGEMENT),
-    ("I3", "3", r"QUANTITATIVE|QUALITATIVE"),
+    ("I3", "3", r"QUANTITATIVE|QUALITATIVE|MARKET RISK"),
     ("I4", "4", r"(DISCLOSURE )?CONTROLS"),
     ("II1", "1", r"LEGAL"),
     ("II1A", "1A", RISKS),
@@ -110,7 +110,9 @@ ITEM = re.compile(
     r"(?P<more>(?:[ .,]*(?:AND|&|,|-)[ .]*(?:ITEM )?\d{1,2}(?: ?[A-C]\b)?)*)"
     r"[ .:;|)-]*(?P<title>.*)"
 )
-SUB_RISKS = re.compile(rf"(?:3 ?\.? ?)?\(?D ?[.):-]+ ?{RISKS}\W*(?:\d+)?")
+SUB_RISKS = re.compile(rf"(?:3 ?\.? ?\(?D\b|\(?D ?[.):-])[ .):-]*{RISKS}\W*(?:\d+)?")
+# The rest of a title, on a line of its own.
+TITLE_GOES_ON = re.compile(r"(OF|AND|FINANCIAL CONDITION|CONDITION|RESULTS OF|OPERATIONS)\b")
 AFTER_TITLE = 220  # signs that a title may have after its first words
 
 # A part this short that uses such words only says where its text is.
@@ -122,10 +124,8 @@ REFERENCE = re.compile(
     re.IGNORECASE,
 )
 # And one this short is only believed when it says why there is nothing more.
-NOTHING_MORE = re.compile(
-    r"not (required|applicable)|smaller reporting|no (material )?changes?|^\W*(none|n/a)\b",
-    re.IGNORECASE,
-)
+NOTHING_MORE = re.compile(r"no (material )?changes?|^\W*(none|n/a)\b", re.IGNORECASE)
+NOT_REQUIRED = re.compile(r"not (required|applicable)|smaller reporting", re.IGNORECASE)
 RIVAL = 0.2  # another stretch with this part of the longest one's text could be the part too
 SMALL = 1_500
 
@@ -192,7 +192,7 @@ def marks_of(page: Page, order: tuple[Item, ...]) -> tuple[list[Mark], set[int]]
     blocks = page.blocks
     at = 0
     while at < len(blocks):
-        mark = mark_at(blocks, at, order)
+        mark = with_whole_title(mark_at(blocks, at, order), blocks)
         if mark:
             found[at] = mark
             at = max(mark.after, at + 1)
@@ -203,7 +203,18 @@ def marks_of(page: Page, order: tuple[Item, ...]) -> tuple[list[Mark], set[int]]
             found[mark.at] = mark
     heads = page_heads(list(found.values()), blocks)
     marks = [found[at] for at in sorted(found) if at not in heads]
-    return with_risks(marks, blocks, order), heads
+    return with_risks(marks, heads, blocks, order)
+
+
+def with_whole_title(mark: Mark | None, blocks: tuple[Block, ...]) -> Mark | None:
+    """A long title can go on in the next line."""
+    if mark is None or mark.rest or not mark.titled or mark.after == len(blocks):
+        return mark
+    following = blocks[mark.after]
+    is_rest = following.kind == "heading" and TITLE_GOES_ON.match(plain(following.text))
+    if is_rest and is_title(following.text):
+        return mark._replace(after=mark.after + 1)
+    return mark
 
 
 PAGE_HEADS = 3
@@ -304,26 +315,49 @@ def named_in(link: Link, order: tuple[Item, ...]) -> str | None:
     return name[0] if name and name[1] and name[2] else None
 
 
-def with_risks(marks: list[Mark], blocks: tuple[Block, ...], order: tuple[Item, ...]) -> list[Mark]:
+def with_risks(
+    marks: list[Mark], heads: set[int], blocks: tuple[Block, ...], order: tuple[Item, ...]
+) -> tuple[list[Mark], set[int]]:
     """In form 20-F the risks are the last section of item 3, often without the item's number."""
     if order is not FOREIGN:
-        return marks
-    found = list(marks)
-    for mark, following in zip(marks, marks[1:], strict=False):
-        if mark.key != "3":
+        return marks, heads
+    found: list[Mark] = []
+    heads = set(heads)
+    place = 0
+    while place < len(marks):
+        run = [marks[place]]
+        if run[0].key in ("3", "3D"):
+            for mark in marks[place + 1 :]:
+                if mark.key not in ("3", "3D"):
+                    break
+                run.append(mark)
+        place += len(run)
+        end = marks[place].at if place < len(marks) else len(blocks)
+        risks = next((mark for mark in run if mark.key == "3D"), None)
+        if risks is None and run[0].key == "3" and (at := risks_in(run[0].after, end, blocks)):
+            risks = Mark(at, "3D", at + 1, "", True)
+        if risks is None:
+            found += run
             continue
-        lines = [
-            (at, plain(blocks[at].text))
-            for at in range(mark.after, following.at)
-            if blocks[at].kind != "table" and len(blocks[at].text) <= 100
-        ]
-        lettered = [at for at, text in lines if SUB_RISKS.fullmatch(text)]
-        unlettered = [at for at, text in lines if re.fullmatch(rf"{RISKS}\W*", text)]
-        # Without its letter, only a line that stands there once is surely the heading.
-        if lettered or len(unlettered) == 1:
-            at = (lettered or unlettered)[0]
-            found.append(Mark(at, "3D", at + 1, "", True))
-    return sorted(found, key=lambda one: one.at)
+        # Item 3 named again inside its last section is only the top of a page.
+        heads |= {mark.at for mark in run if mark.key == "3" and mark.titled and mark.at > risks.at}
+        found += [mark for mark in run if mark.at < risks.at] + [risks]
+        found += [mark for mark in run if mark.key == "3D" and mark.at > risks.at]
+    return found, heads
+
+
+def risks_in(start: int, end: int, blocks: tuple[Block, ...]) -> int | None:
+    lines = [
+        (at, plain(blocks[at].text))
+        for at in range(start, end)
+        if blocks[at].kind != "table" and len(blocks[at].text) <= 100
+    ]
+    lettered = [at for at, text in lines if SUB_RISKS.fullmatch(text)]
+    unlettered = [at for at, text in lines if re.fullmatch(rf"{RISKS}\W*", text)]
+    # Without its letter, only a line that stands there once is surely the heading.
+    if lettered or len(unlettered) == 1:
+        return (lettered or unlettered)[0]
+    return None
 
 
 class Stretch(NamedTuple):
@@ -387,6 +421,8 @@ def part_of(
                 continue
             kind, text = "text", rests[at]
         passages.append(Passage(number + len(passages), kind, text, block.anchor))
+    while passages and passages[-1].kind == "heading":
+        passages.pop()  # the top of the next page: under it there is nothing of this part
     heading = " ".join(blocks[at].text for at in range(first.at, first.after))
     if first.rest:
         heading = heading.removesuffix(first.rest).strip()
@@ -395,8 +431,14 @@ def part_of(
     size = sum(len(one.text) for one in passages)
     said = " ".join(one.text for one in passages)
     is_short = size < ONLY_A_REFERENCE
-    is_reference = is_short and REFERENCE.search(said)
-    if is_short and not is_reference and not NOTHING_MORE.search(said):
+    is_reference = (
+        is_short
+        and REFERENCE.search(said)
+        and not NOT_REQUIRED.search(said)
+        and all(one.kind != "table" for one in passages)  # that is a table of contents
+    )
+    is_enough = NOTHING_MORE.search(said) or NOT_REQUIRED.search(said)
+    if is_short and not is_reference and not is_enough:
         return Part(name, "not_found", "", "", ())
     return Part(
         *(name, "elsewhere" if is_reference else "found", heading),
