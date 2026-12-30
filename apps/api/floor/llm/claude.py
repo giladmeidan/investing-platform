@@ -15,6 +15,10 @@ from floor.llm.problems import Problem
 # Failures from before the request left this computer.
 NEVER_LEFT = (httpx2.ConnectError, httpx2.ConnectTimeout, httpx2.PoolTimeout)
 
+# Errors that Anthropic gives before a model starts. Any other one may have been paid for.
+NOT_STARTED = (400, 401, 402, 403, 404, 413, 429)
+CLOSED = (408, 499, 504)  # it took too long, or the connection was closed
+
 STOPPED: dict[str | None, Problem | None] = {
     "end_turn": None,
     "refusal": "refusal",
@@ -112,8 +116,9 @@ def problem_of(error: Exception) -> ModelError:
         return ModelError("odd", paid=True, detail=detail)
     status = error.status_code
     detail += f", status {status}, request {error.request_id}"
-    if status >= 500 or status < 400:
-        return ModelError("server_error", paid=True, detail=detail)
+    if status not in NOT_STARTED:
+        problem: Problem = "server_error" if status >= 500 else "odd"
+        return ModelError("no_answer" if status in CLOSED else problem, paid=True, detail=detail)
     return ModelError(refused_because(error), paid=False, detail=detail)
 
 

@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test } from "vitest";
 import { Activity } from "../components/activity";
-import { callCost, dollars, monthOf } from "../lib/spending";
+import { callCost, dollars, monthOf, spentOf } from "../lib/spending";
 
 type Data = Parameters<typeof Activity>[0]["activity"];
 type Call = Data["calls"][number];
@@ -54,6 +54,12 @@ test("small sums are never shown as nothing", () => {
     "$0.000052",
     "$0.490000",
   ]);
+});
+
+test("a month that is nearly used up does not look used up", () => {
+  expect(spentOf("6.9960000000", "7")).toBe("$6.996000");
+  expect(spentOf("6.99", "7")).toBe("$6.99");
+  expect(spentOf("7.0000000000", "7")).toBe("$7.00");
 });
 
 test("the month ends in UTC, also in December", () => {

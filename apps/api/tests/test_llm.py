@@ -4,8 +4,10 @@ from __future__ import annotations
 
 import json
 import logging
+import re
 from collections.abc import Iterator
 from decimal import Decimal
+from pathlib import Path
 
 import httpx2
 import pytest
@@ -33,6 +35,29 @@ from tests.llm_answers import HAIKU, PLANTED, SONNET, Network, claude, failure, 
 )
 def test_the_cost_of_a_call(model: str, tokens: tuple[int, int], cost: str) -> None:
     assert MODELS[model].cost(*tokens) == Decimal(cost)
+
+
+@pytest.mark.parametrize(
+    ("model", "counted", "cost"),
+    [
+        (HAIKU, 90_000, "0.0095"),
+        (HAIKU, 90_001, "0.0475005"),  # the count may be too low, so the higher price already
+        (SONNET, 99_000, "0.208"),
+    ],
+)
+def test_the_highest_cost_near_a_higher_price(model: str, counted: int, cost: str) -> None:
+    assert MODELS[model].highest(counted, 1000) == Decimal(cost)
+
+
+def test_nothing_goes_around_the_limit() -> None:
+    floor = Path(__file__).parents[1] / "floor"
+    uses = re.compile(r"^\s*(?:import|from) (anthropic|floor\.llm\.claude)\b", re.MULTILINE)
+    found = {
+        (path.relative_to(floor).as_posix(), what)
+        for path in floor.rglob("*.py")
+        for what in uses.findall(path.read_text())
+    }
+    assert found == {("llm/claude.py", "anthropic"), ("llm/ask.py", "floor.llm.claude")}
 
 
 def test_the_real_model_is_asked_once_and_as_we_meant() -> None:
@@ -88,7 +113,11 @@ LOW = "Your credit balance is too low to access the Anthropic API."
         (failure(400, "invalid_request_error", "max_tokens: too large"), "bad_request", False),
         (failure(404, "not_found_error", "model"), "bad_request", False),
         (failure(500, "api_error", "fault"), "server_error", True),
-        (failure(504, "timeout_error", "late"), "server_error", True),
+        (failure(504, "timeout_error", "late"), "no_answer", True),
+        (failure(408, "timeout_error", "late"), "no_answer", True),
+        (failure(499, "api_error", "closed"), "no_answer", True),
+        (failure(413, "request_too_large", "long"), "bad_request", False),
+        (failure(409, "conflict_error", "new"), "odd", True),
         (failure(529, "overloaded_error", "busy"), "server_error", True),
         (httpx2.ConnectError("no route"), "unreachable", False),
         (httpx2.ConnectTimeout("no route"), "unreachable", False),

@@ -1,4 +1,8 @@
-"""A made-up model, for the tests' copy of the app. It costs nothing, and the page says so."""
+"""A made-up model, for the tests' copy of the app. No money is spent.
+
+Its calls are counted with the prices of the model asked for, so that the limits can be tried.
+The page names it as the source of each call.
+"""
 
 from __future__ import annotations
 

@@ -53,27 +53,35 @@ Choices and differences from the brief:
 - **AC1, "no request leaves the computer":** counting a question is itself a request, though a free one. So the most the answer alone can cost is reserved first, and without room for it nothing leaves, not even the count. If the room is missing only once the question is counted, that one free count has left, and no paid call.
 - 2% and one token are added to the count, because Anthropic calls it an estimate.
 - **In `.env` the key is `FLOOR_ANTHROPIC_API_KEY`,** not `ANTHROPIC_API_KEY`. Compose prefers the shell over `.env`, so a key of another project could have been used.
-- Errors 400 to 429 count as nothing. Errors of 500 and more, a time-out and a lost connection count at the highest cost, because nothing says that they are free. A refusal counts by its tokens, although some are not billed.
+- Errors 400, 401, 402, 403, 404, 413 and 429 count as nothing. Every other error, a time-out and a lost connection count at the highest cost, because nothing says that they are free. A refusal counts by its tokens, although some are not billed.
 - `inference_geo` is always `global`: a workspace can be set to `us`, which costs 10% more than the price table.
 - A call that a limit stopped is a row too, with cost 0, so that the screen can say why.
 - No button and no address of the API can start a call. `make ai-check` runs inside the API's container.
 - The tests' copy of the app uses an invented model, and `test_stack.sh` empties the key.
 - Changed test files that were there: `conftest.py` (removes a key of this computer), `test_compose.py` (one test more).
 
+After the review: with the lock taken out, the new test of calls at once fails, and with it six rounds end well. Finding 6 is fixed in words: the invented model's calls still count, so that the limits can be tried without a key.
+
 Not done: the real call, AC8 and the recording of it. They need the owner's key, on their Mac. Until then the replay is tested with an answer written by hand in Anthropic's form.
 
 ```
 $ make types lint                      -> exit 0
-$ pytest -m "not database"             425 passed; vitest 33 passed
-$ make test-database                   99 passed
-$ make journey                         15 passed (27.1s)
+$ pytest -m "not database"             434 passed; vitest 34 passed
+$ make test-database                   102 passed
+$ make journey                         15 passed (29.1s)
 ```
 
 ## Review
-Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.
-
 | # | Severity | Where | What is wrong | How to see it fail | Status |
 |---|---|---|---|---|---|
+| 1 | major | `apps/api/tests/test_llm_database.py:155` | AC2 has no test that fails when it breaks. With 100 tokens in and 1000 out, the first reservation is almost the whole cost, so the second check hides the race. The lock itself is right; nothing guards it. | Replace the `pg_advisory_xact_lock` line in `ledger.py` by `pass`: all 29 database tests pass, this one 8 times of 8. With `counted=50_000`, open connections and room for three, the same code without the lock paid for up to 6 calls (0.0336 of 0.0168 USD, over the limit in 4 of 5 tries); with the lock always 3. | fixed |
+| 2 | major | `apps/api/floor/llm/ledger.py:106` | A call that begins before midnight UTC on the last day and is counted after it is checked against the new month, but its row keeps the old `asked_at`. So the old month passes its limit, and the new month never sees a call that left in it. At most one run's limit for each such run. | Month limit 0.0100. A call of 0.00917 on 31 December. Then one with the clock at 23:59:59 for `begin` and 00:00:01 for `raise_to`, counted 90,000: it is paid, December stands at 0.01885. A third in January of 0.00968 is also paid, so 0.01936 left in January against 0.0100. | fixed |
+| 3 | major | `apps/api/floor/llm/claude.py:115` | A 408 (time-out) and a 499 (closed) are booked as free, with "Anthropic did not accept the request. This is a mistake in the app." AC4 keeps a time-out at its highest cost. Anthropic's error page says `timeout_error` also comes with other status codes than 504, and does not say these are free, so "400 to 499 costs nothing" in ADR-006 is a guess in the cheap direction. The build log says 400 to 429. | `failure(408, "timeout_error", "The request timed out")` as the answer: the row is `failed`, cost 0, `bad_request`. | fixed |
+| 4 | major | `Makefile:32` | `make ai-record` cannot work in a clone: the folder `apps/api/tests/recordings` does not exist, so the shell stops before the call. Nothing is paid. No test runs `ai_check.main` (`--record`, or no key), and no test reads the recording, although CLAUDE.md says that the tests replay it. | `sh -c 'true > apps/api/tests/recordings/ai-check.json.new'`: "Directory nonexistent". | fixed |
+| 5 | minor | `apps/api/floor/llm/ask.py:65` | Near Haiku's price step the 2% is not enough: if the count is a little more too low, the call costs five times what was set aside, and can pass a limit. Reserve at the higher price from some way below 100,000. | Counted 98,000, billed 100,500 in and 1000 out: 0.0105 set aside, 0.05275 real. | fixed |
+| 6 | minor | `apps/api/floor/llm/invented.py:1` | "It costs nothing", but its calls get a real price and count in the month. After `FLOOR_AI_INVENTED=true` on the owner's app (offered in `gotchas.md`) the month's total holds money that was never spent, and no longer matches the Console. | `Settings(ai_invented=True)` and one `ask`: the row costs 0.0000106. | fixed |
+| 7 | minor | `apps/web/lib/spending.ts:7` | The month's total is rounded up to the limit: 6.999 of 7 shows "$7.00 of $7.00" without "Used up", and 6.996 the same. | `dollars("6.999")`; the test at `activity.test.tsx` expects it. | fixed |
+| 8 | minor | `docs/decisions/ADR-006-spending-limit.md` | "Nothing else imports the SDK" is true today and guarded by nothing. The limit rests on it, and T007 to T010 add callers. | Add `import anthropic` to `floor/companies`: no check fails. | fixed |
 
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.

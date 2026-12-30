@@ -63,7 +63,7 @@ class Asker:
             self._ended(number, question, "failed", Decimal(0), error.problem, str(error))
             raise AiError(error.problem) from None
         most_input = int(counted * (1 + self._margin)) + 1
-        self._ledger.raise_to(number, run, prices.cost(most_input, question.max_tokens))
+        self._ledger.raise_to(number, prices.highest(most_input, question.max_tokens))
 
         # From here on it may cost money. Whatever happens, the highest cost stays until the
         # real one is known, also when the app stops in the middle.

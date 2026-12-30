@@ -88,38 +88,26 @@ class Ledger:
             asked_at=now,
         )
         with Session(self._engine) as session, session.begin():
-            problem = self._no_room(session, run, highest, now)
-            if problem:
-                call.state, call.cost, call.problem, call.ended_at = (
-                    "stopped",
-                    Decimal(0),
-                    problem,
-                    now,
-                )
+            self._lock(session)
             session.add(call)
-            session.flush()
+            problem = self._stop_if_too_much(session, call, now)
             number = call.id
         if problem:
             raise AiError(problem)
         return number
 
-    def raise_to(self, number: int, run: Run, highest: Decimal) -> None:
-        """Reserves more for a call that is not made yet, now that its question is counted."""
+    def raise_to(self, number: int, highest: Decimal) -> None:
+        """Reserves all of a call that is not made yet, now that its question is counted.
+
+        It leaves the computer now, so it belongs to the month of now.
+        """
         now = self._now()
         with Session(self._engine) as session, session.begin():
             # The lock first: whoever holds it may change any row that counts.
             self._lock(session)
             call = session.get_one(AiCall, number)
-            problem = self._no_room(session, run, highest - call.cost, now)
-            if problem:
-                call.state, call.cost, call.problem, call.ended_at = (
-                    "stopped",
-                    Decimal(0),
-                    problem,
-                    now,
-                )
-            else:
-                call.cost = highest
+            call.cost, call.asked_at = highest, now
+            problem = self._stop_if_too_much(session, call, now)
         if problem:
             raise AiError(problem)
 
@@ -140,13 +128,19 @@ class Ledger:
             if tokens:
                 call.input_tokens, call.output_tokens = tokens
 
-    def _no_room(self, session: Session, run: Run, more: Decimal, now: datetime) -> Problem | None:
-        self._lock(session)
-        if spent_in_month(session, run.purpose, now) + more > self._limits.month[run.purpose]:
-            return "month_limit"
-        if spent(session, AiCall.run_id == run.id) + more > self._limits.one_run:
-            return "run_limit"
-        return None
+    def _stop_if_too_much(self, session: Session, call: AiCall, now: datetime) -> Problem | None:
+        """The sums hold this call too. Nobody else sees it before the transaction ends."""
+        session.flush()
+        purpose: Purpose = "run" if call.purpose == "run" else "test"
+        problem: Problem | None = None
+        if spent_in_month(session, purpose, now) > self._limits.month[purpose]:
+            problem = "month_limit"
+        elif spent(session, AiCall.run_id == call.run_id) > self._limits.one_run:
+            problem = "run_limit"
+        if problem:
+            call.state, call.cost = "stopped", Decimal(0)
+            call.problem, call.ended_at = problem, now
+        return problem
 
     @staticmethod
     def _lock(session: Session) -> None:

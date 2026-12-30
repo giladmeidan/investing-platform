@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 import logging
 from collections.abc import Iterator
 from concurrent.futures import ThreadPoolExecutor
@@ -25,6 +26,7 @@ from floor.llm.ask import Asker, model_of
 from floor.llm.ledger import Ledger, Limits, Run
 from floor.llm.models import AiCall
 from floor.llm.problems import AiError
+from floor.llm.recordings import Replay
 from floor.llm.routes import get_now
 from floor.prepare import migrate
 from tests.llm_answers import (
@@ -154,23 +156,50 @@ def test_the_calls_of_one_run_share_its_limit(ledger_engine: Engine) -> None:
 
 def test_calls_at_once_cannot_pass_the_limit_together(ledger_engine: Engine) -> None:
     together = Barrier(8)
-    network = Network(httpx2.ReadTimeout("silence"))  # so that the highest cost stays
-    room_for_three = str(HIGHEST * 3)
 
-    def one(_: int) -> str:
-        ask = asker(ledger_engine, network, room_for_three).ask
-        together.wait()
+    class Meeting(Network):
+        """All eight have their count before the first one goes on to reserve its call."""
+
+        def handle_request(self, request: httpx2.Request) -> httpx2.Response:
+            if request.url.path == "/v1/messages/count_tokens":
+                together.wait(20)
+            return super().handle_request(request)
+
+    # A long question, so that nearly all of the cost is reserved after the count.
+    highest = Decimal("0.0056001")  # 51,001 in and 1000 out
+
+    def one(network: Network, now: datetime) -> str:
         try:
-            ask(Run("test"), question())
+            asker(ledger_engine, network, str(highest * 3), now=now).ask(Run("test"), question())
         except AiError as error:
             return error.problem
         return "answered"
 
-    with ThreadPoolExecutor(8) as pool:
-        ended = sorted(pool.map(one, range(8)))
-    assert ended.count("no_answer") == len(network.paid) <= 3
-    assert ended.count("month_limit") == 8 - len(network.paid)
-    assert sum(row.cost for row in rows(ledger_engine)) <= HIGHEST * 3
+    # Without the lock a round can still end well by luck, so there are several, a month each.
+    for month in range(1, 7):
+        now = datetime(2027, month, 1, tzinfo=UTC)
+        network = Meeting(httpx2.ReadTimeout("silence"), counted=50_000)  # the highest cost stays
+        with ThreadPoolExecutor(8) as pool:
+            ended = sorted(pool.map(lambda _, n=network, at=now: one(n, at), range(8)))
+        assert ended == ["month_limit"] * 5 + ["no_answer"] * 3
+        assert len(network.paid) == 3
+
+
+def test_a_call_that_crosses_the_months_end_counts_in_the_new_month(ledger_engine: Engine) -> None:
+    clock = iter([NOW] + [NOW + timedelta(minutes=2)] * 2)  # begun, counted, ended
+    limits = Limits({"run": Decimal(7), "test": HIGHEST}, Decimal("0.50"))
+    network = Network(httpx2.ReadTimeout("silence"))
+    crossing = Asker(
+        claude(network), Ledger(ledger_engine, limits, clock.__next__), Decimal("0.02")
+    )
+    with pytest.raises(AiError):
+        crossing.ask(Run("test"), question())
+    assert rows(ledger_engine)[0].asked_at == NOW + timedelta(minutes=2)
+    # So January is full now.
+    january = NOW + timedelta(minutes=3)
+    with pytest.raises(AiError) as caught:
+        asker(ledger_engine, network, str(HIGHEST), now=january).ask(Run("test"), question())
+    assert caught.value.problem == "month_limit"
 
 
 @pytest.mark.parametrize(
@@ -322,6 +351,37 @@ def test_the_check_says_what_it_cost_and_then_that_the_limit_stops_it(
     assert not good
     assert said[0].startswith("No answer. This month's limit leaves no room")
     assert len(network.paid) == 1
+
+
+def test_the_check_without_a_key_says_how_to_turn_ai_on(
+    monkeypatch: pytest.MonkeyPatch, capsys: pytest.CaptureFixture[str]
+) -> None:
+    monkeypatch.setattr(ai_check, "get_settings", Settings)
+    assert ai_check.main([]) == 1
+    out, err = capsys.readouterr()
+    assert out == "" and "there is no key" in err and "FLOOR_ANTHROPIC_API_KEY=<your key>" in err
+
+
+def test_the_check_prints_a_recording_that_can_be_replayed(
+    ledger_engine: Engine,
+    settings: Settings,
+    monkeypatch: pytest.MonkeyPatch,
+    capsys: pytest.CaptureFixture[str],
+) -> None:
+    network = Network(message())
+    monkeypatch.setattr(ai_check, "get_settings", lambda: settings)
+    monkeypatch.setattr(ai_check, "get_engine", lambda: ledger_engine)
+    monkeypatch.setattr(httpx2, "HTTPTransport", lambda: network)
+    assert ai_check.main(["--record"]) == 0
+    out, err = capsys.readouterr()
+    assert "The call worked" in err and PLANTED not in out + err
+    good, _ = ai_check.check(ledger_engine, settings, claude(Replay(json.loads(out))))
+    assert good and len(network.paid) == 1
+
+    # A call that failed leaves nothing to keep.
+    network.answer = failure(500, "api_error", "fault")
+    assert ai_check.main(["--record"]) == 1
+    assert capsys.readouterr().out == ""
 
 
 def test_the_check_with_the_invented_model(ledger_engine: Engine) -> None:

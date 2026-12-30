@@ -1,5 +1,5 @@
 import type { components } from "../lib/api-types";
-import { callCost, dollars, monthOf } from "../lib/spending";
+import { callCost, dollars, monthOf, spentOf } from "../lib/spending";
 import { Time } from "./time";
 
 type Data = components["schemas"]["Activity"];
@@ -67,8 +67,8 @@ function Spending({ activity }: { activity: Data }) {
                 {PURPOSE[budget.purpose]}
               </th>
               <td className={CELL}>
-                <span className="font-mono">{dollars(budget.spent)}</span> of{" "}
-                <span className="font-mono">{dollars(budget.limit)}</span>
+                <span className="font-mono">{spentOf(budget.spent, budget.limit)}</span>{" "}
+                of <span className="font-mono">{dollars(budget.limit)}</span>
                 <Full budget={budget} next={month.next} />
               </td>
             </tr>

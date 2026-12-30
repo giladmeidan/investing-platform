@@ -30,6 +30,7 @@ ai-check: ## Make one tiny real AI call, for under 1 cent, and say what it cost
 	@docker compose exec -T api python -m floor.ai_check
 
 ai-record: ## The same call, kept as the recording that the tests replay
+	@mkdir -p $(dir $(RECORDING))
 	@docker compose exec -T api python -m floor.ai_check --record > $(RECORDING).new \
 		&& mv $(RECORDING).new $(RECORDING) || { rm -f $(RECORDING).new; exit 1; }
 

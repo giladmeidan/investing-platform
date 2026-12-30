@@ -7,6 +7,13 @@ export function dollars(value: string): string {
   return `$${number.toFixed(2)}`;
 }
 
+/** What was spent of a limit. It never looks like all of the limit before it is. */
+export function spentOf(spent: string, limit: string): string {
+  const rounded = dollars(spent);
+  const less = Number(spent) < Number(limit);
+  return less && rounded === dollars(limit) ? callCost(spent) : rounded;
+}
+
 /** One call costs parts of a cent, so it has six digits after the point. */
 export function callCost(value: string): string {
   const number = Number(value);
