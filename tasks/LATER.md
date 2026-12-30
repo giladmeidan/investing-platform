@@ -2,6 +2,7 @@
 
 Work put off on purpose. Each entry names what brings it back. Whoever writes a brief takes in the entries that belong to it.
 
+- **A fresher dollar rate.** The rate of a day is used from 18 hours after the next one is over, because it is not known when Yahoo rewrites it. When the owner converts often, look at the answer some hours after midnight in London, and on a Saturday, and lower `rate_settles_hours`.
 - **Companies that report in `ifrs-full`.** When one is on the owner's list.
 - **Fourth quarters and quarterly cash flow, calculated** from the year and the quarters before it. In the owner's first real refresh most quarters after the first had no cash flow, because reports give it since the start of the year. When the owner or the analyst (T006) needs a full row of quarters.
 - **Corrections that a company files between two annual reports (form 8-K).** Now they show with the next annual report. When one is found that matters.

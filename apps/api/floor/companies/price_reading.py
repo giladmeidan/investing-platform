@@ -26,8 +26,11 @@ MONTHS_READ = 60  # five years, which every source gives
 class Doubt(PriceError):
     """The answer is whole, but does not fit the prices we have."""
 
-    def __init__(self, detail: str) -> None:
-        super().__init__("odd", detail)
+    def __init__(self, why: str, history: History) -> None:
+        super().__init__("odd", why)
+        self.why = why
+        self.last = history.closes[-1]
+        self.values = {close.day: close.value for close in history.closes}
 
 
 def refresh(
@@ -36,14 +39,14 @@ def refresh(
     """None when it worked. After a problem the prices are the ones from before."""
     session.rollback()  # the source can be slow: no transaction stays open meanwhile
     problem: PriceProblem
-    doubt = False
+    doubt: Doubt | None = None
     try:
         history = read()
         with session.begin():
             save(session, symbol, source, history, settings)
         return None
     except PriceError as error:
-        problem, why, doubt = error.problem, str(error), isinstance(error, Doubt)
+        problem, why, doubt = error.problem, str(error), error if isinstance(error, Doubt) else None
     except (DataError, IntegrityError) as error:
         # The values themselves stay out of the log.
         problem, why = "odd", f"the database refused it: {type(error).__name__}"
@@ -52,8 +55,9 @@ def refresh(
         series = locked(session, symbol)
         series.tried_at = datetime.now(UTC)
         series.problem = problem
-        if doubt:
-            series.doubted_since = series.doubted_since or series.tried_at
+        if doubt and not same_answer(series, doubt, settings):
+            series.doubted_since, series.doubt = series.tried_at, doubt.why
+            series.doubted_day, series.doubted_value = doubt.last.day, doubt.last.value
     return problem
 
 
@@ -87,10 +91,14 @@ def current(session: Session, symbol: str, newest: int | None = None) -> list[Da
 def save(session: Session, symbol: str, source: str, history: History, settings: Settings) -> None:
     series = locked(session, symbol)
     now = datetime.now(UTC)
-    if series.source == source and not believed(series, history, now, settings):
-        if series.currency != history.currency:
-            raise Doubt(f"{symbol}: the currency changed")
-        refuse_a_step_back(symbol, current(session, symbol), history, settings)
+    if series.source == source:  # another source is a new start
+        try:
+            if series.currency != history.currency:
+                raise Doubt("the currency changed", history)
+            refuse_a_step_back(current(session, symbol), history, settings)
+        except Doubt as doubt:
+            if not believed(series, doubt, now, settings):
+                raise
     new = insert(Price).values(
         [
             {
@@ -115,34 +123,44 @@ def save(session: Session, symbol: str, source: str, history: History, settings:
     series.currency = history.currency
     series.cut = history.cut
     series.read_at = series.tried_at = now
-    series.problem = series.doubted_since = None
+    series.problem = series.doubted_since = series.doubt = None
+    series.doubted_day = series.doubted_value = None
 
 
-def believed(series: PriceSeries, history: History, now: datetime, settings: Settings) -> bool:
+def same_answer(series: PriceSeries, doubt: Doubt, settings: Settings) -> bool:
+    """Is this the doubtful answer of before, perhaps with some days more?"""
+    if series.doubt != doubt.why or series.doubted_day is None or series.doubted_value is None:
+        return False
+    value = doubt.values.get(series.doubted_day)
+    close = settings.price_split_close
+    return value is not None and 1 / close < value / series.doubted_value < close
+
+
+def believed(series: PriceSeries, doubt: Doubt, now: datetime, settings: Settings) -> bool:
     """What we have can be the wrong one, so a source that stays with its answer is right in the
     end. But not with a handful of days, as for a share that was taken off the market."""
     return (
         series.doubted_since is not None
+        and same_answer(series, doubt, settings)
         and now - series.doubted_since >= timedelta(days=settings.price_doubt_days)
-        and len(history.closes) >= settings.price_break_days
+        and len(doubt.values) >= settings.price_break_days
     )
 
 
-def refuse_a_step_back(
-    symbol: str, held: Sequence[Dated], history: History, settings: Settings
-) -> None:
+def refuse_a_step_back(held: Sequence[Dated], history: History, settings: Settings) -> None:
     """An answer that lost some of what we have, or has it in another unit, is a broken one.
     Seen: a share that was taken off the market answers with one single day."""
     if not held:
         return
     first, last, newest = history.closes[0].day, history.closes[-1].day, held[-1].day
     if last < newest:
-        raise Doubt(f"{symbol}: the newest prices are gone from the answer")
-    # Five years move on with each reading.
-    expected = max(held[0].day, months_before(last, MONTHS_READ))
-    late = first > expected + timedelta(days=settings.price_gap_days)
+        raise Doubt("the newest prices are gone from the answer", history)
+    # Five years move on with each reading, so the oldest days may go. No others.
+    begin = max(held[0].day, months_before(last, MONTHS_READ))
+    begin += timedelta(days=settings.price_gap_days)
+    late = any(begin < one.day < first for one in held)
     if not history.cut and (late or len(history.closes) < len(held) * settings.price_least_part):
-        raise Doubt(f"{symbol}: most older prices are gone from the answer")
+        raise Doubt("older prices are gone from the answer", history)
     read = {close.day: close.value for close in history.closes}
     both = next((one for one in reversed(held) if one.day in read), None)
     if both:
@@ -150,4 +168,4 @@ def refuse_a_step_back(
         size = math.prod(factor for day, factor in history.splits if day > newest)
         times = float(read[both.day] / both.value) * size
         if not 1 / settings.price_break_times < times < settings.price_break_times:
-            raise Doubt(f"{symbol}: all prices are in another unit than before")
+            raise Doubt("all prices are in another unit than before", history)

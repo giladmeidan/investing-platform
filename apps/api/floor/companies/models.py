@@ -134,8 +134,12 @@ class PriceSeries(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last success
     tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     problem: Mapped[str | None] = mapped_column(Text)  # of the last try; empty when it worked
-    # When the source first gave an answer that does not fit the prices we have.
+    # When the source first gave an answer that does not fit the prices we have, why it does not,
+    # and its last price, to know the same answer again.
     doubted_since: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    doubt: Mapped[str | None] = mapped_column(Text)
+    doubted_day: Mapped[date | None]
+    doubted_value: Mapped[Decimal | None] = mapped_column(Numeric)
 
 
 class Price(Base):

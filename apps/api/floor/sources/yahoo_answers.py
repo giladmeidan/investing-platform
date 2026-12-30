@@ -76,8 +76,7 @@ class Answer(BaseModel):
 def history_of(
     symbol: str, answer: bytes, now: datetime, settings: Settings, traded: bool = True
 ) -> History:
-    """`traded`: a day without sales that repeats the price before it was a closed market.
-    Exchange rates have no sales."""
+    """`traded`: a share. The answer has no sales for an exchange rate."""
     try:
         results = Answer.model_validate_json(answer).chart.result
     except ValidationError as error:
@@ -103,12 +102,7 @@ def history_of(
         }
     except (ValueError, KeyError, OSError, ArithmeticError) as error:
         raise PriceError("odd", f"{symbol}: {type(error).__name__}") from None
-    before = [None, *(close for _, close, _ in closes)]
-    days = [
-        (day, close)
-        for (day, close, volume), last in zip(closes, before, strict=False)
-        if not (traded and volume == 0 and last in (None, close))
-    ]
+    days = with_sales(closes, settings) if traded else [(day, close) for day, close, _ in closes]
     if not days:
         raise PriceError("unknown_ticker", f"{symbol}: no prices")
 
@@ -155,18 +149,41 @@ def closes_of(
     return [(day, *found[day]) for day in sorted(found)]
 
 
+def with_sales(
+    closes: Sequence[tuple[date, float, float | None]], settings: Settings
+) -> list[tuple[date, float]]:
+    """Without the days that had no sales and only repeat the price before them, for a closed
+    market, or give it in another unit. Seen: two or three such days at a hundredth, then back."""
+    days: list[tuple[date, float]] = []
+    last: float | None = None
+    for day, close, volume in closes:
+        if volume == 0:
+            if last in (None, close):
+                last = close
+                continue
+            if days and is_break(close / days[-1][1], settings):
+                continue
+        days.append((day, close))
+        last = close
+    return days
+
+
+def is_break(ratio: float, settings: Settings) -> bool:
+    return not 1 / settings.price_break_times < ratio < settings.price_break_times
+
+
 def last_break(
     days: Sequence[tuple[date, float]], splits: dict[date, float], settings: Settings
 ) -> int:
     """Where the prices last changed their unit, or 0. Seen: older prices in shekels and newer
     ones in agorot, all marked as agorot. The other kind is a split that the source has not
     worked into its older prices yet."""
-    found, times = 0, settings.price_break_times
+    found = 0
     clear, close = math.log(settings.price_clear_split), math.log(settings.price_split_close)
     for place in range(1, len(days)):
         (before_day, before), (day, now) = days[place - 1], days[place]
         ratio = now / before
-        if not 1 / times < ratio < times:
+        if is_break(ratio, settings):
             found = place
         for split_day, factor in splits.items():
             if before_day < split_day <= day and factor > 0:

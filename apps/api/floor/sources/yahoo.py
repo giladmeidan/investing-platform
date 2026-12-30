@@ -4,19 +4,22 @@ from __future__ import annotations
 
 import json
 import math
-from collections.abc import Callable
+from collections.abc import Callable, Sequence
+from dataclasses import replace
 from datetime import UTC, date, datetime, time, timedelta
+from itertools import pairwise
 from typing import Any
 from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from floor.core.settings import Settings
-from floor.sources.prices import History, PriceError, Prices
+from floor.sources.prices import Close, History, PriceError, Prices
 from floor.sources.web import Web, WebError
 from floor.sources.yahoo_answers import history_of
 
 CHART = "v8/finance/chart/{}?range=5y&interval=1d&events=split"
 DOLLAR = "ILS=X"  # shekels for one dollar
+LONDON = ZoneInfo("Europe/London")  # where the days of a rate begin
 # The usual form for a program that says its name. Yahoo refuses about half of the requests
 # with a bare name (30 December 2026).
 WHO = "Mozilla/5.0 (compatible; research-floor/1.0)"
@@ -61,7 +64,24 @@ def dollar_of(answer: bytes, now: datetime, settings: Settings) -> History:
     history = history_of(DOLLAR, answer, now, settings, traded=False)
     if history.currency != "ILS":
         raise PriceError("odd", "the dollar is not in shekels")
-    return history
+    return replace(history, closes=rates_of(history.closes, now, settings))
+
+
+def rates_of(closes: Sequence[Close], now: datetime, settings: Settings) -> tuple[Close, ...]:
+    """Yahoo's day of an exchange rate ends up with the value at which it began, in London. That
+    is the last one of the day before it, and is dated so here. While a day lasts, and for some
+    time after, it holds a later value instead, so it waits."""
+
+    def settled(day: date) -> bool:
+        over = datetime.combine(day + timedelta(days=1), time(), LONDON)
+        return now >= over + timedelta(hours=settings.rate_settles_hours)
+
+    found = tuple(
+        Close(before.day, close.value) for before, close in pairwise(closes) if settled(close.day)
+    )
+    if not found:
+        raise PriceError("odd", "no dollar rate that can be dated")
+    return found
 
 
 class InventedPrices:

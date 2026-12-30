@@ -269,6 +269,37 @@ def test_a_step_back_is_not_believed(
     )
 
 
+def test_another_odd_answer_starts_the_week_again(
+    client: TestClient, fake: Fake, engine: Engine
+) -> None:
+    def week_ago() -> None:
+        with engine.begin() as connection:
+            connection.execute(
+                text("UPDATE price_series SET doubted_since = now() - interval '8 days'")
+            )
+
+    fake.shares["AAPL"] = daily("10", 400)
+    refresh(client)
+    fake.shares["AAPL"] = daily("1000", 400)
+    refresh(client)
+    for other in (daily("9000", 400), daily("9000", 400, currency="ILS")):
+        week_ago()
+        fake.shares["AAPL"] = other
+        assert refresh(client) == "odd"
+    week_ago()
+    fake.shares["AAPL"] = daily("9100", 401, last=date(2026, 12, 30), currency="ILS")
+    assert refresh(client) is None  # the same as before, with a day more
+
+
+def test_a_thin_share_may_lose_its_oldest_days(client: TestClient, fake: Fake) -> None:
+    """Five years move on, and the next price after the oldest is a month later."""
+    late = [(date(2026, 12, 29) - timedelta(days=n), "10") for n in range(20, -1, -1)]
+    fake.shares["AAPL"] = history((date(2021, 12, 29), "9"), (date(2022, 2, 20), "9"), *late)
+    refresh(client)
+    fake.shares["AAPL"] = history((date(2022, 2, 20), "9"), *late, (date(2026, 12, 30), "10"))
+    assert refresh(client) is None
+
+
 def test_a_refresh_in_the_middle_of_a_page_never_shows_its_leftovers(
     client: TestClient, fake: Fake, engine: Engine
 ) -> None:

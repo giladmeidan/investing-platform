@@ -39,6 +39,9 @@ class Settings(BaseSettings):
     prices_invented: bool = False
     # A day's price counts this long after the market closes. Before that it still moves.
     price_settles_minutes: int = 30
+    # The rate of a day is in the answer's next day, once Yahoo has rewritten that one. It had
+    # done so 18 hours after that next day was over; whether it does sooner is not known.
+    rate_settles_hours: int = 18
     # A sudden change of this many times is a change of unit (shekels and agorot), not a price.
     price_break_times: int = Field(default=50, gt=1)
     # The newest unit is believed after this many days of prices in it.

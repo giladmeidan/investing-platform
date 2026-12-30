@@ -57,13 +57,14 @@ Built in the project thread itself, as T001 to T003 were. Reviewer and verifier 
 
 **How a price is chosen** (`apps/api/floor/sources/yahoo_answers.py`)
 - The unit comes from the answer: `USD`, `ILS`, or `ILA` divided by 100. Any other is refused.
-- Left out: days without a value, days without sales that repeat the price before them, and a day whose market has not been closed for 30 minutes.
+- Left out: days without a value, days without sales that repeat the price before them or slip to a hundredth of it, and a day whose market has not been closed for 30 minutes.
 - A change of 50 times or more from one day to the next is a change of unit. So is a split that was not worked into the older prices. What is before it is left out and the page says so. In the first five days after it the whole answer is refused, because either side could be the wrong one.
 - "Adjusted" is for splits, not for dividends, so that a point in the chart is a price people know. The page says so.
 
 **Other choices**
 - A share and the dollar are both a `price_series`, stored and refused by the same code. Refresh deletes nothing: the page uses only rows of the last good reading, because older ones may be from before a split.
-- An answer that lost its newest or most older prices, changed currency, or moved 50 times as a whole is refused. If the source stays with it for seven days, it is believed, because then ours is the wrong one. An answer of less than five days never is: that is a share taken off the market.
+- An answer that lost its newest or most older prices, changed currency, or moved 50 times as a whole is refused. If the source stays with it for seven days, it is believed, because then ours is the wrong one. Another doubtful answer starts the seven days again. An answer of less than five days never is: that is a share taken off the market.
+- Yahoo's day of the dollar rate ends up with the value at which it began, so it is stored under the day before. A value waits until its day has been over for 18 hours, because before that it can still be a later one. So the newest rate can be two days older than the price, and the page shows its date.
 - Changes in the other currency are between converted prices, each at its own day's rate. A price or rate is used in place of a missing day for at most 14 days. The chart's line breaks where prices are missing for longer.
 - The choice of currency is on the company page. The list shows each share's own currency.
 - The careful request code of the SEC reader moved to `sources/web.py`; both readers use it.
@@ -72,12 +73,16 @@ Built in the project thread itself, as T001 to T003 were. Reviewer and verifier 
 
 **Tried on 228 real tickers** (30 December 2026: 150 US, 78 Tel Aviv), which gave 148 and 73 histories; Yahoo has nothing under the other seven. 35 had splits or spin-offs, and none shows as a jump. Four Tel Aviv shares jumped 100 times inside their history, which the rule above now catches. Closed days repeated the old price. Two shares taken off the market answered with one day.
 **Compared**
-- Nine companies listed in both places: the Tel Aviv price in dollars against New York's, about 976 days each. The middle ratio is 1.000 to 1.003, the extremes 0.89 and 1.22. No unit error on any day. Both sides are from Yahoo.
+- Nine companies listed in both places: the Tel Aviv price in dollars against New York's, about 976 days each. The middle ratio is 1.000 to 1.002, the extremes 0.89 and 1.22. No unit error on any day. Both sides are from Yahoo.
 - Bezeq with other public pages: Investing.com gives 724.2, 723.7 and 743.0 agorot for 20 and 15 October and 24 September 2026, Google Finance 780.00 for 1 June. The app has 7.242, 7.237, 7.43 and 7.80 shekels.
 
+- The dollar rate with exchange-rates.org, 61 days of September, November and December 2026: 0.03% apart on average and 0.05% at most. As Yahoo dates it, it was 0.63% and 1.96%. The separate reader found that and gathered the days.
+- The separate reader compared US closes with other public pages, 33 days: all equal.
+
 **Not done, or not verified**
+- When Yahoo rewrites a day of the dollar rate was not seen, only that it had after 18 hours (`LATER.md`).
+- Some very thin Tel Aviv shares slip to a hundredth again and again, also on days with sales. They lose older prices, and the page says so.
 - A wrong unit that is the same in the whole first answer cannot be seen by code. It would show as a price 100 times off.
-- The dollar rate and US prices were not compared with a second source. The Bank of Israel's page was not tried.
 - Yahoo may change or stop at any time. Not run on a Mac.
 
 ## Review
@@ -91,6 +96,10 @@ Built in the project thread itself, as T001 to T003 were. Reviewer and verifier 
 | 5 | minor | `apps/api/floor/companies/price_reading.py:114` | An answer that lost up to seven of the newest days is stored as a success. The last price goes back in time, and nothing says so. | 400 days ending 29 December, then 400 ending 22 December: no problem reported, and the last price is of the 22nd. | fixed |
 | 6 | minor | `apps/api/floor/sources/yahoo_answers.py:107` | Volume 0 does not always mean a closed market. On 7 November 2022, 22 May 2023 and 19 May 2025 nearly all Tel Aviv shares tried have volume 0 and a new price, so real prices are left out. The line in `gotchas.md` is not true for them. | In the saved real answers, look for days with volume 0 whose price differs from the day before. | fixed |
 | 7 | minor | `apps/api/floor/refresh.py:80` | One "refused" ends the whole run, so the companies after it are not refreshed. Criterion 6 says that they are. Stopping may be wise, but the brief does not say it and the build log does not name it. | `refresh_all` with the dollar answering `refused`: no company is asked for its price. | fixed |
+| 8 | major | `apps/api/floor/sources/yahoo.py`, `dollar_of` | Found by the separate reader. Every dollar rate had the date of the day after it (criterion 7). | "3.3169 of 29 Dec" was the close of 28 December. Against another public source: 0.63% off on average, up to 1.96%. | fixed |
+| 9 | minor | `apps/api/floor/sources/yahoo_answers.py` | Separate reader. A slip to a hundredth for two or three days without sales, then back, cost a thin share its history. | Prices 700, 710, 7.1, 7.1, 710 with no sales at 7.1: refused, later cut. | fixed |
+| 10 | minor | `apps/api/floor/companies/price_reading.py` | Separate reader. A thin share whose oldest prices are more than 14 days apart was refused for up to a week. | The oldest day leaves the five years, and the next price is weeks later. | fixed |
+| 11 | minor | `apps/api/floor/companies/price_reading.py` | Separate reader. A second, different doubtful answer was believed after seven days. | 400 days at 10, then at 1000, and a week later at 9000: accepted. | fixed |
 
 ## Verification
 Verifier, 30 December 2026, before the review's findings were fixed. What changed after that is marked "After the fix" and was run by the building session. App: `make start` (project verify-t004, invented prices). Real Yahoo data: the API on 8121 with a built web app. Failures: own API, `PRICES_URL` at a fake Yahoo, invented series.
@@ -123,6 +132,8 @@ After the fix: a refusal no longer stops the run. `test_the_whole_list`: with th
 
 AC7: met. `USD 2.21 on 30 Dec 2026, at 3.3169 shekels a dollar of 29 Dec 2026` (no rate yet for the 30th; 7.314 / 3.31685 = 2.2051).
 AAPL in shekels: 343.4 x 3.31685 = 1139.006, shown `ILS 1,139.01`. Year change of BEZQ in dollars by hand: -1.10%, as shown.
+After the fix of finding 8 that same value is dated 28 Dec, the day it closed. `YahooPrices(Settings()).dollar()` on the evening of 30 December ends with:
+`Close(day=datetime.date(2026, 12, 28), value=Decimal('3.31685'))`
 
 AC8: met. Tracked files hold no price series; test answers are built in code. The branch is one commit; `make private secrets` pass. Single real prices are quoted in this file and one web test.
 
@@ -142,5 +153,5 @@ Definition of done, not yet met
 - A company opens to its last price, the change over a day, a month and a year, and a chart for three periods, in dollars or shekels. The list shows the last price, its day change and "old". Tel Aviv companies have them too.
 - Refresh and `make refresh` read prices from Yahoo beside the reports. One source failing never stops the other.
 - `LATER.md`: the owner's first real refresh showed how often quarterly cash flow is missing.
-- Learned: the source's own unit can be wrong inside one series. Only real answers from many shares showed it. A check that refuses needs a way out, or it keeps the wrong price for good.
+- Learned: the source's own unit can be wrong inside one series. Only real answers from many shares showed it. A date in an answer can be wrong too: the separate reader found it with a second source. A check that refuses needs a way out, or it keeps the wrong price for good.
 - Next: T005, news.

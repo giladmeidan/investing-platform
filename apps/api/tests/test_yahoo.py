@@ -11,8 +11,8 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from floor.core.settings import Settings
-from floor.sources.prices import History, PriceError
-from floor.sources.yahoo import InventedPrices, YahooPrices
+from floor.sources.prices import Close, History, PriceError
+from floor.sources.yahoo import InventedPrices, YahooPrices, rates_of
 from floor.sources.yahoo_answers import history_of
 
 NEW_YORK = ZoneInfo("America/New_York")
@@ -140,6 +140,37 @@ def test_shekels_marked_as_agorot_are_left_out() -> None:
     assert problem_of(answer(2.3, 2.2, 222, 228, 231, 230, currency="ILA")) == "odd"
     history = read(answer(2.3, 2.2, 222, 228, 231, 230, 229, currency="ILA"))
     assert (values(history), history.cut) == (["2.22", "2.28", "2.31", "2.30", "2.29"], True)
+
+
+def test_a_short_slip_into_another_unit_without_sales_is_left_out() -> None:
+    """Seen on three thin Tel Aviv shares: a few days at a hundredth, then back."""
+    closes, volumes = (700, 710, 7.1, 7.1, 710, 720), [5, 5, 0, 0, 0, 5]
+    history = read(answer(*closes, currency="ILA", volumes=[*volumes]))
+    assert (values(history), history.cut) == (["7.00", "7.10", "7.20"], False)
+
+
+@pytest.mark.parametrize(
+    ("day", "hour", "rates"),
+    [
+        (30, 17, {24: "3.2979"}),  # the 29th has been over for 17 hours
+        (30, 18, {24: "3.2979", 28: "3.3168"}),
+        (31, 17, {24: "3.2979", 28: "3.3168"}),
+        (31, 18, {24: "3.2979", 28: "3.3168", 29: "3.3340"}),
+    ],
+)
+def test_a_rate_belongs_to_the_day_before_it_in_the_answer(
+    day: int, hour: int, rates: dict[int, str]
+) -> None:
+    """Yahoo's day begins with its value, so that is how the day before ended. The 25th has none."""
+    answered = {24: "3.3075", 28: "3.2979", 29: "3.3168", 30: "3.3340"}
+    closes = [Close(date(2026, 12, n), Decimal(value)) for n, value in answered.items()]
+    found = rates_of(closes, datetime(2026, 12, day, hour, tzinfo=UTC), Settings())
+    assert {close.day.day: str(close.value) for close in found} == rates
+
+
+def test_no_rate_that_can_be_dated_is_a_problem() -> None:
+    with pytest.raises(PriceError, match="odd"):
+        rates_of([Close(MONDAY, Decimal(3))], LATER, Settings())
 
 
 def test_a_real_jump_is_kept() -> None:
