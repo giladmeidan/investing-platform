@@ -34,11 +34,11 @@ ANNUAL_FORMS = {"10-K", "10-K/A", "10-KT", "10-KT/A", "20-F", "20-F/A", "40-F", 
 QUARTERLY_FORMS = {"10-Q", "10-Q/A", "10-QT", "10-QT/A"}
 FORMS = ANNUAL_FORMS | QUARTERLY_FORMS
 
-# The names a figure can have, the most complete one first. A name further down counts only for a
-# company whose reports never gave it another value than the name above it: it may be only a part.
+# The names a figure can have, the better one first.
 NAMES: dict[Measure, tuple[str, ...]] = {
     "sales": (
         "Revenues",
+        "RegulatedAndUnregulatedOperatingRevenue",
         "RevenueFromContractWithCustomerExcludingAssessedTax",
         "RevenueFromContractWithCustomerIncludingAssessedTax",
         "SalesRevenueNet",
@@ -48,14 +48,29 @@ NAMES: dict[Measure, tuple[str, ...]] = {
     "net_profit": ("NetIncomeLoss", "ProfitLoss"),
     "operating_cash_flow": ("NetCashProvidedByUsedInOperatingActivities",),
 }
+# These name all sales. The others name sales to customers, which can be all or only a part.
+TOTALS = NAMES["sales"][:2]
+WITH_TAX = "RevenueFromContractWithCustomerIncludingAssessedTax"  # may be more than all sales
 
-# Not shown, but they prove that the value beside them in the same report is not the whole.
+# Never shown, but they tell which value is the whole.
 MINORITIES = "NetIncomeLossAttributableToNoncontrollingInterest"
-LARGER: dict[str, tuple[str, ...]] = {
-    "Revenues": NAMES["sales"][1:3],  # all sales cannot be less than the sales to customers
-    "RevenueFromContractWithCustomerExcludingAssessedTax": ("RevenuesNetOfInterestExpense",),
-    "RevenueFromContractWithCustomerIncludingAssessedTax": ("RevenuesNetOfInterestExpense",),
-}
+BEFORE_TAX = "IncomeLossFromContinuingOperationsBeforeIncomeTaxes"
+SUMS = (  # each pair adds up to all sales, in the reports where it does
+    *(
+        (costs, f"{BEFORE_TAX}{rest}")
+        for costs in ("CostsAndExpenses", "OperatingExpenses")
+        for rest in (
+            "ExtraordinaryItemsNoncontrollingInterest",
+            "MinorityInterestAndIncomeLossFromEquityMethodInvestments",
+        )
+    ),
+    ("CostsAndExpenses", "OperatingIncomeLoss"),
+    ("OperatingExpenses", "OperatingIncomeLoss"),
+    ("CostOfRevenue", "GrossProfit"),
+    ("CostOfGoodsAndServicesSold", "GrossProfit"),
+)
+# Any other name with "Revenue" can be a total we do not know, except these.
+NOT_A_TOTAL = re.compile(r"Cost|ProForma|EquityMethod|AssessedTax$|ExciseTax")
 
 # In days. Some companies use years of 52 or 53 weeks, and quarters of 12 to 16 weeks.
 LENGTH: dict[Span, tuple[int, int]] = {"year": (350, 380), "quarter": (80, 120)}
@@ -262,63 +277,161 @@ def is_rounding(old: Decimal, new: Decimal) -> bool:
     return in_millions and abs(new - old) <= min(Decimal(500_000), abs(old) / 2000)
 
 
+type Statement = tuple[date, str, Row | None]  # filed, report, its value; None is unclear
+
+
 class Said:
-    """What the reports say about one period, by the SEC's name and then by report."""
+    """What the reports say about one period: by report, and then by the SEC's name."""
 
     def __init__(self, rows: Rows, period: Period) -> None:
-        self.values: dict[str, dict[str, Row]] = defaultdict(dict)
-        self.unclear: set[str] = set()  # reports that contradict themselves
+        self.reports: dict[str, dict[str, Row]] = defaultdict(dict)
+        self.unclear: set[tuple[str, str]] = set()  # a report gives a name two values
         for name, some in rows.items():
             for row in some:
                 if not is_same(row, period):
                     continue
-                other = self.values[name].get(row.accn)
+                other = self.reports[row.accn].get(name)
                 if other is None or is_rounding(row.val, other.val):
-                    self.values[name][row.accn] = row
+                    self.reports[row.accn][name] = row
                 elif row.val != other.val and not is_rounding(other.val, row.val):
-                    self.unclear.add(row.accn)
-        self.leave_out_parts()
-
-    def leave_out_parts(self) -> None:
-        """Values that the same report shows to be only a part, or more than the whole."""
-        for name, larger in LARGER.items():
-            for accn, row in list(self.values[name].items()):
-                if any(
-                    accn in self.values[other] and self.values[other][accn].val > row.val
-                    for other in larger
-                ):
-                    del self.values[name][accn]
-        for accn, row in self.values[MINORITIES].items():
-            if row.val != 0:
-                self.values["ProfitLoss"].pop(accn, None)
+                    self.unclear.add((row.accn, name))
 
 
-def usable_names(names: tuple[str, ...], periods: list[Said]) -> list[str]:
-    """The names that mean the whole for this company.
-
-    Next to better names, a name must have given the same value as one of them for some period,
-    and never another value in the same report. Without that proof it may be only a part.
-    """
-    usable: list[str] = []
-    for name in names:
-        beside = [
-            (one.values[name], one.values[better])
-            for better in usable
+def profits_of(names: tuple[str, ...], periods: list[Said]) -> list[list[Statement]]:
+    """For figures other than sales: the first name counts, and another only with proof."""
+    usable: tuple[str, ...] = names[:1]
+    for name in names[1:]:
+        pairs = [
+            (values.get(name), values.get(names[0]))
             for one in periods
-            if one.values[better]
+            for values in one.reports.values()
         ]
-        agrees = any(
-            {row.val for row in mine.values()} & {row.val for row in others.values()}
-            for mine, others in beside
-        )
-        contradicts = any(
-            mine[accn].val != others[accn].val
-            for mine, others in beside
-            for accn in mine.keys() & others.keys()
-        )
-        if not beside or (agrees and not contradicts):
-            usable.append(name)
-    return usable
+        first_is_used = any(first for _, first in pairs)
+        agrees = any(row and first and row.val == first.val for row, first in pairs)
+        contradicts = any(row and first and row.val != first.val for row, first in pairs)
+        if not first_is_used or (agrees and not contradicts):
+            usable += (name,)
+    found = []
+    for one in periods:
+        statements: list[Statement] = []
+        for accn, values in one.reports.items():
+            used = next((name for name in usable if name in values), None)
+            if used is None:
+                continue
+            row = values[used]
+            minorities = values.get(MINORITIES)
+            if used == "ProfitLoss" and minorities and minorities.val != 0:
+                continue
+            is_clear = (accn, used) not in one.unclear
+            statements.append((row.filed, accn, row if is_clear else None))
+        found.append(statements)
+    return found
+
+
+def all_sales(values: dict[str, Row]) -> Row | None:
+    """The value that the report's own sums show to be all sales, if they show one."""
+    sums = [
+        values[one].val + values[other].val
+        for one, other in SUMS
+        if one in values and other in values
+    ]
+    fitting = [
+        values[name]
+        for name in NAMES["sales"]
+        if name in values
+        and any(abs(total - values[name].val) <= allowed(values[name].val) for total in sums)
+    ]
+    return fitting[0] if len({row.val for row in fitting}) == 1 else None
+
+
+def allowed(value: Decimal) -> Decimal:
+    """What rounding can do to a sum of two."""
+    return Decimal(1_000_000 if value % 1_000_000 == 0 else 1_000)
+
+
+def sales_of(periods: list[Said]) -> list[list[Statement]]:
+    """All sales, and never only a part of them.
+
+    A company can report all sales, and sales to customers beside them. The second can be equal,
+    smaller, or larger (after losses on hedges). When a report has more than one value and
+    nothing decides, its sales are unclear.
+    """
+    found: list[list[Statement]] = [[] for _ in periods]
+    known: list[set[Decimal]] = [set() for _ in periods]  # values that are all sales
+    right, wrong = names_by_sums(periods)
+    trusted, parts = set(right), set(wrong)  # grows with what each report shows
+    alone: list[tuple[int, str, Row]] = []  # only a name that can be a part
+    for place, one in enumerate(periods):
+        for accn, values in one.reports.items():
+            mine = {name: values[name] for name in NAMES["sales"] if name in values}
+            if not mine:
+                continue
+            filed = next(iter(mine.values())).filed
+            row = None
+            if not any((accn, name) in one.unclear for name in mine):
+                if not mine.keys() & set(TOTALS) and all_sales(values) is None:
+                    name, first = next(iter(mine.items()))
+                    others = [other.val for name, other in mine.items() if name != WITH_TAX]
+                    if len(set(others)) <= 1 and not larger(values, first):
+                        alone.append((place, name, first))
+                        continue
+                else:
+                    row = whole_of(mine, values, right - wrong, wrong)
+            found[place].append((filed, accn, row))
+            if row is not None:
+                known[place].add(row.val)
+                trusted |= {name for name, other in mine.items() if other.val == row.val}
+                parts |= {name for name, other in mine.items() if other.val != row.val}
+
+    # A name that can be a part, and stands alone, counts when it once gave a known value.
+    if not any(known) and alone:
+        trusted.add(alone[0][1])
+    while True:
+        for place, name, row in alone:
+            if name in trusted - parts:
+                known[place].add(row.val)
+        more = {name for place, name, row in alone if row.val in known[place]} - trusted
+        if not more:
+            break
+        trusted |= more
+    for place, name, row in alone:
+        if name in trusted - parts:
+            found[place].append((row.filed, row.accn, row))
+    return found
+
+
+def names_by_sums(periods: list[Said]) -> tuple[set[str], set[str]]:
+    """The names that some report's own sums show to be all sales, and those they show not to be."""
+    right: set[str] = set()
+    wrong: set[str] = set()
+    for one in periods:
+        for values in one.reports.values():
+            if row := all_sales(values):
+                for name in values.keys() & set(NAMES["sales"]):
+                    (right if values[name].val == row.val else wrong).add(name)
+    return right, wrong
+
+
+def whole_of(
+    mine: dict[str, Row], values: dict[str, Row], reputable: set[str], wrong: set[str]
+) -> Row | None:
+    """All sales in one report: by its own sums, else when nothing in it speaks against the
+    total, else by the one name that is right in other reports."""
+    if row := all_sales(values):
+        return row
+    totals = [mine[name] for name in TOTALS if name in mine and name not in wrong]
+    parts = [mine[name] for name in mine if name not in (*TOTALS, WITH_TAX)]
+    if len({row.val for row in totals}) == 1 and all(row.val <= totals[0].val for row in parts):
+        return totals[0]
+    fitting = [row for name, row in mine.items() if name in reputable]
+    return fitting[0] if len({row.val for row in fitting}) == 1 else None
+
+
+def larger(values: dict[str, Row], row: Row) -> bool:
+    return any(
+        "Revenue" in name and not NOT_A_TOTAL.search(name) and other.val > row.val
+        for name, other in values.items()
+    )
 
 
 class Version(NamedTuple):
@@ -327,31 +440,23 @@ class Version(NamedTuple):
     current: bool
 
 
-def values_of(rows: Rows, names: tuple[str, ...], periods: list[Period]) -> list[list[Version]]:
-    """For each period the values it had, oldest first. The last one is the figure, unless the
-    newest report about it contradicts itself: then the figure is missing."""
-    said = [Said(rows, period) for period in periods]
-    usable = usable_names(names, said)
-    found = []
-    for one in said:
-        by_report: dict[str, Row] = {}
-        for name in reversed(usable):
-            by_report |= one.values[name]
-        versions: list[Version] = []
-        clear = True
-        for row in sorted(by_report.values(), key=lambda row: (row.filed, row.accn)):
-            clear = row.accn not in one.unclear
-            if not clear:
-                continue
-            last = versions[-1].first.val if versions else None
-            if last is not None and (last == row.val or is_rounding(last, row.val)):
-                versions[-1] = versions[-1]._replace(until=row.filed)
-            else:
-                versions.append(Version(row, row.filed, False))
-        if versions and clear:
-            versions[-1] = versions[-1]._replace(current=True)
-        found.append(versions)
-    return found
+def versions_of(statements: list[Statement]) -> list[Version]:
+    """The values a figure had, oldest first. The last one is the figure, unless the newest
+    report about it is unclear: then the figure is missing."""
+    versions: list[Version] = []
+    clear = False
+    for filed, _, row in sorted(statements, key=lambda one: one[:2]):
+        clear = row is not None
+        if row is None:
+            continue
+        last = versions[-1].first.val if versions else None
+        if last is not None and (last == row.val or is_rounding(last, row.val)):
+            versions[-1] = versions[-1]._replace(until=filed)
+        else:
+            versions.append(Version(row, filed, False))
+    if clear:
+        versions[-1] = versions[-1]._replace(current=True)
+    return versions
 
 
 def currency_of(concepts: dict[str, Concept], newest: str) -> str | None:
@@ -391,12 +496,12 @@ def reading_of(
     if facts.cik != sec_id:
         raise SourceError("odd", "companyfacts: about another company")
 
-    wanted = {name for names in [*NAMES.values(), *LARGER.values()] for name in names}
-    wanted.add(MINORITIES)
+    shown = {name for names in NAMES.values() for name in names}
+    helping = {MINORITIES, *(name for names in SUMS for name in names)}
     concepts = {
         name: checked(name, content)
         for name, content in facts.facts.get("us-gaap", {}).items()
-        if name in wanted
+        if name in shown | helping or ("Revenue" in name and not NOT_A_TOTAL.search(name))
     }
     annual = [
         row
@@ -415,7 +520,6 @@ def reading_of(
     rows: Rows = defaultdict(list)
     for name, concept in concepts.items():
         rows[name] = [row for row in concept.units.get(currency, []) if row.form in FORMS]
-    shown = {name for names in NAMES.values() for name in names}
     every = [row for name, some in rows.items() if name in shown for row in some]
     year_periods = periods_of(every, "year", years)
     if not year_periods:
@@ -432,10 +536,11 @@ def reading_of(
         fitting: Rows = defaultdict(list)
         for name, some in rows.items():
             fitting[name] = [row for row in some if in_span(row, span)]
+        said = [Said(fitting, period) for period in periods]
         for measure, names in NAMES.items():
-            for (start, end), versions in zip(
-                periods, values_of(fitting, names, periods), strict=True
-            ):
+            statements = sales_of(said) if measure == "sales" else profits_of(names, said)
+            for (start, end), some_statements in zip(periods, statements, strict=True):
+                versions = versions_of(some_statements)
                 label = (
                     str(labels[end])
                     if span == "year"

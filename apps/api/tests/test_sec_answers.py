@@ -82,9 +82,76 @@ def test_a_name_that_was_once_only_a_part_is_never_used_for_the_whole() -> None:
     assert shown(reading) == {"2023": 100}
 
 
-def test_total_sales_below_the_sales_to_customers_are_not_believed() -> None:
-    reading = read({SALES: [year(2023, 5)], SALES_TO_CUSTOMERS: [year(2023, 80), year(2022, 70)]})
-    assert shown(reading) == {"2023": 80, "2022": 70}
+M = 1_000_000
+
+
+def test_a_total_under_another_name_counts_and_the_part_beside_it_does_not() -> None:
+    """Seen at power companies: the total has a name of its own."""
+    total = "RegulatedAndUnregulatedOperatingRevenue"
+    both = {total: [year(2023, 110)], SALES_TO_CUSTOMERS: [year(2023, 100)]}
+    assert shown(read(both)) == {"2023": 110}
+
+
+def test_a_larger_total_we_do_not_know_leaves_sales_missing() -> None:
+    some = {"RevenuesFromSomethingNew": [year(2023, 110)], SALES_TO_CUSTOMERS: [year(2023, 100)]}
+    assert shown(read(some)) == {}
+
+
+@pytest.mark.parametrize(
+    ("costs", "profit"),
+    [
+        ("CostsAndExpenses", "OperatingIncomeLoss"),
+        (
+            "CostsAndExpenses",
+            "IncomeLossFromContinuingOperationsBeforeIncomeTaxes"
+            "ExtraordinaryItemsNoncontrollingInterest",
+        ),
+        ("CostOfRevenue", "GrossProfit"),
+    ],
+)
+@pytest.mark.parametrize(
+    ("total", "to_customers", "right"),
+    [
+        (80 * M, 100 * M, 80),  # losses on hedges make all sales smaller
+        (60 * M, 100 * M, 100),  # the "total" is something else
+    ],
+)
+def test_the_reports_own_sums_decide_between_two_values(
+    costs: str, profit: str, total: int, to_customers: int, right: int
+) -> None:
+    reading = read(
+        {
+            SALES: [year(2023, total)],
+            SALES_TO_CUSTOMERS: [year(2023, to_customers)],
+            costs: [year(2023, (right - 30) * M)],
+            profit: [year(2023, 30 * M)],
+        }
+    )
+    assert shown(reading) == {"2023": right * M}
+
+
+def test_a_total_below_the_sales_to_customers_is_unclear_when_nothing_decides() -> None:
+    both = {SALES: [year(2023, 80)], SALES_TO_CUSTOMERS: [year(2023, 100)]}
+    assert shown(read(both)) == {}
+
+
+def test_a_name_that_was_only_a_part_does_not_stand_alone_in_another_year() -> None:
+    reading = read(
+        {SALES: [year(2023, 110)], SALES_TO_CUSTOMERS: [year(2023, 100), year(2022, 90)]}
+    )
+    assert shown(reading) == {"2023": 110}
+
+
+def test_a_later_report_with_only_the_profit_of_all_owners_changes_nothing() -> None:
+    """In one report the two are equal, in another the minority owners have a part."""
+    reading = read(
+        {
+            "NetIncomeLoss": [year(2021, 40), year(2022, 50), year(2023, 60)],
+            "ProfitLoss": [year(2021, 40), year(2022, 50), year(2023, 63), year(2023, 63, 2025)],
+            "NetIncomeLossAttributableToNoncontrollingInterest": [year(2023, 3)],
+        }
+    )
+    assert shown(reading, "net_profit") == {"2023": 60, "2022": 50, "2021": 40}
 
 
 def test_a_correction_replaces_the_older_value_and_keeps_it() -> None:

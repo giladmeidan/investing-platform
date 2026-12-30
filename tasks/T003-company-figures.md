@@ -60,7 +60,9 @@ Built in the project thread itself, as T001 and T002 were. Reviewer and verifier
 
 **How a figure is chosen** (`apps/api/floor/sources/sec_answers.py`)
 - Each report's own statement is taken, then the latest report wins. An unchanged value links to the first report that gave it, so a year links to its own report.
-- Names of sales are joined only when they gave the same value for some year and never disagreed inside one report. Otherwise the lesser one may be a part, and the figure is missing. A lesser name alone is accepted, unless the same report has a larger total under a name we know. That is the one place where a part could still pass.
+- Sales can stand in a report as a total and as sales to customers, which can be equal, smaller or larger (after losses on hedges). The report's own sums decide, such as costs plus operating profit. Without them a total counts when it is not below the other value. When nothing decides, sales are missing.
+- A report with only sales to customers counts when that name gave the whole in another report, was never a part, and no larger revenue value stands beside it. If the company never reports anything else, a part could still pass; none was seen.
+- Net profit is the shareholders' part. The profit of all owners counts only for a company where the two never differ.
 - Only annual reports give years and only quarterly ones give quarters, by the length of the period. So there is no fourth quarter.
 - Year names come from the reports about those years, by majority among years with the same last day.
 - Growth and margin need two figures that were stated at the same time. After a restatement of only one of them it says "not comparable".
@@ -77,6 +79,8 @@ Built in the project thread itself, as T001 and T002 were. Reviewer and verifier
 - Forms 8-K and 6-K are not used: they can hold early figures.
 
 **Tried on 26 real companies** (large US ones, banks, retailers with 52-week years, foreign issuers), from the SEC's data on 30 December 2026. That found, and fixed: a part of a quarter's sales shown as the whole, rounding shown as a correction, and a further name for sales.
+
+**Tried again on 152 real companies** after finding 9. 149 give sales. For 5 a year of sales is missing, three of them banks or lenders, because nothing in their reports decides. Sales changed for 13 companies, now the total of their reports' own sums or a total name. Every shown value below another revenue value in the same report was listed and looked at: 13 companies, each with a total that is smaller for a known reason (hedges, sales taxes, rebates). These were checked against the SEC's data, not against the report pages.
 
 **Compared with the reports themselves** (30 December 2026). The page's links were opened: each is the right company's report for the right year. The statement pages in the same report (`R3.htm`, `R4.htm`, `R7.htm`, `R8.htm`) were read with a web reading tool, partly from its stored copies. All four figures of all three years in each report match the app, 36 of 36:
 
@@ -104,6 +108,9 @@ Quarters, and the years before 2023, were not compared by hand.
 | 6 | minor | `apps/api/floor/sources/sec.py:113` | The time limit is checked only after a read returns, so one request can take twice the limit, and a reading 80 seconds. The web app stops at 60 and shows "This screen failed" instead of the last figures. | A server that sends one byte after 0.9 s and then nothing, with a limit of 1 s: the reader gives up after 1.9 s. | fixed |
 | 7 | minor | `apps/api/floor/companies/page.py:101` | A missing year gets an empty column, a missing quarter does not, so a reader can take Q1 and Q3 for neighbours. | Quarterly reports for Q1 and Q3 2023 only: the table shows Q3 2023 beside Q1 2023 and says nothing of Q2. | fixed |
 | 8 | minor | `apps/web/app/companies/loading.tsx:7` | It is also the loading state of a company's page, and says "Companies" and "Reading the company list". Found by reading the code, not on a screen. | Open a company while the API is slow. | fixed |
+
+| 9 | major | `apps/api/floor/sources/sec_answers.py` | Found by the separate reader on real companies. Sales to customers were shown as all sales, for two reasons: the total had a name the app did not know, or the total was smaller than the sales to customers and was thrown away as impossible. | `RegulatedAndUnregulatedOperatingRevenue` 110 and sales to customers 100: the page shows 100. `Revenues` 80, sales to customers 100, costs 50, operating profit 30: the page shows 100, not 80. | fixed |
+| 10 | major | `apps/api/floor/sources/sec_answers.py` | Found while fixing 9, on two real companies. A later report that repeats only the profit of all owners replaced the shareholders' net profit. | Net profit 60 and all owners' 63 with a minority part of 3; the next report repeats only 63: the page shows 63. | fixed |
 
 ## Verification
 Run on 30 December 2026 at commit 0640785, on a cloud machine, `make start` with compose project `verify-t003`. GitHub's `verify` check on that commit: success (actions run 52801639931). I did not run `make verify` again.
