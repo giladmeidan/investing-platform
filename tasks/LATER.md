@@ -11,3 +11,6 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Traces and dashboards for agent runs (OpenTelemetry, Grafana).** With T007, the first scheduled runs.
 - **Search by meaning (pgvector).** When Ask cannot find what is in the files.
 - **Sign-in and cloud hosting.** When the owner wants to use it away from the Mac.
+- **More news for Tel Aviv companies, from Google News.** Its feed had far more on Bezeq than Yahoo's, but it is for personal feed readers only and searches by name. When the owner misses news on one of them.
+- **Hiding stories about a namesake.** When one shows up on the owner's list; the analyst (T006) could also judge it.
+- **Forbidding other sites to show the app inside a page** (`X-Frame-Options` or `frame-ancestors`). Such a site could lead a click onto a button; today that is only Refresh. Before the first button that changes something of the owner's (feedback on ideas, phase 3).

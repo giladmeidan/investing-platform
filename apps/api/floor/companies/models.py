@@ -161,3 +161,38 @@ class Price(Base):
     currency: Mapped[str] = mapped_column(Text)
     source: Mapped[str] = mapped_column(Text)
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class NewsStory(Base):
+    """What a source said was written about a company: never the article's text."""
+
+    __tablename__ = "news"
+    __table_args__ = (
+        # The database itself refuses anything but a web link without a user name.
+        CheckConstraint(
+            "url ~* '^https?://[^/?#@:][^/?#@]*([/?#]|$)' AND url !~ '[[:space:][:cntrl:]\\\\]'",
+            name="news_url",
+        ),
+        UniqueConstraint("company_id", "url"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
+    source: Mapped[str] = mapped_column(Text)
+    headline: Mapped[str] = mapped_column(Text)
+    publisher: Mapped[str] = mapped_column(Text)
+    url: Mapped[str] = mapped_column(Text)
+    published_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))  # last time it was given
+
+
+class NewsReading(Base):
+    """How the last reading of a company's news went. One row per company."""
+
+    __tablename__ = "news_readings"
+
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), primary_key=True)
+    source: Mapped[str | None] = mapped_column(Text)  # of the last good reading
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last success
+    tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    problem: Mapped[str | None] = mapped_column(Text)  # of the last try; empty when it worked

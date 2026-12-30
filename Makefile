@@ -21,7 +21,7 @@ start: ## Start the app, and say where it is
 stop: ## Stop the app; the data stays
 	docker compose down
 
-refresh: ## Read the reports and prices of every company on the list again
+refresh: ## Read the reports, prices and news of every company on the list again
 	@docker compose exec -T api python -m floor.refresh
 
 verify: ## Run every check, stop at the first failure

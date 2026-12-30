@@ -14,8 +14,8 @@ export FLOOR_DB_PORT=${TEST_DB_PORT:-55439} FLOOR_API_PORT=${TEST_API_PORT:-8109
 export FLOOR_WEB_PORT=${TEST_WEB_PORT:-3109}
 # Never the SEC: the answers come from files, and no contact address gets in.
 export SEC_CONTACT= FLOOR_SEC_SAMPLES=/app/samples
-# Nor Yahoo: the prices are made up.
-export FLOOR_PRICES_INVENTED=true
+# Nor Yahoo or any news site: the prices and the news are made up.
+export FLOOR_PRICES_INVENTED=true FLOOR_NEWS_INVENTED=true
 export FLOOR_STATUS_EVERY_MS=500 FLOOR_DATABASE_CONNECT_SECONDS=1 FLOOR_API_TIMEOUT_MS=8000
 export TEST_DATABASE_URL="postgresql+psycopg://floor:floor@127.0.0.1:$FLOOR_DB_PORT/floor"
 export TEST_WEB_URL="http://127.0.0.1:$FLOOR_WEB_PORT"

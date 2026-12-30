@@ -118,6 +118,40 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/companies/{ticker}/news": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** News Page */
+    get: operations["news_page_companies__ticker__news_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/companies/{ticker}/news/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Refresh News */
+    post: operations["refresh_news_companies__ticker__news_refresh_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health": {
     parameters: {
       query?: never;
@@ -222,6 +256,20 @@ export interface components {
        */
       status: "ok";
     };
+    /** LastNewsReading */
+    LastNewsReading: {
+      /** Source */
+      source: string | null;
+      /** Read At */
+      read_at: string | null;
+      /**
+       * Tried At
+       * Format: date-time
+       */
+      tried_at: string;
+      /** Problem */
+      problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
+    };
     /** LastPrice */
     LastPrice: {
       /** Value */
@@ -254,6 +302,33 @@ export interface components {
       /** Problem */
       problem:
         ("no_contact" | "unreachable" | "refused" | "unknown_company" | "odd") | null;
+    };
+    /** NewsItem */
+    NewsItem: {
+      /** Headline */
+      headline: string;
+      /** Publisher */
+      publisher: string;
+      /** Url */
+      url: string;
+      /**
+       * Published At
+       * Format: date-time
+       */
+      published_at: string;
+    };
+    /** NewsPage */
+    NewsPage: {
+      reading: components["schemas"]["LastNewsReading"] | null;
+      /** Days */
+      days: number;
+      /** Stories */
+      stories: components["schemas"]["NewsItem"][];
+    };
+    /** NewsRefreshed */
+    NewsRefreshed: {
+      /** Problem */
+      problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
     };
     /** Period */
     Period: {
@@ -664,6 +739,104 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PricesRefreshed"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  news_page_companies__ticker__news_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NewsPage"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  refresh_news_companies__ticker__news_refresh_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["NewsRefreshed"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
       /** @description Service Unavailable */

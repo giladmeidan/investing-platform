@@ -328,17 +328,22 @@ def test_the_whole_list(client: TestClient, fake: Fake, capsys: pytest.CaptureFi
     def ask(method: str, path: str) -> Any:
         if path == "/companies/AAPL/refresh":
             return {"problem": "no_contact"}
+        if path.endswith("/news/refresh"):
+            return {"problem": "unreachable" if "AAPL" in path else None}
         return client.request(method, path).raise_for_status().json()
 
+    news = "AAPL news: Yahoo did not answer in time; the last ones stay\n"
+    news += "BEZQ.TA news: updated\n"
     fake.rate = daily("4", 5, currency="ILS")
     fake.shares["BEZQ.TA"] = daily("8", 5, currency="ILS")
     assert not refresh_all(ask)
     said = capsys.readouterr().out
     assert "SEC_CONTACT=" in said
     assert "Dollar in shekels: updated\nAAPL prices: Yahoo has no prices under this ticker" in said
-    assert said.endswith("BEZQ.TA prices: updated\n")
+    # A problem with one source stops no other.
+    assert said.endswith("BEZQ.TA prices: updated\n" + news)
     fake.rate = PriceError("refused", "")
     assert not refresh_all(ask)
     said = capsys.readouterr().out
     assert "Dollar in shekels: Yahoo refused; the last ones stay\n" in said
-    assert said.endswith("BEZQ.TA prices: updated\n")
+    assert said.endswith("BEZQ.TA prices: updated\n" + news)

@@ -4,7 +4,7 @@ One page, 60 lines at most. Rewritten, never appended to. Finished work is in gi
 
 ## Where we are
 
-The gate (T001), the app shell (T002), company figures (T003) and prices (T004) are built. A company on the Companies screen opens to five years of sales, profits and cash flow from the SEC, each linked to its report. It also shows the last price, its changes and a chart, in dollars or shekels, from Yahoo. The Refresh button or `make refresh` reads both. The owner approved phase 1 on 30 December 2026.
+The gate (T001), the app shell (T002), company figures (T003), prices (T004) and news (T005) are built. That is all of phase 1. A company on the Companies screen opens to five years of sales, profits and cash flow from the SEC, each linked to its report. It also shows the last price, its changes and a chart, in dollars or shekels, from Yahoo, and recent headlines from Yahoo's news feed. The Refresh button or `make refresh` reads all three. The owner approved the plan of phase 1 on 30 December 2026, and has not yet run its demo.
 
 ## What a new session would get wrong
 
@@ -15,12 +15,13 @@ The gate (T001), the app shell (T002), company figures (T003) and prices (T004) 
 - Which SEC value becomes a year's figure is decided in `apps/api/floor/sources/sec_answers.py`. Read "Data sources" in `docs/process/gotchas.md` before touching it.
 - What Yahoo's answer means is decided in `apps/api/floor/sources/yahoo_answers.py`. Only the prices of a series' last good reading are shown; older rows stay stored.
 - The database tests and the browser journey read `apps/api/tests/samples` and invented prices, never the SEC or Yahoo.
+- The news feed is read by ticker, never by name, and Yahoo itself files some stories under a company with a similar name (`docs/process/gotchas.md`).
 - Phase 1 has no AI in it, so it needs no key.
 
 ## Next
 
-T005, news, then the phase 1 demo.
+The security pass over phase 1, the owner's demo (`docs/demo-phase-1.md`) and the retro. Then phase 2 is planned.
 
 ## Waiting on the owner
 
-Nothing for T005.
+To run the demo and say if phase 1 is done.

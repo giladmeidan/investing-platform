@@ -59,6 +59,25 @@ class Settings(BaseSettings):
     # Without a price or a rate for this many days, the one before is no longer used in its place.
     price_gap_days: int = Field(default=14, gt=0)
 
+    # Yahoo's feed gives the newest 20 stories or so, and no limit on asking.
+    news_url: str = "https://feeds.finance.yahoo.com"
+    news_requests_per_second: float = Field(default=2, gt=0, le=4)
+    news_timeout_seconds: float = 20
+    news_max_bytes: int = 5_000_000
+    # Made-up news instead of Yahoo's. For tests only, and the page says so.
+    news_invented: bool = False
+    # The page shows the stories of so many days, and at most so many of them.
+    news_days: int = Field(default=90, gt=0)
+    news_shown: int = Field(default=20, gt=0)
+    # One headline twice within so many days is one story.
+    news_double_days: int = Field(default=3, ge=0)
+    # Longer text is cut. A longer link is left out, because a cut one leads elsewhere.
+    news_headline_chars: int = Field(default=300, gt=1)
+    news_publisher_chars: int = Field(default=100, gt=1)
+    news_url_bytes: int = Field(default=2000, gt=0, le=2500)  # the database's index takes 2700
+    # A source's clock may be this far ahead. A story from later than that is left out.
+    news_ahead_minutes: int = Field(default=10, ge=0)
+
     # Shown on a company's page. One more year is read, so that the oldest one has a growth.
     years_shown: int = 5
     quarters_shown: int = 8

@@ -72,6 +72,7 @@ test("a refresh may take longer than reading, and its ticker stays in its place"
   };
   expect(await refreshCompany("A/../B", true)).toBe(true);
   expect(asked.sort()).toEqual([
+    "POST /companies/A%2F..%2FB/news/refresh",
     "POST /companies/A%2F..%2FB/prices/refresh",
     "POST /companies/A%2F..%2FB/refresh",
     "POST /dollar/refresh",
@@ -87,6 +88,10 @@ test("one source that never answers does not stop the others", async () => {
     response.end('{"problem":null}');
   };
   expect(await refreshCompany("A", true)).toBe(false);
-  expect(answered.sort()).toEqual(["/companies/A/prices/refresh", "/dollar/refresh"]);
+  expect(answered.sort()).toEqual([
+    "/companies/A/news/refresh",
+    "/companies/A/prices/refresh",
+    "/dollar/refresh",
+  ]);
   expect(await refreshCompany("A", false)).toBe(true);
 });

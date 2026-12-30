@@ -24,10 +24,14 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 - **Quarterly reports give cash flow since the start of the year,** so it is often missing after the first quarter.
 - **The same figure is sometimes rounded in a later report.** That is not a correction.
 
+- **Yahoo's news feed answers for an unknown ticker too,** with a title that names none. A known one without stories keeps its name in the title.
+- **Yahoo's news feed holds about 20 stories,** in no order. For the largest companies that is a few hours, so days without a refresh leave a gap.
+- **Some stories in it are about another company with a similar name or ticker,** in both markets, and for a few companies most of them: 16 of 18 for Electra in Tel Aviv, the only one for Zur Shamir. Cognyte in New York (CGNT) gets a company with that ticker in Toronto.
+
 ## Machine
 
 - Cloud machines start with Node 22. Run `export PATH=/opt/node24/bin:$PATH` before `make setup`.
 - Cloud machines: Docker may not be running (`dockerd >/tmp/dockerd.log 2>&1 &`), and a build inside Docker does not trust the machine's proxy. Run `eval "$(bash scripts/cloud_images.sh)"` once in each shell before `make start`, `make journey` or `make verify`.
 - Cloud machines come with a browser for one Playwright version, the one in `package.json`. A newer one cannot download its browser there.
-- Cloud machines reach only some addresses. `data.sec.gov` and Yahoo's `query1` address answered; `www.sec.gov` did not. The statements inside a report are also single pages (`R2.htm`, `R3.htm` and so on in the report's folder), which a web reading tool may open.
-- To see figures without the SEC: `FLOOR_SEC_SAMPLES=/app/samples docker compose up -d api`. `make start` goes back to the SEC. `FLOOR_PRICES_INVENTED=true` does the same for prices.
+- Cloud machines reach only some addresses. `data.sec.gov` and Yahoo's `query1` address answered; `www.sec.gov` did not. `feeds.finance.yahoo.com` has to be allowed in the environment's settings. The statements inside a report are also single pages (`R2.htm`, `R3.htm` and so on in the report's folder), which a web reading tool may open.
+- To see figures without the SEC: `FLOOR_SEC_SAMPLES=/app/samples docker compose up -d api`. `make start` goes back to the SEC. `FLOOR_PRICES_INVENTED=true` does the same for prices, and `FLOOR_NEWS_INVENTED=true` for news.
