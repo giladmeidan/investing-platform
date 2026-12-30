@@ -21,8 +21,10 @@ export function Menu() {
           <li key={href} className="flex-1">
             <Link
               href={href}
-              aria-current={here === href ? "page" : undefined}
-              className="flex h-14 items-center justify-center border-t-2 border-transparent px-1 text-center text-xs leading-tight text-dim hover:bg-raised hover:text-ink aria-[current=page]:border-accent aria-[current=page]:bg-raised aria-[current=page]:text-ink sm:h-9 sm:justify-start sm:border-t-0 sm:border-l-2 sm:pr-4 sm:pl-3.5 sm:text-sm"
+              aria-current={
+                here === href ? "page" : here.startsWith(`${href}/`) ? "true" : undefined
+              }
+              className="flex h-14 items-center justify-center border-t-2 border-transparent px-1 text-center text-xs leading-tight text-dim hover:bg-raised hover:text-ink aria-[current]:border-accent aria-[current]:bg-raised aria-[current]:text-ink sm:h-9 sm:justify-start sm:border-t-0 sm:border-l-2 sm:pr-4 sm:pl-3.5 sm:text-sm"
             >
               {name}
             </Link>

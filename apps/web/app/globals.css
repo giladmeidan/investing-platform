@@ -13,6 +13,8 @@
   --color-accent: #f2b04a; /* tickers, the chosen screen, focus */
   --color-good: #4cc38a;
   --color-bad: #f0776c;
+  --color-chart-1: #3987e5; /* the two bars of a chart, told apart by colour-blind eyes too */
+  --color-chart-2: #d95926;
   --font-sans: "IBM Plex Sans Variable", system-ui, sans-serif;
   --font-mono: "IBM Plex Mono", ui-monospace, monospace;
 }

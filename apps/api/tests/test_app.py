@@ -80,3 +80,8 @@ def test_the_log_has_the_request_number(
     mine = [line for line in lines if line["request_id"] == number]
     assert "a detail for the log only" in mine[0]["error"]
     assert (mine[1]["path"], mine[1]["status"]) == ("/broken", 500)
+
+
+def test_a_web_page_cannot_change_anything(client: TestClient) -> None:
+    answer = client.post("/companies/AAPL/refresh", headers={"Origin": "http://evil.example"})
+    assert (answer.status_code, answer.json()["error"]["code"]) == (403, "foreign_page")

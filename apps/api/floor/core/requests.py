@@ -34,6 +34,9 @@ def add_request_handling(app: FastAPI, allowed_hosts: frozenset[str]) -> None:
                 response: Response = answer(
                     400, "foreign_host", "This address is not one of this app's own."
                 )
+            elif request.method not in ("GET", "HEAD") and "origin" in request.headers:
+                # Only the web app's server changes anything here. A browser always names the page.
+                response = answer(403, "foreign_page", "Pages cannot change anything here.")
             else:
                 try:
                     response = await call_next(request)

@@ -4,7 +4,7 @@ title: Read five years of figures, each linked to its report
 phase: 1
 track: full
 depends: T002
-status: planned
+status: review
 branch: task/T003-company-figures
 pr:
 done:
@@ -54,3 +54,44 @@ Unit: choosing periods and names, corrections, calculations with figures worked 
 
 ### Questions for the owner
 None. The owner puts a contact address into `.env`.
+
+## Build log
+Built in the project thread itself, as T001 and T002 were. Reviewer and verifier are separate.
+
+**How a figure is chosen** (`apps/api/floor/sources/sec_answers.py`)
+- Each report's own statement is taken, then the latest report wins. An unchanged value links to the first report that gave it, so a year links to its own report.
+- Names of sales are joined only when they never disagreed inside one report. Otherwise the lesser one may be a part, and the figure is missing instead.
+- Only annual reports give years and only quarterly ones give quarters, by the length of the period. So there is no fourth quarter.
+- Year names come from the reports about those years, by majority.
+- A name counts only if it means the whole. Banks and some others have no operating profit or sales here, and it says "not reported".
+
+**Other choices**
+- One reading is stored in one transaction. An answer that lost its newest year is refused.
+- `figures_one_current`: the database refuses two current figures for one period.
+- Another `sec_id` for a ticker starts anew, so one company's figures never show under another's name. The page also shows the SEC's own name for the company.
+- No new dependency: the SEC is read with Python's own library.
+- The fake reads files with the same rules. The tests' copy of the app uses it and gets no contact address.
+- The API refuses a change that a web page asks for, because this is its first address that changes something.
+- Forms 8-K and 6-K are not used: they can hold early figures.
+
+**Tried on 26 real companies** (large US ones, banks, retailers with 52-week years, foreign issuers), from the SEC's data on 30 December 2026. That found, and fixed: a part of a quarter's sales shown as the whole, rounding shown as a correction, and a further name for sales.
+
+**Compared with the reports themselves** (30 December 2026). The page's links were opened: each is the right company's report for the right year. The statement pages in the same report (`R3.htm`, `R4.htm`, `R7.htm`, `R8.htm`) were read with a web reading tool, partly from its stored copies. All four figures of all three years in each report match the app, 36 of 36:
+
+| Report | Year | Sales | Operating profit | Net profit | Operating cash flow |
+|---|---|---|---|---|---|
+| Apple 10-K, USD millions | 2025 | 416,161 | 133,050 | 112,010 | 111,482 |
+| Coca-Cola 10-K, USD millions | 2025 | 47,941 | 13,762 | 13,107 | 7,408 |
+| Tower 20-F, USD thousands | 2025 | 1,566,104 | 194,172 | 220,470 | 395,482 |
+
+Quarters, and the years before 2023, were not compared by hand.
+
+**Not done, or not verified**
+- Never read the SEC with a real contact address: there is none yet. The reader was tried against a small local server, and its answers came from the SEC with a general name.
+- Not run on a Mac.
+
+## Review
+
+## Verification
+
+## Outcome

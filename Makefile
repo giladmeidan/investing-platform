@@ -6,7 +6,7 @@ WITHOUT_PROXY := env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u 
 	-u all_proxy -u NODE_USE_ENV_PROXY
 
 .DEFAULT_GOAL := help
-.PHONY: help setup start stop verify format format-check lint types test tasks private secrets board
+.PHONY: help setup start stop refresh verify format format-check lint types test tasks private secrets board
 .PHONY: api-types api-types-check test-database build journey
 
 help: ## Show this list
@@ -20,6 +20,9 @@ start: ## Start the app, and say where it is
 
 stop: ## Stop the app; the data stays
 	docker compose down
+
+refresh: ## Read the reports of every company on the list again
+	@docker compose exec -T api python -m floor.refresh
 
 verify: ## Run every check, stop at the first failure
 	@bash scripts/verify.sh

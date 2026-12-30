@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { Retry } from "../../components/retry";
 import { Reading, Screen } from "../../components/screen";
 import { read } from "../../lib/api";
@@ -62,7 +63,12 @@ function CompanyTable({ companies }: { companies: Company[] }) {
         {companies.map((company) => (
           <tr key={company.ticker} className="border-b border-line hover:bg-raised">
             <td className={`${cell} font-mono font-medium text-accent`}>
-              {company.ticker}
+              <Link
+                href={`/companies/${encodeURIComponent(company.ticker)}`}
+                className="underline decoration-accent/40 underline-offset-4 hover:decoration-accent"
+              >
+                {company.ticker}
+              </Link>
             </td>
             <th scope="row" className={`${cell} text-left font-normal`}>
               {company.name}
