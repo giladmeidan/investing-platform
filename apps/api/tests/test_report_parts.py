@@ -498,6 +498,12 @@ def test_a_sentence_at_the_end_of_many_pages_stays() -> None:
         '<p style="color:transparent">X</p>',
         '<p style="color:#fefefe">X</p>',
         '<p style="font-size:1px">X</p>',
+        '<p style="transform:scale(0)">X</p>',
+        '<p style="clip-path: inset(100%)">X</p>',
+        '<p style="color:hsl(0, 0%, 100%)">X</p>',
+        '<p style="font:0/0 a">X</p>',
+        '<p style="display:/**/none">X</p>',
+        "<style>@media screen{.ms{display:none}} .b{color:red}</style><p class='ms'>X</p>",
         '<p style="position:absolute;clip:rect(0,0,0,0)">X</p>',
         '<style>#x{display:none}</style><p id="x">X</p>',
         "<style>p.x, .y{color:#fff}</style><p class='x'>X</p><div class='y'>X</div>",
@@ -515,6 +521,8 @@ def test_more_ways_to_hide(hidden: str) -> None:
         '<style>.d{background-color:#036}</style><div class="d">'
         '<p style="color:#fff">SEEN</p></div>',
         '<div style="color:white"><p style="color:#000">SEEN</p></div>',
+        '<p style="color:hsl(210,50%,20%);font:italic 9pt/12pt a;transform:scale(.9)">SEEN</p>',
+        '<style>@media screen{.x{color:red}} .b{color:red}</style><p class="b">SEEN</p>',
         '<style>.a{display:none}</style><p class="a" style="display:block">SEEN</p>',
     ],
 )
@@ -812,4 +820,55 @@ def test_a_long_line_with_the_page_number_on_every_page() -> None:
     menu = "Invented Group Annual Report on Form 20-F Contents Part I Part II Part III "
     menu += "Additional information Financial statements {}"
     pages = "".join(p(LONG) + p(menu.format(n)) + "<hr>" for n in range(9, 16))
+    assert blocks(pages) == [("text", LONG.strip())] * 7
+
+
+def test_a_page_that_is_no_report_is_an_odd_answer() -> None:
+    for form in ("10-K", "10-Q", "20-F"):
+        with pytest.raises(SourceError) as caught:
+            text_of(form, page("<h1>Undeclared Automated Tool</h1>" + p("Please say who you are.")))
+        assert caught.value.problem == "odd"
+
+
+def test_a_part_that_holds_the_title_of_a_part_not_found_is_not_found_either() -> None:
+    risks = b("Risk Factors") + words("Risk")
+    found = parts("10-K", WHOLE[0], risks, *WHOLE[2:])
+    assert states(found) == {
+        "business": "not_found",
+        "risks": "not_found",
+        "management": "found",
+    }
+
+
+def test_a_later_section_under_the_name_of_its_item_is_not_the_item() -> None:
+    line = b("Item 4. Information on the Company") + b("Item 4.B.2. Sales by country")
+    found = parts("20-F", FOREIGN[0], line + words("Shops"), *FOREIGN[2:])
+    assert found["business"].state == "not_found"
+
+
+def test_the_top_of_a_page_after_a_cut_paragraph_is_not_text() -> None:
+    cut = p(LONG + "And this sentence goes on after the end of the page, where it says that")
+    top = p("17") + "<hr>" + p("ITEM 1 | Business")
+    more = (cut + top + p("there is more of it.")) * 4
+    found = parts("10-K", WHOLE[0] + more, *WHOLE[1:])
+    assert not any("ITEM 1" in one.text for one in found["business"].passages)
+
+
+def test_more_words_that_point_elsewhere() -> None:
+    said = (
+        "We discuss in our Annual Report on Form 10-K the risks. There were no such developments."
+    )
+    line = b("Item 1A. Risk Factors") + p(said)
+    assert states(parts("10-K", WHOLE[0], line, *WHOLE[2:]))["risks"] == "elsewhere"
+
+
+def test_a_percent_sign_that_is_a_title_keeps_its_column() -> None:
+    table = rows("<td></td><td>RMB</td><td>%</td>", "<td>Sales</td><td>5</td><td>40</td>")
+    assert blocks(table) == [("table", " | RMB | %\nSales | 5 | 40")]
+
+
+def test_page_numbers_behind_a_letter() -> None:
+    pages = "".join(
+        p(LONG) + p(f"Invented Q3 2026 Form 10-Q p.{n}") + "<hr>" for n in range(40, 47)
+    )
     assert blocks(pages) == [("text", LONG.strip())] * 7

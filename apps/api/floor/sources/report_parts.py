@@ -122,8 +122,8 @@ AFTER_TITLE = 220  # signs that a title may have after its first words
 # A part this short that uses such words only says where its text is.
 ONLY_A_REFERENCE = 2_000
 REFERENCE = re.compile(
-    r"by reference|\bpages? \d|\b(see|refer to|reference is made|set forth|included|contained|"
-    r"presented|found|appears?|discussed|described|disclosed|reported|provided|information)\b"
+    r"by reference|\bpages? \d|\b(see|refer to|reference is made|set forth|discuss|describe|"
+    r"included|contained|presented|found|appears?|discussed|described|disclosed|reported|provided|information)\b"
     r"[^.]{0,120}?(\b(10-K|annual report|items? \d|exhibit|section|heading|caption|headed|"
     r"entitled|titled|table of contents|notes? \d)|[\u201c\"])",
     re.IGNORECASE,
@@ -131,6 +131,7 @@ REFERENCE = re.compile(
 # And one this short is only believed when it says why there is nothing more.
 NOTHING_MORE = re.compile(r"no (material )?changes?|^\W*(none|n/a)\b", re.IGNORECASE)
 NOT_REQUIRED = re.compile(r"not (required|applicable)|smaller reporting", re.IGNORECASE)
+A_REPORT = 20_000  # a shorter page without any of the parts is something else
 RIVAL = 0.2  # another stretch with this part of the longest one's text could be the part too
 SMALL = 1_500
 
@@ -206,7 +207,7 @@ def marks_of(page: Page, order: tuple[Item, ...]) -> tuple[list[Mark], set[int]]
     while at < len(blocks):
         mark = with_whole_title(mark_at(blocks, at, order), blocks)
         mark = mark or unsure_at(blocks, at, order, last)
-        if mark and at and not blocks[at].bold and is_cut(blocks[at - 1]):
+        if mark and is_mention(mark, page):
             mark = None  # the end of the sentence before it, such as "as reported under"
         if mark:
             found[at] = mark
@@ -227,7 +228,17 @@ def marks_of(page: Page, order: tuple[Item, ...]) -> tuple[list[Mark], set[int]]
 def is_cut(block: Block) -> bool:
     """A paragraph that stops in the middle of a sentence."""
     text = block.text
-    return block.kind == "text" and len(text) >= 100 and bool(re.search(r"[a-z,]$", text))
+    return (
+        block.kind == "text" and len(text) >= 100 and bool(re.search(r"[a-z,\u2013\u2014-]$", text))
+    )
+
+
+def is_mention(mark: Mark, page: Page) -> bool:
+    """The rest of the sentence above it, and not a heading or the top of a page."""
+    block = page.blocks[mark.at]
+    if not mark.at or block.bold or on_top(mark.at, page) or not is_cut(page.blocks[mark.at - 1]):
+        return False
+    return block.text.endswith(".") or not (mark.titled and mark.sure)
 
 
 def with_whole_title(mark: Mark | None, blocks: tuple[Block, ...]) -> Mark | None:
@@ -437,6 +448,7 @@ def risks_in(start: int, end: int, blocks: tuple[Block, ...]) -> int | None:
     return None
 
 
+A_SECTION = 500  # less text than this under an item is not its first section
 MOVED = 8_000  # an item's name can stand this far above the item itself
 
 
@@ -483,6 +495,11 @@ def start_in(run: list[Mark], page: Page) -> int | None:
         # The item's own heading is not there. Its first section can stand for it, no other.
         found = ITEM.match(plain(page.blocks[first.at].text))
         return 0 if found and found["letter"] == "A" else None
+    section = next((mark for mark in run if not mark.titled), None)
+    if section and size_of(page.blocks, first.after, section.at) < A_SECTION:
+        found = ITEM.match(plain(page.blocks[section.at].text))
+        if not found or found["letter"] != "A":
+            return None  # what stands before that section is somewhere else
     tops = Counter(page.blocks[mark.at].text for mark in run if on_top(mark.at, page))
     repeated = {text for text, times in tops.items() if times >= PAGE_HEADS}
     if page.blocks[first.at].text in repeated and on_top(first.at, page):
@@ -585,6 +602,15 @@ def chosen(mine: list[Stretch]) -> Stretch | None:
     return best if best.end is not None else None
 
 
+def holds(title: str, stretch: Stretch, page: Page) -> bool:
+    end = stretch.end or 0
+    for at in range(stretch.marks[0].after, end):
+        block = page.blocks[at]
+        if block.kind == "heading" and is_only_title(title, plain(block.text)):
+            return size_of(page.blocks, at + 1, end) > ONLY_A_REFERENCE
+    return False
+
+
 NEXT_PART = re.compile(r"PARTS? (IV|I{1,3})\b")
 
 
@@ -662,10 +688,20 @@ def text_of(form: str, body: bytes, seconds: float = 60) -> ReportText:
     stretches, repeated = stretches_of(marks, page, order)
     heads |= repeated
     picked = {name: chosen(stretches.get(key, [])) for name, key in wanted.items()}
+    for name in [name for name, stretch in picked.items() if stretch is None]:
+        # Its title without its number, inside another part: that one holds two.
+        title = next(item.title for item in order if item.key == wanted[name])
+        for other, stretch in picked.items():
+            if stretch and stretch.end and holds(title, stretch, page):
+                picked[other] = None
     parts: dict[PartName, Part] = {}
     number = 1
     # Numbered in the order of the report.
     for name in sorted(picked, key=lambda one: (s := picked[one]) and s.marks[0].at or 0):
         parts[name] = part_of(name, picked[name], page, heads, number)
         number += len(parts[name].passages)
-    return ReportText(RULES, sum(len(b.text) for b in page.blocks), tuple(parts[n] for n in wanted))
+    size = sum(len(block.text) for block in page.blocks)
+    if size < A_REPORT and all(part.state == "not_found" for part in parts.values()):
+        # Such as a page that says why the site does not answer.
+        raise SourceError("odd", "the page is too short for a report, and has none of its parts")
+    return ReportText(RULES, size, tuple(parts[n] for n in wanted))

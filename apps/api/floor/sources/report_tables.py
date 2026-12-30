@@ -167,7 +167,9 @@ def glued(row: Row) -> list[Value]:
     for cell in row:
         text = cell.text
         closes = re.fullmatch(r"[)%]+|\)?\s*(pts?|bps)\.?", text)
-        if found and (opens or closes):
+        # In a line of titles, "%" is the title of a column.
+        is_title = not (found and re.search(r"\d", found[-1].text))
+        if found and (opens or (closes and not is_title)):
             last = found[-1]
             found[-1] = Value(last.start, cell.end, last.text + text)
         else:

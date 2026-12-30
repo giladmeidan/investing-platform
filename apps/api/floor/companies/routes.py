@@ -1,7 +1,6 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from functools import lru_cache
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -17,6 +16,7 @@ from floor.companies.text_page import TextPage, TextState, states_of, text_page_
 from floor.companies.text_reading import Which
 from floor.core.database import get_session
 from floor.core.errors import ErrorAnswer
+from floor.core.once import once
 from floor.core.settings import get_settings
 from floor.sources import yahoo
 from floor.sources.company_reports import CompanyReports, PartName, Problem
@@ -28,19 +28,19 @@ from floor.sources.sec import company_reports
 router = APIRouter()
 
 
-@lru_cache
+@once
 def get_company_reports() -> CompanyReports:
     """One for the whole API, because it keeps the pace of the requests."""
     return company_reports(get_settings())
 
 
-@lru_cache
+@once
 def get_prices() -> Prices:
     """One for the whole API, for the same reason."""
     return yahoo.prices(get_settings())
 
 
-@lru_cache
+@once
 def get_news() -> News:
     """One for the whole API, for the same reason."""
     return news_reader(get_settings())

@@ -67,6 +67,26 @@ Written by `builder`, 30 lines at most: what was built, choices, differences fro
 
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
+Commit 3ed3e3c, 30 December 2026, cloud machine, a throw-away copy (ports 8171/3171, not `make start`): invented samples, own pages, and a local fake SEC with the tests' placeholder contact. No real report was read here. Screens: `/mnt/project-files/screens/T007/` (1280 and 390: no sideways scroll, no console errors, keyboard reaches the parts).
+
+AC1: met on the samples; a wrong end on one page of my own.
+`GET /companies/AAPL/texts/annual?part=` gives business sentences 1-12, risks 20-39, management 50-63, no gaps, no contents or page-number lines, as the page itself. KO 10-Q: management 5-24.
+Wrong: Item 1, then a bold `Risk Factors` without a number, 25 paragraphs, `Item 1B`: `business found 51` holds all the risks.
+AC2: met on the sample. TSEM 20-F: `business 20-34` (item 4), `risks 1-19` (heading `D. Risk Factors`), `management 40-54` (item 5).
+AC3: met. Two rival `Item 1A`: `risks not_found 0`. `incorporated by reference to Exhibit 13`: `management elsewhere 1`. No headings: all `not_found`. Three odder references ("Please turn to the Financial Review ...") give `not_found`, not a guess. The screen says which.
+AC4: met. 121 passage links all start with the report's address. In Chromium, with the sample served at that address, clicked links land with the passage in the window (`hash "#i2"`, `top 399` of 800; 20-F by text only).
+Read again: same 171 number/text rows, also after 8 refreshes at once and as a new edition; the old edition keeps its numbers.
+AC5: not met. A newer report answered 403, 429, 500, 503, 404, slow, trickled, cut (with and without length), over the size limit, gzip bomb, bad or cut gzip, redirect, empty, binary, PDF, dropped: each kept `shown=2026-11-03` with 14/21/15 passages and set `refused`, `unreachable` or `odd`; the screen says so. Other requests answered in under 0.03 s meanwhile.
+Fails: status 200 with a whole HTML page that is no report (`<h1>Your Request Originates from an Undeclared Automated Tool</h1>`): `{"problem":null}`, the new filing is stored with all three parts `not_found`, it replaces the old text on the screen, and with the SEC well again `archive requests=0`: never read again.
+AC6: not met. Script and link tricks do nothing: `injected elements 0`, `dialogs 0`, every link goes to the report, tags show as text. Sample: no `SECRET` text. On my page 27 of 35 hiding ways are left out; these 8 are shown as passages:
+`transform:scale(0)`, `clip-path:inset(100%)`, `color:hsl(0,0%,100%)`, `font:0/0 a`, `display:/**/none`, a `[data-x]{display:none}` rule, an `@media screen{.ms{display:none}}` rule, a closed `<details>`. (Chromium hides them: computed style or `innerText`.)
+AC7: not met. Contact: every request to the fake SEC had `research-floor <contact>`; with an empty contact or a name only, `no_contact` and `requests at SEC=0`. Pace, warm app: `gaps 0.25 s`, at most 4-5 in 1 s.
+Fails after a restart of the API: refresh and texts/refresh of AAPL, KO, TSEM at once gives `10 requests in 1s`, gaps 0.00-0.04 s (17 requests: 11 in 1 s). Likely cause: `get_company_reports` (`lru_cache`) builds one reader, each with its own pace, per simultaneous first call.
+AC8: (filled in by the builder)
+AC9: (filled in by the builder)
+
+Also tried: Refresh while the SEC stalls (button disabled, then "did not answer in time"); a 1,800-passage risks part (read 1.7 s, page 0.7 s, wide table scrolls inside itself); restart keeps 1800 passages, numbers 301-2100; API stalled shows loading, then the error, then recovers by itself.
+Done-list: CI on PR 11 `SUCCESS`; migration 0006 ran on an empty database and on one at 0005, and drops nothing on upgrade. Open: the majors above. Minor: the reading rules' thresholds (`ONLY_A_REFERENCE`, `RIVAL`, `MOVED`) are constants, not settings; `/reports/quarterly` with no later 10-Q says "Refresh ... reads it".
 
 ## Outcome
 Ten lines at most: what works now, what was put in `LATER.md`, what we learned.

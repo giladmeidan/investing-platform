@@ -10,6 +10,8 @@ from typing import Literal
 
 NUMBER = re.compile(r"(-?\d{0,7}(?:\.\d{1,9})?)(px|pt|em|rem|%|in|cm|mm|pc)?")
 HEX = re.compile(r"#([0-9a-f]{3}|[0-9a-f]{6})")
+HSL = re.compile(r"hsla?\([\d.]{1,8}(?:deg)?,?[\d.]{1,8}%,?([\d.]{1,8})%.{0,12}\)")
+SCREEN = re.compile(r"@media\s*(only\s+)?(screen|all)\s*")
 RGB = re.compile(r"rgba?\((\d{1,3}),(\d{1,3}),(\d{1,3})(?:,([\d.]{1,8}))?\)")
 SELECTOR = re.compile(r"([a-z][a-z0-9]*)?([.#][\w-]+)?")
 LIGHT = 0xF0  # a colour with all three parts at least this is white to the eye
@@ -58,6 +60,8 @@ def is_light(color: str) -> bool | None:
     if found := HEX.fullmatch(color):
         digits = found[1] if len(found[1]) == 6 else "".join(one * 2 for one in found[1])
         return all(int(digits[at : at + 2], 16) >= LIGHT for at in (0, 2, 4))
+    if found := HSL.fullmatch(color):
+        return float(found[1].rstrip(".") or 0) >= 94 if found[1].count(".") < 2 else None
     if found := RGB.fullmatch(color):
         return all(int(found[at]) >= LIGHT for at in (1, 2, 3))
     return None
@@ -72,7 +76,7 @@ def is_clear(color: str) -> bool:
 def look_of(style: str) -> Look:
     """Of what is said twice, the last counts."""
     said: dict[str, str] = {}
-    for one in style.lower().split(";"):
+    for one in re.sub(r"/\*.*?\*/", "", style.lower()).split(";"):
         name, _, value = one.partition(":")
         said[name.strip()] = re.sub(r"\s+", "", value).removesuffix("!important")
     return Look(
@@ -100,6 +104,10 @@ def is_hidden(said: dict[str, str]) -> bool:
         for name in ("height", "width", "max-height", "max-width"):
             if (size := number(said.get(name, ""))) and size[0] == 0:
                 return True
+    if re.search(r"scale[xy]?\(0*\.?0*[,)]", said.get("transform", "")):
+        return True
+    if re.match(r"inset\((100|[5-9]\d)(\.\d+)?%\)|circle\(0", said.get("clip-path", "")):
+        return True
     clip = said.get("clip", "")
     return clip.startswith("rect(") and not re.search(r"[2-9]|1\d|auto", clip)
 
@@ -107,7 +115,9 @@ def is_hidden(said: dict[str, str]) -> bool:
 def size_of(said: dict[str, str]) -> Literal["none", "relative", "some"] | None:
     value = said.get("font-size")
     if value is None:
-        return "some" if "font" in said else None
+        if "font" not in said:
+            return None
+        return "none" if re.match(r"\D*0(\.0*)?(px|pt|em|rem|%)?/", said["font"]) else "some"
     size = number(value)
     if size is None:
         return "some"
@@ -166,13 +176,17 @@ def breaks(said: dict[str, str], where: str) -> bool:
 def rules_of(css: str) -> dict[str, str]:
     """The simple rules of a style block: for a tag, a class, a name, or a tag with one of those.
 
-    Rules for some places only (".menu .item"), and those inside "@media", are left out.
+    Rules for some places only (".menu .item"), and those for paper or for some sizes of a
+    screen, are left out.
     """
     css = re.sub(r"/\*.*?(\*/|\Z)", "", css, flags=re.DOTALL)
     rules: dict[str, str] = {}
     at = 0
     while (begins := css.find("{", at)) >= 0 and len(rules) < MANY_RULES:
-        names = css[at:begins].rpartition(";")[2].strip().lower()
+        names = css[at:begins].rpartition(";")[2].strip("} \t\r\n").lower()
+        if SCREEN.fullmatch(names):
+            at = begins + 1  # its rules hold for the reader's screen
+            continue
         if names.startswith("@"):
             depth, at = 1, begins + 1
             while depth and (found := re.compile(r"[{}]").search(css, at)):

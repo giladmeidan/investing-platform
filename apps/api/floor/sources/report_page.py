@@ -485,7 +485,7 @@ def without_furniture(
 
     def shape(block: Block) -> str:
         """The same line on every page, whatever page number stands before or behind it."""
-        return re.sub(r"^\d{1,3}[\s|]+|[\s|]+\d{1,3}$", "", block.text.lower())
+        return re.sub(r"^\d{1,3}[\s|]+|[\s|]+(p(age|g)?\.?\s*)?\d{1,3}$", "", block.text.lower())
 
     def can_be(block: Block) -> bool:
         return (
