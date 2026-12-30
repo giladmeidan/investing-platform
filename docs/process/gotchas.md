@@ -23,6 +23,10 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 - **Annual reports hold odd quarterly values,** such as a part of the last quarter's sales. Quarters come only from quarterly reports, so there is never a fourth one.
 - **Quarterly reports give cash flow since the start of the year,** so it is often missing after the first quarter.
 - **The same figure is sometimes rounded in a later report.** That is not a correction.
+- **A report's page has no structure that can be trusted.** The same item heading stands in the contents, on top of pages and in sentences. Tables are also used for layout, headings and page footers, one shown figure is often three cells, and a raised "2" beside a figure is a note. The rules are in `report_page.py`, `report_tables.py` and `report_parts.py`: try each change on many real reports, not only on the samples.
+- **Some companies write no item headings,** only a table that says on which pages the items are (seen at Intel, GE, ASML and BP). Their parts are "not found", and that is right.
+- **After a change to those rules, raise `RULES`** in `report_parts.py`. Otherwise reports already read keep their old passages. The old edition stays stored, with its numbers.
+- **`www.sec.gov` holds the reports themselves** and refuses a request without a contact address. So real reports are read on the owner's Mac.
 
 - **Yahoo's news feed answers for an unknown ticker too,** with a title that names none. A known one without stories keeps its name in the title.
 - **Yahoo's news feed holds about 20 stories,** in no order. For the largest companies that is a few hours, so days without a refresh leave a gap.

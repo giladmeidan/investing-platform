@@ -657,3 +657,14 @@ def test_raised_signs_before_notes_do_not_join_them() -> None:
         "(2) Note 2",
         "(3) Note 3",
     ]
+
+
+def test_thousands_of_lines_that_name_an_item_are_refused_at_once() -> None:
+    lines = (
+        p("Item 1. Business")
+        + (p("Item 8. Financial Statements") + p("Item 7A. Quantitative")) * 20_000
+    )
+    begun = time.monotonic()
+    with pytest.raises(SourceError):
+        text_of("10-K", page(lines))
+    assert time.monotonic() - begun < 20

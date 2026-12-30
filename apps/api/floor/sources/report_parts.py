@@ -210,6 +210,8 @@ def marks_of(page: Page, order: tuple[Item, ...]) -> tuple[list[Mark], set[int]]
     for mark in linked(page, order):
         if not any(place in found for place in range(mark.at - 2, mark.at + 3)):
             found[mark.at] = mark
+    if len(found) > MAX_MARKS:
+        raise ValueError("too many lines name an item")
     heads = page_heads(list(found.values()), blocks)
     marks = [found[at] for at in sorted(found) if at not in heads]
     return with_risks(marks, heads, blocks, order)
@@ -255,6 +257,7 @@ def unsure_at(
 
 
 PAGE_HEADS = 3
+MAX_MARKS = 2_000  # more lines that name an item than any report has
 
 
 def page_heads(marks: list[Mark], blocks: tuple[Block, ...]) -> set[int]:
@@ -456,7 +459,7 @@ def start_in(run: list[Mark], page: Page) -> int | None:
     second = run[later]
     top, second_top = on_top(first.at, page), on_top(second.at, page)
     if page.blocks[first.at].bold:
-        same_page = not any(first.at < place <= second.at for place in page.breaks)
+        same_page = page.breaks.isdisjoint(range(first.at + 1, second.at + 1))
         return later if top and same_page and not second_top else 0
     if second_top:
         return None if top else 0
@@ -596,12 +599,12 @@ def text_of(form: str, body: bytes, seconds: float = 60) -> ReportText:
         raise ValueError(f"no rules for form {form}")
     try:
         page = page_of(body, seconds)
+        order, wanted = PARTS[family]
+        marks, heads = marks_of(page, order)
     except ValueError as error:
         raise SourceError("odd", f"the report's page: {error}") from None
     if not page.whole:
         raise SourceError("odd", "the report's page has no end")
-    order, wanted = PARTS[family]
-    marks, heads = marks_of(page, order)
     stretches, repeated = stretches_of(marks, page, order)
     heads |= repeated
     picked = {name: chosen(stretches.get(key, [])) for name, key in wanted.items()}
