@@ -4,7 +4,9 @@ Version 1.0 · 30 December 2026 · Scope comes from [the product plan](../produc
 
 Each phase ends with a demo the owner runs in about 15 minutes. A phase is finished when the owner says so. Later phases are sketches: they are planned when they start, with what the earlier ones taught.
 
-## Phase 1: Real data on screen (no AI)
+## Phase 1: Real data on screen (no AI): finished 30 December 2026
+
+What we learned is in [the retro](retro-phase-1.md).
 
 | Task | What the owner can try | Track |
 |---|---|---|

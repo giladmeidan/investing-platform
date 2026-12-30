@@ -27,6 +27,7 @@ The settings of the tools are in their own files (`ruff.toml`, `mypy.ini`, `pyte
 - Test a behaviour once, at the lowest level that proves it.
 - Tests use fakes and samples. The gate blocks the network for them.
 - A real source is tried by hand, and the output goes in the task file.
+- **A figure, or how a source is read, is tried on real companies by someone who did not build it.** They take companies and kinds of business that the build log does not name, and compare some values with a second source, not the one being read. In phase 1 only this found the wrong figures (`docs/plan/retro-phase-1.md`). No second source: write `unverified`.
 - A test is never skipped, loosened or deleted to get green.
 - Calculations are tested with figures worked out by hand, including negative, zero and missing ones.
 

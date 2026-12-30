@@ -19,6 +19,7 @@
 - [ ] It has an interface and a fake, and tests use no network.
 - [ ] Timeout, refusal, empty and odd answers are tested.
 - [ ] Every stored value has its source, period, currency and time.
+- [ ] Someone who did not build it tried real companies of other kinds, and compared with a second source (`testing.md`).
 
 **A screen**
 - [ ] Someone other than the builder opened it.
