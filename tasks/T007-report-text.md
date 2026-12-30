@@ -86,6 +86,13 @@ Not done: no real report was opened in the app itself, only in its reader. That 
 | 13 | minor | `apps/api/floor/sources/report_parts.py:434` | A short real text with words like `provided in` is called `elsewhere`, and the page then says the text is not here. | Item 1 of 600 characters: `We make tools. Our products are sold and provided in Israel by three people.` | fixed in d1f9619 |
 | 14 | minor | `apps/api/floor/sources/report_page.py:594` | One bad byte makes the whole page be read in the other alphabet; the wrong signs are then stored for good. | A UTF-8 page with one byte `\x92`: `company’s` becomes `companyâ€™s`. | fixed in d1f9619 |
 | 15 | minor | `apps/api/floor/sources/report_page.py:130` | `position:relative;top:-3pt`, a raised sign, is taken for a printed line, so notes that begin with one become one passage. | Three `<p><span style="position:relative;top:-3pt">1</span> Note ...</p>` in a row give one passage. | fixed in d1f9619 |
+| 16 | major | `report_parts.py`, second reader | The SEC's own titles hold words that were not in the list of title words, so in sentence case and not bold such an item was no mark, and the part before it ran through it. | 10-Q, `Item 1A. Risk factors`, then `Item 2. Unregistered sales of equity securities and use of proceeds`: risks hold both. | fixed |
+| 17 | major | `report_parts.py` `holds`, second reader | The same titles in bold without a number were not seen inside a part. | 20-F, bold `Directors, Senior Management and Employees` after item 5. | fixed |
+| 18 | major | `report_tables.py` `glued`, second reader | A "$" whose figure is missing took the figure of the next year. | Row `Impair, $, (empty), (empty), 5`: `Impair \| $5` under 2026. | fixed |
+| 19 | major | `report_parts.py`, second reader | A plain line with the item's own name began a part again, and what stood before was dropped. | Bold item 1, a plain line of item 8, a plain line of item 1, more text. | fixed |
+| 20 | major | `report_parts.py` `with_risks`, second reader | 20-F: a page top `Item 3.D. Risk Factors` won over the bold `D. Risk Factors` before it. | Early pages of the risks are lost. | fixed |
+| 21 | minor | `report_page.py` `shape`, second reader | Quadratic, outside the time limit. | A paragraph of 30,000 "\|" at the end of a page: 34 s. | fixed |
+| 22 | minor | tables, second reader | A table of one line with an empty cell loses its column; a raised cell of figures reads as a note. | `10<sup>6</sup>` reads as `10 [6]`. | fixed in words: `LATER.md` |
 
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.

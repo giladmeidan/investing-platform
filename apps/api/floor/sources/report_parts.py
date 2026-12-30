@@ -322,19 +322,87 @@ def mark_at(blocks: tuple[Block, ...], at: int, order: tuple[Item, ...]) -> Mark
     return None
 
 
-# The words that titles of items have without a capital, beside their first ones.
-TITLE_WORDS = frozenset(
-    "about accountants accounting affiliates analysis and business changes comments company "
-    "condition consolidated continued data disagreements disclosure disclosures discussion equity "
-    "factors financial holders information issuer legal management market matters of on operations "
-    "or proceedings properties prospects purchases qualitative quantitative registrant's related "
-    "results review reviews risk securities security staff statements stockholder's stockholders "
-    "supplementary the to unregistered with "
-    # and those of the sections of form 20-F
-    "board capital compensation development employees equipment history liquidity organizational "
-    "overview ownership patents plants practices resources share shareholders structure trend "
-    "transactions".split()
+# The titles as the forms give them. A line with the number of an item and only words of these is
+# a title. Any other is a sentence about the item.
+TITLES: dict[tuple[Item, ...], dict[str, str]] = {
+    ANNUAL: {
+        "1": "business",
+        "1A": "risk factors",
+        "1B": "unresolved staff comments",
+        "1C": "cybersecurity cyber security",
+        "2": "description of properties property",
+        "3": "legal proceedings",
+        "4": "mine safety disclosures submission of matters to a vote of security holders",
+        "5": "market for registrant's common equity related stockholder shareholder matters and "
+        "issuer purchases of equity securities stock",
+        "6": "selected consolidated financial data",
+        "7": "management's discussion and analysis of financial condition and results of "
+        "operations",
+        "7A": "quantitative and qualitative disclosures about market risk",
+        "8": "financial statements and supplementary data",
+        "9": "changes in and disagreements with accountants on accounting and financial disclosure",
+        "9A": "evaluation of disclosure controls and procedures",
+        "9B": "other information",
+        "9C": "disclosure regarding foreign jurisdictions that prevent inspections",
+        "10": "directors executive officers and corporate governance of the registrant",
+        "11": "executive compensation",
+        "12": "security ownership of certain beneficial owners and management and related "
+        "stockholder shareholder matters",
+        "13": "certain relationships and related party transactions and director independence",
+        "14": "principal accountant accounting fees and services",
+        "15": "exhibits and financial statement schedules",
+        "16": "form summary",
+    },
+    QUARTERLY: {
+        "I1": "financial statements information",
+        "I2": "management's discussion and analysis of financial condition and results of "
+        "operations",
+        "I3": "quantitative and qualitative disclosures about market risk",
+        "I4": "disclosure controls and procedures",
+        "II1": "legal proceedings",
+        "II1A": "risk factors",
+        "II2": "unregistered sales of equity securities and use of proceeds issuer purchases "
+        "repurchases of equity securities recent changes in",
+        "II3": "defaults upon senior securities",
+        "II4": "mine safety disclosures submission of matters to a vote of security holders",
+        "II5": "other information",
+        "II6": "exhibits and reports on form",
+    },
+    FOREIGN: {
+        "1": "identity of directors senior management and advisers",
+        "2": "offer statistics and expected timetable",
+        "3": "key information",
+        "3D": "risk factors",
+        "4": "information on about the company",
+        "4A": "unresolved staff comments",
+        "5": "operating and financial review and prospects",
+        "6": "directors senior management and employees",
+        "7": "major shareholders and related party transactions",
+        "8": "financial information",
+        "9": "the offer and listing",
+        "10": "additional information",
+        "11": "quantitative and qualitative disclosures about market risk",
+        "12": "description of securities other than equity securities",
+        "13": "defaults dividend arrearages and delinquencies",
+        "14": "material modifications to the rights of security holders and use of proceeds",
+        "15": "disclosure controls and procedures",
+        "17": "consolidated financial statements",
+        "18": "consolidated financial statements",
+        "19": "exhibits",
+    },
+}
+# Words that a company may put into any of them.
+ALSO = frozenset(
+    "a and company company's condensed consolidated continued corporation in interim of our "
+    "registrant's the to unaudited".split()
 )
+# And those of the sections of form 20-F, and of some companies' own longer titles.
+TITLE_WORDS = ALSO.union(
+    *(title.split() for titles in TITLES.values() for title in titles.values()),
+    "affiliates board capital comments development equipment history liquidity organizational "
+    "overview patents plants practices research resources review reviews share staff stockholders "
+    "stockholder's structure trend with".split(),
+) - {"our"}
 
 
 def after_title(block: Block, begins: int, titled: bool) -> str | None:
@@ -378,20 +446,23 @@ def linked(page: Page, order: tuple[Item, ...]) -> Iterator[Mark]:
             block = page.blocks[at]
             if block.kind != "heading":
                 continue
-            title = next(item.title for item in order if item.key == name)
             # The number can stand there without the word "Item".
-            if is_only_title(title, re.sub(r"^\d{1,2}[A-C]?[.):]? ", "", plain(block.text))):
+            if is_only_title(order, name, re.sub(r"^\d{1,2}[A-C]?[.):]? ", "", block.text)):
                 yield Mark(at, name, at + 1, "", True, numbered=False)
                 break
 
 
-def is_only_title(title: str, text: str) -> bool:
+def is_only_title(order: tuple[Item, ...], key: str, text: str) -> bool:
     """ "Business Organization" is a section of the business, and not its title."""
-    found = re.match(title, text)
-    # Some of our titles are only the beginning of a word, such as PROPERT.
-    rest = re.sub(r"^[A-Z']+", "", text[found.end() :]) if found else ""
-    words = re.findall(r"[A-Z][A-Z']*", rest)
-    return bool(found) and all(word.lower() in TITLE_WORDS for word in words)
+    text = plain(text)
+    begins = next(item.title for item in order if item.key == key)
+    if not re.match(begins, text):
+        return False
+    if re.fullmatch(rf"({begins})\W*", text):
+        return True
+    words = re.findall(r"[a-z][a-z']*", text.lower())
+    own = ALSO.union(TITLES[order].get(key, "").split())
+    return all(word in own for word in words)
 
 
 def named_in(link: Link, order: tuple[Item, ...]) -> str | None:
@@ -418,8 +489,14 @@ def with_risks(
         place += len(run)
         end = marks[place].at if place < len(marks) else len(blocks)
         risks = next((mark for mark in run if mark.key == "3D"), None)
-        if risks is None and run[0].key == "3" and (at := risks_in(run[0].after, end, blocks)):
-            risks = Mark(at, "3D", at + 1, "", True)
+        if run[0].key == "3" and (risks is None or not blocks[risks.at].bold):
+            if blocks[run[0].at].bold:  # then plain lines do not end the item
+                bold = (one.at for one in marks[place:] if blocks[one.at].bold)
+                end = next(bold, len(blocks))
+            at = risks_in(run[0].after, end, blocks)
+            # "Item 3.D" can also stand on top of the pages, or in a sentence of its own.
+            if at and (risks is None or blocks[at].bold or at < risks.at):
+                risks = Mark(at, "3D", at + 1, "", True)
         if risks is None:
             found += run
             continue
@@ -427,7 +504,7 @@ def with_risks(
         heads |= {mark.at for mark in run if mark.key == "3" and mark.titled and mark.at > risks.at}
         found += [mark for mark in run if mark.at < risks.at] + [risks]
         found += [mark for mark in run if mark.key == "3D" and mark.at > risks.at]
-    return found, heads
+    return sorted(found), heads
 
 
 def risks_in(start: int, end: int, blocks: tuple[Block, ...]) -> int | None:
@@ -525,10 +602,12 @@ def start_in(run: list[Mark], page: Page) -> int | None:
     if page.blocks[first.at].bold:
         same_page = page.breaks.isdisjoint(range(first.at + 1, second.at + 1))
         return later if top and same_page and not second_top else 0
-    if second_top:
+    if second_top and top:
         # The top of a page, and right under it the heading.
         together = page.breaks.isdisjoint(range(first.at + 1, second.at + 1))
-        return (later if together else None) if top else 0
+        return later if together else None
+    if second_top and len(run) > PAGE_HEADS:
+        return 0  # the bold ones are the tops of its pages
     return later if size_of(page.blocks, first.after, second.at) <= MOVED else None
 
 
@@ -540,6 +619,7 @@ class Stretch(NamedTuple):
     size: int
     sure: bool  # it has the item's own title
     next: str | None  # the item that ends it
+    bold: bool  # its heading
 
 
 def end_of(groups: list[Group], at: int, places: list[str]) -> int | None:
@@ -549,10 +629,15 @@ def end_of(groups: list[Group], at: int, places: list[str]) -> int | None:
     after: list[int] = []
     for place in range(at + 1, len(groups)):
         if places.index(groups[place].key) <= own:
+            if groups[at].bold and not groups[place].bold:
+                continue  # under a heading in bold, a plain line that looks back is a mention
             break
         after.append(place)
     while after:
-        target = min(after, key=lambda place: places.index(groups[place].key))
+        # Of two lines that name it, the one in bold is the heading.
+        target = min(
+            after, key=lambda place: (places.index(groups[place].key), not groups[place].bold)
+        )
         between = [place for place in after if place < target]
         if not any(groups[place].bold for place in between):
             return target
@@ -589,7 +674,8 @@ def stretches_of(
         size = size_of(page.blocks, mine[0].after, stop) + len(mine[0].rest)
         found.setdefault(group.key, []).append(
             Stretch(
-                mine, stop if is_clear else None, size, mine[0].sure, target.key if target else None
+                *(mine, stop if is_clear else None, size, mine[0].sure),
+                *(target.key if target else None, page.blocks[mine[0].at].bold > 0),
             )
         )
     return found, repeated
@@ -604,6 +690,9 @@ def chosen(mine: list[Stretch]) -> Stretch | None:
     best = max(mine, key=lambda one: one.size)
     if any(one is not best and one.size > max(SMALL, best.size * RIVAL) for one in mine):
         return None
+    before = mine[: mine.index(best)]
+    if not best.bold and any(one.bold and one.size > A_SECTION for one in before):
+        return None  # it began above, under its heading, and this line only names it again
     return best if best.end is not None else None
 
 
@@ -677,13 +766,11 @@ def parts_of(
     return parts
 
 
-def holds(titles: list[str], stretch: Stretch, page: Page) -> bool:
+def holds(order: tuple[Item, ...], keys: list[str], stretch: Stretch, page: Page) -> bool:
     end = stretch.end or 0
-    for at in range(stretch.marks[0].after, end) if titles else ():
+    for at in range(stretch.marks[0].after, end) if keys else ():
         block = page.blocks[at]
-        if block.kind == "heading" and any(
-            is_only_title(title, plain(block.text)) for title in titles
-        ):
+        if block.kind == "heading" and any(is_only_title(order, key, block.text) for key in keys):
             return size_of(page.blocks, at + 1, end) > ONLY_A_REFERENCE
     return False
 
@@ -706,8 +793,8 @@ def swallowed(
         if stretch is None or stretch.next is None or parts[name].state != "found":
             continue
         first, last = places.index(wanted[name]), places.index(stretch.next)
-        skipped = [item.title for item in order[first + 1 : last]]
-        if any(first < one < last for one in missing) or holds(skipped, stretch, page):
+        skipped = [item.key for item in order[first + 1 : last]]
+        if any(first < one < last for one in missing) or holds(order, skipped, stretch, page):
             found.append(name)
     return found
 

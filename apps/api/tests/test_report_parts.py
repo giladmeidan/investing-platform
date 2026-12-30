@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from floor.sources import report_parts
 from floor.sources.company_reports import Part, SourceError
 from floor.sources.report_page import page_of
 from floor.sources.report_parts import text_of
@@ -936,3 +937,115 @@ def test_a_part_that_holds_other_items_without_their_numbers_is_not_found() -> N
     for title in ("Properties", "Description of Property"):
         only = b(title) + words("Shops")
         assert states(parts("10-K", *WHOLE[:2], only, *WHOLE[3:]))["risks"] == "not_found"
+
+
+# --- What the second reader found
+
+AFTER_RISKS = "Unregistered sales of equity securities and use of proceeds"
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        p(f"Item 2. {AFTER_RISKS}"),
+        p(f"<i>Item 2. {AFTER_RISKS}</i>"),
+        p(f"<b>Item 2.</b> {AFTER_RISKS}"),
+        f"<table><tr><td>Item 2.</td><td>{AFTER_RISKS}</td></tr></table>",
+    ],
+)
+def test_the_official_titles_in_small_letters_end_a_part(line: str) -> None:
+    found = parts(
+        "10-Q",
+        p("Item 2. Management's discussion and analysis") + words("View"),
+        p("Item 4. Controls and procedures") + words("Controls"),
+        p("Item 1A. Risk factors") + words("Risk"),
+        line + words("Sales"),
+        p("Item 6. Exhibits") + p("None."),
+    )
+    assert states(found) == {"management": "found", "risks": "found"}
+    assert found["management"].passages[-1].text.startswith("View 29.")
+    assert found["risks"].passages[-1].text.startswith("Risk 29.")
+
+
+def test_every_official_title_is_a_heading_with_and_without_its_number() -> None:
+    for order, titles in report_parts.TITLES.items():
+        for item in order:
+            if item.key not in titles:
+                continue
+            assert report_parts.is_title(titles[item.key]), item
+    line = "Directors, senior management and employees"
+    for heading in (p(f"Item 6. {line}"), b(f"Item 6. {line}")):
+        found = parts("20-F", *FOREIGN[:3], heading + words("Names"), b("Item 8. Financial info"))
+        assert found["management"].passages[-1].text.startswith("View 29.")
+
+
+@pytest.mark.parametrize(
+    "title", ["Directors, Senior Management and Employees", "Major Shareholders"]
+)
+def test_an_official_title_without_its_number_inside_a_part(title: str) -> None:
+    more = b(title) + words("Names") + b("Item 8. Financial Information") + p("None.")
+    assert states(parts("20-F", *FOREIGN[:3], more))["management"] == "not_found"
+
+
+@pytest.mark.parametrize("second", ["<td></td><td>5</td>", "<td>$</td><td>5</td>"])
+def test_a_missing_figure_does_not_take_the_one_of_the_next_year(second: str) -> None:
+    table = rows(
+        "<td></td><td>2026</td><td></td><td>2025</td><td></td>",
+        f"<td>Impaired</td><td>$</td><td></td>{second}",
+        "<td>Sales</td><td>$</td><td>9</td><td>$</td><td>8</td>",
+    )
+    five = "$5" if "$" in second else "5"
+    assert blocks(table) == [("table", f" | 2026 | 2025\nImpaired | $ | {five}\nSales | $9 | $8")]
+
+
+def test_an_empty_place_that_no_line_uses_does_not_part_a_sign_from_its_figure() -> None:
+    table = rows(
+        "<td></td><td colspan='3'>2026</td><td colspan='3'>2025</td>",
+        "<td>Sales</td><td>$</td><td></td><td>9</td><td>$</td><td></td><td>8</td>",
+    )
+    assert blocks(table) == [("table", " | 2026 | 2025\nSales | $9 | $8")]
+
+
+def test_plain_lines_that_look_back_neither_begin_a_part_again_nor_end_it() -> None:
+    again = p("Item 8. Financial Statements and Supplementary Data") + words("Middle", 2)
+    again += p("Item 1. Business") + words("Late", 60)
+    found = parts("10-K", b("Item 1. Business") + words("Early", 12) + again, *WHOLE[1:])
+    assert found["business"].passages[0].text.startswith("Early 0.")
+    assert found["business"].passages[-1].text.startswith("Late 59.")
+
+
+@pytest.mark.parametrize("heading", [b("D. Risk Factors"), p("D. Risk Factors")])
+def test_the_number_of_the_risks_on_top_of_their_pages(heading: str) -> None:
+    risks = heading + words("Early", 20) + "<hr>" + p("Item 3.D. Risk Factors") + words("Late", 20)
+    item = b("Item 3. Key Information") + p("A. Reserved") + risks
+    found = parts("20-F", item, *FOREIGN[1:])
+    assert found["risks"].passages[0].text.startswith("Early 0.")
+    assert found["risks"].passages[-1].text.startswith("Late 19.")
+
+
+def test_a_long_line_of_signs_at_the_end_of_a_page_takes_no_time() -> None:
+    begun = time.monotonic()
+    page_of(page(p(LONG) + p("|" * 30_000) + "<hr>"))
+    assert time.monotonic() - begun < 2
+
+
+def test_a_plain_line_that_names_the_next_item_and_then_another() -> None:
+    lines = p("Item 1B. Unresolved Staff Comments") + words("More", 3) + p("Item 2. Properties")
+    whole = [WHOLE[0], WHOLE[1] + lines + words("End"), *WHOLE[2:]]
+    found = parts("10-K", *whole)
+    assert found["risks"].passages[-1].text.startswith("End 29.")
+
+
+def test_a_plain_line_before_a_heading_that_stands_on_top_of_a_page() -> None:
+    line = p("Item 1A. Risk Factors") + words("Business end", 9) + "<hr>"
+    found = parts("10-K", WHOLE[0] + line, *WHOLE[1:])
+    assert found["business"].passages[-1].text.startswith("Business end 8.")
+    assert found["risks"].passages[0].text.startswith("Risk 0.")
+
+
+def test_plain_lines_that_name_the_risks_before_their_heading() -> None:
+    lines = p("Item 3.D. Risk Factors") + words("Notes", 9)
+    lines += p("Item 6. Directors, Senior Management and Employees") + words("More", 3)
+    item = b("Item 3. Key Information") + lines + b("D. Risk Factors") + words("Risk")
+    found = parts("20-F", item, *FOREIGN[1:])
+    assert found["risks"].passages[0].text.startswith("Risk 0.")

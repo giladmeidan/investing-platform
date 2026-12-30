@@ -93,7 +93,8 @@ def blocks_of(table: Table) -> list[Block]:
         or (len(rows) == 1 and sum(bool(VALUE.fullmatch(cell.text)) for cell in rows[0]) < 2)
     )
     has_long = any(cell.is_long for row in rows for cell in row)
-    columns = columns_of([glued(row) for row in rows if not lays_out])
+    filled = frozenset(cell.start for row in rows for cell in row)
+    columns = columns_of([glued(row, filled) for row in rows if not lays_out])
     found: list[Block] = []
     real: list[Row] = []
     for row in [*rows, []]:
@@ -101,7 +102,7 @@ def blocks_of(table: Table) -> list[Block]:
             real.append(row)
             continue
         if real:
-            found.append(as_table(real, columns))
+            found.append(as_table(real, columns, filled))
             real = []
         found += laid_out(row)
     return found
@@ -158,10 +159,13 @@ class Value:
     start: int
     end: int
     text: str
+    is_whole: bool = False  # made of several cells, which so are one column
 
 
-def glued(row: Row) -> list[Value]:
-    """ "$" and "%" often have cells of their own, and so has the end of a bracket."""
+def glued(row: Row, filled: frozenset[int]) -> list[Value]:
+    """ "$" and "%" often have cells of their own, and so has the end of a bracket. `filled`: where
+    any line of the table has something. An empty place there is a missing value, and what stands
+    behind it belongs to another column."""
     found: list[Value] = []
     opens = False
     for cell in row:
@@ -169,9 +173,11 @@ def glued(row: Row) -> list[Value]:
         closes = re.fullmatch(r"[)%]+|\)?\s*(pts?|bps)\.?", text)
         # In a line of titles, "%" is the title of a column.
         is_title = not (found and re.search(r"\d|^\W*[-\u2013\u2014]\W*$", found[-1].text))
-        if found and (opens or (closes and not is_title)):
+        is_far = bool(found) and not filled.isdisjoint(range(found[-1].end, cell.start))
+        opens = opens and not re.match(r"\(?[$€£¥₪]", text)
+        if found and not is_far and (opens or (closes and not is_title)):
             last = found[-1]
-            found[-1] = Value(last.start, cell.end, last.text + text)
+            found[-1] = Value(last.start, cell.end, last.text + text, True)
         else:
             found.append(Value(cell.start, cell.end, text))
         opens = bool(re.fullmatch(r"\(?[$€£¥₪]\s*\(?|\(", text))
@@ -182,8 +188,10 @@ def columns_of(rows: list[list[Value]]) -> list[tuple[int, int]]:
     """The columns a reader sees, from left to right. The page counts many more of them. A name
     that stands over several columns makes none of its own."""
     columns: list[tuple[int, int]] = []
-    widths = sorted({(one.end - one.start, one.start, one.end) for row in rows for one in row})
-    for _, start, end in widths:
+    widths = sorted(
+        {(not one.is_whole, one.end - one.start, one.start, one.end) for row in rows for one in row}
+    )
+    for _, _, start, end in widths:
         under = [one for one in columns if one[0] < end and start < one[1]]
         if len(under) > 1:
             continue
@@ -194,11 +202,11 @@ def columns_of(rows: list[list[Value]]) -> list[tuple[int, int]]:
     return sorted(columns)
 
 
-def as_table(rows: list[Row], columns: list[tuple[int, int]]) -> Block:
+def as_table(rows: list[Row], columns: list[tuple[int, int]], filled: frozenset[int]) -> Block:
     lines = []
     for row in rows:
         places = [""] * len(columns)
-        for value in glued(row):
+        for value in glued(row, filled):
             at = next(at for at, one in enumerate(columns) if value.start < one[1])
             places[at] = f"{places[at]} {value.text}".strip()
         while len(places) > 1 and not places[-1]:
