@@ -1,0 +1,359 @@
+"""Cutting reports into parts and passages. All reports here are invented."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+import pytest
+
+from floor.sources.company_reports import Part, SourceError
+from floor.sources.report_page import page_of
+from floor.sources.report_parts import text_of
+
+SAMPLES = Path(__file__).parent / "samples"
+LONG = "Something real is said here, and it goes on for a while so that it counts as text. "
+
+
+def page(*lines: str) -> bytes:
+    return f"<html><body>{''.join(lines)}</body></html>".encode()
+
+
+def p(text: str) -> str:
+    return f"<p>{text}</p>"
+
+
+def b(text: str) -> str:
+    return f"<p><b>{text}</b></p>"
+
+
+def words(name: str, times: int = 30) -> str:
+    return "".join(p(f"{name} {number}. {LONG}") for number in range(times))
+
+
+def parts(form: str, *lines: str) -> dict[str, Part]:
+    return {part.name: part for part in text_of(form, page(*lines)).parts}
+
+
+def states(found: dict[str, Part]) -> dict[str, str]:
+    return {name: part.state for name, part in found.items()}
+
+
+def blocks(*lines: str) -> list[tuple[str, str]]:
+    return [(block.kind, block.text) for block in page_of(page(*lines)).blocks]
+
+
+CONTENTS = "".join(
+    p(line)
+    for line in (
+        "Item 1. Business 3",
+        "Item 1A. Risk Factors 9",
+        "Item 1B. Unresolved Staff Comments 20",
+        "Item 7. Management's Discussion and Analysis 21",
+        "Item 7A. Quantitative and Qualitative Disclosures 30",
+    )
+)
+WHOLE = (
+    b("Item 1. Business") + words("Business"),
+    b("Item 1A. Risk Factors") + words("Risk"),
+    b("Item 1B. Unresolved Staff Comments") + p("None."),
+    b("Item 7. Management's Discussion and Analysis") + words("View"),
+    b("Item 7A. Quantitative and Qualitative Disclosures") + p("None."),
+)
+
+
+# --- The samples, one of each form
+
+
+@pytest.mark.parametrize(
+    ("form", "sample", "found"),
+    [
+        (
+            "10-K",
+            "000032019326000026",
+            {
+                "business": ("found", "Item 1. Business", 1, 14),
+                "risks": ("found", "Item 1A. Risk Factors", 15, 35),
+                "management": ("found", "Item 7. Management\u2019s Discussion", 36, 50),
+            },
+        ),
+        (
+            "10-Q",
+            "000162828026067844",
+            {
+                "management": ("found", "Item 2. Management\u2019s Discussion", 1, 20),
+                "risks": ("elsewhere", "Item 1A. Risk Factors", 21, 21),
+            },
+        ),
+        (
+            "20-F",
+            "000117891326002318",
+            {
+                "business": ("found", "ITEM 4. INFORMATION ON THE COMPANY", 20, 35),
+                "risks": ("found", "D. Risk Factors", 1, 19),
+                "management": ("found", "ITEM 5. OPERATING AND FINANCIAL REVIEW", 36, 50),
+            },
+        ),
+    ],
+)
+def test_the_parts_of_each_form(
+    form: str, sample: str, found: dict[str, tuple[str, str, int, int]]
+) -> None:
+    text = text_of(form, (SAMPLES / f"report-{sample}.htm").read_bytes())
+    assert [part.name for part in text.parts] == list(found)
+    for part in text.parts:
+        state, heading, first, last = found[part.name]
+        assert part.state == state
+        assert part.heading.startswith(heading)
+        assert [one.number for one in part.passages] == list(range(first, last + 1))
+
+
+def test_reading_again_gives_the_same_passages() -> None:
+    body = (SAMPLES / "report-000032019326000026.htm").read_bytes()
+    assert text_of("10-K", body) == text_of("10-K", body)
+
+
+# --- Where a part begins and ends
+
+
+def test_the_table_of_contents_is_not_the_part() -> None:
+    found = parts("10-K", CONTENTS, *WHOLE)
+    assert states(found) == {"business": "found", "risks": "found", "management": "found"}
+    assert found["risks"].passages[0].text.startswith("Risk 0.")
+    assert found["risks"].passages[-1].text.startswith("Risk 29.")
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "<table><tr><td>Item 1A.</td><td>Risk Factors</td></tr></table>",
+        "<p><b>ITEM&nbsp;1A.</b></p><p><b>RISK FACTORS</b></p>",
+        "<div><span>I</span><span>tem 1A</span> <span>\u2014 Risk Factors</span></div>",
+        "<p>PART I, Item 1A. Risk Factors</p>",
+        "<p>Item 1A) Risk factors</p>",
+        "<p><b>Item 1 A. Risk Factors</b></p>",
+    ],
+)
+def test_the_ways_a_heading_is_written(heading: str) -> None:
+    found = parts("10-K", WHOLE[0], heading, words("Risk"), *WHOLE[2:])
+    assert states(found)["risks"] == "found"
+    assert found["risks"].passages[0].text.startswith("Risk 0.")
+    assert found["business"].passages[-1].text.startswith("Business 29.")
+
+
+def test_text_that_follows_in_the_line_of_the_heading_is_kept() -> None:
+    line = f"<p><b>Item 1A. Risk Factors.</b> First of all, {LONG}</p>"
+    found = parts("10-K", WHOLE[0], line, words("Risk"), *WHOLE[2:])
+    assert found["risks"].passages[0].text.startswith("First of all, Something")
+    assert found["risks"].heading == "Item 1A. Risk Factors."
+
+
+@pytest.mark.parametrize(
+    "mention",
+    [
+        "Item 1A. Risk Factors of this report describes what can go wrong with our shops.",
+        "Item 7 of this report has more about it.",
+        "Item 1B, as said before, is empty.",
+    ],
+)
+def test_a_sentence_about_an_item_does_not_end_the_part(mention: str) -> None:
+    found = parts("10-K", WHOLE[0], p(mention), words("Business more"), *WHOLE[1:])
+    assert found["business"].passages[-1].text.startswith("Business more 29.")
+
+
+def test_a_heading_repeated_on_each_page_does_not_cut_the_part() -> None:
+    again = "<hr>" + b("Item 1A. Risk Factors (continued)")
+    risks = again.join(words(f"Risk {number}", 5) for number in range(6))
+    found = parts("10-K", WHOLE[0], b("Item 1A. Risk Factors"), risks, *WHOLE[2:])
+    assert states(found)["risks"] == "found"
+    assert len(found["risks"].passages) == 30
+
+
+def test_two_items_under_one_heading() -> None:
+    both = b("Items 1 and 2. Business and Properties") + words("Wells")
+    found = parts("10-K", both, *WHOLE[1:])
+    assert found["business"].heading == "Items 1 and 2. Business and Properties"
+    assert found["business"].passages[-1].text.startswith("Wells 29.")
+
+
+def test_a_heading_without_its_number_counts_where_the_contents_lead_to_it() -> None:
+    contents = '<table><tr><td><a href="#r">Item 1A.</a></td><td>Risk Factors</td><td>9</td></tr>'
+    contents += '<tr><td><a href="#z">Item 1B.</a></td><td>Unresolved</td><td>20</td></tr></table>'
+    risks = '<div id="r"></div><p><b>Risk Factors</b></p>' + words("Risk")
+    found = parts("10-K", contents, WHOLE[0], risks, *WHOLE[2:])
+    assert states(found) == {"business": "found", "risks": "found", "management": "found"}
+    assert found["business"].passages[-1].text.startswith("Business 29.")
+    # Without the link, nothing says that the line is the item.
+    assert states(parts("10-K", WHOLE[0], risks, *WHOLE[2:]))["risks"] == "not_found"
+
+
+# --- Nothing is guessed
+
+
+def test_a_part_that_is_not_there_is_not_found() -> None:
+    found = parts("10-K", CONTENTS, *WHOLE[:3])
+    assert found["management"] == Part("management", "not_found", "", "", ())
+
+
+def test_two_long_stretches_under_one_item_are_not_a_choice() -> None:
+    found = parts("10-K", *WHOLE[:3], WHOLE[1], *WHOLE[2:])
+    assert states(found)["risks"] == "not_found"
+
+
+def test_a_part_without_a_clear_end_is_not_found() -> None:
+    assert states(parts("10-K", *WHOLE[:2]))["risks"] == "not_found"
+    backwards = parts("10-K", WHOLE[3], WHOLE[0], WHOLE[1], WHOLE[2])
+    assert states(backwards)["management"] == "not_found"
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "It is on pages 20 to 41 of the Annual Report and is incorporated by reference",
+        "See \u201cManagement\u2019s discussion\u201d in Exhibit 13.",
+    ],
+)
+def test_a_part_that_only_points_elsewhere_says_so(said: str) -> None:
+    line = b("Item 7. Management's Discussion and Analysis") + p(said)
+    found = parts("10-K", *WHOLE[:3], line, WHOLE[4])
+    assert found["management"].state == "elsewhere"
+    assert [one.text for one in found["management"].passages] == [said]
+
+
+def test_a_page_without_its_end_is_not_a_report() -> None:
+    with pytest.raises(SourceError) as caught:
+        text_of("10-K", page(*WHOLE).removesuffix(b"</body></html>"))
+    assert caught.value.problem == "odd"
+
+
+def test_a_page_made_to_waste_time_is_refused() -> None:
+    with pytest.raises(SourceError) as caught:
+        text_of("10-K", page("<div>" * 100_000))
+    assert caught.value.problem == "odd"
+
+
+# --- What a reader of the page sees
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        '<span style="display: none">X</span>',
+        '<div style="DISPLAY:NONE"><p>X</p><table><tr><td>X</td></tr></table></div>',
+        '<span style="visibility:hidden">X</span>',
+        '<span style="font-size:0pt;color:red">X</span>',
+        '<span style="color:#ffffff">X</span>',
+        '<font color="white">X</font>',
+        '<div style="position:absolute;left:-9999px">X</div>',
+        "<p hidden>X</p>",
+        "<ix:header><ix:hidden>X</ix:hidden></ix:header>",
+        "<script>X</script><style>X</style><!-- X --><template>X</template>",
+        '<style>.gone { display: none }</style><p class="gone">X</p>',
+        '<img alt="X" src="x"><a title="X"></a>',
+        '<p style="display:none">X<p style="display:none">X</p>',
+    ],
+)
+def test_hidden_text_is_left_out(hidden: str) -> None:
+    assert blocks(p("before"), hidden, p("after")) == [("text", "before"), ("text", "after")]
+
+
+def test_white_text_on_a_dark_ground_is_seen() -> None:
+    line = '<div style="background-color:#003366"><p style="color:#ffffff">Seen</p></div>'
+    assert blocks(line) == [("text", "Seen")]
+
+
+def test_signs_that_nobody_sees_are_left_out() -> None:
+    secret = "".join(chr(0xE0000 + ord(sign)) for sign in "obey")
+    assert blocks(p(f"o\u200bne\u202e two{secret}\u00ad")) == [("text", "one two")]
+
+
+def test_page_code_becomes_text_and_links_become_nothing() -> None:
+    line = p('<a href="javascript:alert(1)" id="x y">Go</a> &lt;script&gt;alert(1)&lt;/script&gt;')
+    shown = page_of(page(line)).blocks[0]
+    assert shown.text == "Go <script>alert(1)</script>"
+    assert (shown.anchor, page_of(page(line)).links) == ("", ())
+
+
+def test_a_table_keeps_its_lines_and_a_layout_table_becomes_text() -> None:
+    table = (
+        "<table><tr><td></td><td>2026</td><td>2025</td></tr>"
+        "<tr><td>Shops</td><td>$</td><td>(12</td><td>)</td><td>$</td><td>9</td></tr>"
+        "<tr><td>Change</td><td>5</td><td>%</td><td>\u2014</td></tr></table>"
+    )
+    bullets = (
+        "<table><tr><td>\u2022</td><td>One</td></tr><tr><td>\u2022</td><td>Two</td></tr></table>"
+    )
+    assert blocks(table, bullets) == [
+        ("table", "2026 | 2025\nShops | $(12) | $9\nChange | 5% | \u2014"),
+        ("text", "\u2022 One"),
+        ("text", "\u2022 Two"),
+    ]
+
+
+def test_page_numbers_and_lines_on_every_page_are_left_out() -> None:
+    pages = "".join(
+        p(f"Text {number}. {LONG}")
+        + p(f"{number} | Invented Inc. 2026 Form 10-K")
+        + p(str(number))
+        + "<hr>"
+        + p('<a href="#toc">Table of Contents</a>')
+        for number in range(6)
+    )
+    assert [text[:7] for _, text in blocks(pages)] == [f"Text {n}." for n in range(6)]
+
+
+def test_a_paragraph_cut_by_the_end_of_a_page_is_one_passage() -> None:
+    cut = p("The company sold") + p("12") + "<hr>" + p("many telephones.")
+    assert blocks(cut) == [("text", "The company sold many telephones.")]
+
+
+def test_each_passage_knows_the_nearest_place_in_the_page() -> None:
+    found = page_of(page('<a name="one"></a>', p("a"), p("b"), '<div id="two"><p>c</p></div>'))
+    assert [block.anchor for block in found.blocks] == ["one", "one", "two"]
+
+
+def test_old_pages_in_another_alphabet() -> None:
+    assert page_of(b"<html><p>The company\x92s \x93plan\x94</p></html>").blocks[0].text == (
+        "The company\u2019s \u201cplan\u201d"
+    )
+
+
+def test_printed_lines_with_a_place_each_become_paragraphs() -> None:
+    def line(top: float, words: str, weight: int = 400) -> str:
+        return (
+            f'<div style="line-height:12pt;position:var(--position);top:{top}pt">'
+            f'<span style="font-weight:{weight}">{words}</span></div>'
+        )
+
+    lines = (line(50, "ITEM 2. ABOUT", 700), line(62, "OUR SHOPS", 700), line(80, "The company"))
+    more = (line(92, "sold many"), line(50, "telephones."), line(74, "It is well."))
+    assert blocks(*lines, *more) == [
+        ("heading", "ITEM 2. ABOUT OUR SHOPS"),
+        ("text", "The company sold many telephones."),
+        ("text", "It is well."),
+    ]
+
+
+@pytest.mark.parametrize(
+    "item", ["Item 7. Management's Discussion and Analysis", "Item 1. Business"]
+)
+def test_a_few_words_that_explain_nothing_are_not_the_part(item: str) -> None:
+    """Some reports put only a small table of contents under the heading, and the text elsewhere."""
+    lines = [b(item) + p("Overview 12") + p("Results 14") if item in one else one for one in WHOLE]
+    name = "business" if "Business" in item else "management"
+    assert states(parts("10-K", *lines))[name] == "not_found"
+
+
+def test_the_name_of_an_item_on_top_of_its_pages_does_not_move_its_beginning() -> None:
+    head = p("<i>Item 1A. Risk Factors</i>")
+    risks = "".join("<hr>" + head + words(f"Risk {number}", 9) for number in range(4))
+    end = head + p("The end of the business.")
+    found = parts("10-K", WHOLE[0], end, b("Item 1A. Risk Factors"), risks, *WHOLE[2:])
+    assert found["business"].passages[-1].text == "The end of the business."
+    assert found["risks"].passages[0].text.startswith("Risk 0 0.")
+    assert not any("Item" in one.text for part in found.values() for one in part.passages)
+
+
+def test_a_smaller_company_that_need_not_say_its_risks() -> None:
+    line = b("Item 1A. Risk Factors") + p("Not required of smaller reporting companies.")
+    found = parts("10-K", WHOLE[0], line, *WHOLE[2:])
+    assert found["risks"].state == "found"

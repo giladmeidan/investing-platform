@@ -211,3 +211,65 @@ def test_the_pace_holds_for_everyone_together() -> None:
 def test_the_pace_cannot_be_set_near_the_secs_limit(rate: float) -> None:
     with pytest.raises(ValueError, match="sec_requests_per_second"):
         Settings(sec_requests_per_second=rate)
+
+
+# --- The text of a report
+
+REPORT = "Archives/edgar/data/320193/000032019326000026/aapl-20260926.htm"
+
+
+def text_reader(sec: Sec, **changes: object) -> SecReports:
+    return reader(sec, sec_archive_url=f"http://127.0.0.1:{sec.server_port}", **changes)
+
+
+def report_page(handler: BaseHTTPRequestHandler) -> None:
+    body = (SAMPLES / "report-000032019326000026.htm").read_bytes()
+    send(handler, 200, gzip.compress(body), Content_Encoding="gzip")
+
+
+def test_a_report_is_asked_for_in_the_archive_with_the_contact(sec: Sec) -> None:
+    sec.reply = report_page
+    text = text_reader(sec).text("10-K", f"https://www.sec.gov/{REPORT}")
+    assert [part.state for part in text.parts] == ["found"] * 3
+    assert sec.asked == [(f"/{REPORT}", f"research-floor {CONTACT}")]
+
+
+@pytest.mark.parametrize(
+    "url",
+    [
+        "https://www.sec.gov/Archives/edgar/data/320193/000032019326000026/0000320193-26-000026-index.htm",
+        f"https://elsewhere.example/{REPORT}",
+        f"http://www.sec.gov/{REPORT}",
+        f"https://www.sec.gov/{REPORT}?x=1",
+        "https://www.sec.gov/Archives/edgar/data/1/000032019326000026/../../x.htm",
+    ],
+)
+def test_nothing_but_a_report_in_the_archive_is_asked_for(sec: Sec, url: str) -> None:
+    with pytest.raises(SourceError) as caught:
+        text_reader(sec).text("10-K", url)
+    assert (caught.value.problem, sec.asked) == ("odd", [])
+
+
+@pytest.mark.parametrize(
+    ("reply", "problem"),
+    [
+        (lambda handler: send(handler, 403), "refused"),
+        (lambda handler: send(handler, 404), "odd"),
+        (lambda handler: send(handler, 200, b"x" * 5000), "odd"),
+        (lambda handler: send(handler, 200, b"<html><p>cut"), "odd"),
+        (lambda handler: send(handler, 200, b""), "odd"),
+        (silent, "unreachable"),
+    ],
+)
+def test_a_report_that_does_not_come(sec: Sec, reply: Reply, problem: str) -> None:
+    sec.reply = reply
+    with pytest.raises(SourceError) as caught:
+        text_reader(sec, sec_report_max_bytes=4000).text("10-K", f"https://www.sec.gov/{REPORT}")
+    assert caught.value.problem == problem
+    assert CONTACT not in str(caught.value)
+    assert len(sec.asked) == 1
+
+
+def test_figures_and_texts_share_one_pace(sec: Sec) -> None:
+    source = text_reader(sec)
+    assert source.web.pace is source.archive.pace

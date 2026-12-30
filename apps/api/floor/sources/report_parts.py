@@ -1,0 +1,428 @@
+"""Finds the main parts of a report in its blocks: the business, the risks, management's view.
+
+Pure: no network, no database. A report has no fixed structure, only a fixed list of items, so a
+part begins where the item's number and its title stand together, and ends at the next item. The
+same line also stands in the table of contents and in other places. When it is not clear which
+one begins the part, or where the part ends, the part is not found. Nothing is guessed.
+"""
+
+from __future__ import annotations
+
+import re
+from collections import Counter
+from collections.abc import Iterator
+from typing import NamedTuple
+
+from floor.sources.company_reports import Part, PartName, Passage, ReportText, SourceError
+from floor.sources.report_page import Block, Link, Page, page_of
+
+# Raise this when a change here or in report_page.py can give a stored report other passages.
+# The report is then read once more, as a new edition. The old one stays, with its numbers.
+RULES = 1
+
+MANAGEMENT = r"MANAGEMENT ?'?S'? DISCUSSION|MD&A"
+RISKS = r"(CERTAIN )?RISK FACTORS"
+
+
+class Item(NamedTuple):
+    key: str
+    number: str
+    title: str  # what its title begins with
+
+
+def items(*lines: tuple[str, str, str]) -> tuple[Item, ...]:
+    return tuple(Item(*line) for line in lines)
+
+
+# In the order in which the SEC lists them in each form.
+ANNUAL = items(
+    ("1", "1", r"(DESCRIPTION OF |OUR |THE )?(COMPANY'S )?BUSINESS"),
+    ("1A", "1A", RISKS),
+    ("1B", "1B", r"UNRESOLVED"),
+    ("1C", "1C", r"CYBER ?-?SECURITY"),
+    ("2", "2", r"(DESCRIPTION OF |OUR )?PROPERT"),
+    ("3", "3", r"LEGAL"),
+    ("4", "4", r"MINE SAFETY|\(?REMOVED|\(?RESERVED|SUBMISSION"),
+    ("5", "5", r"MARKET"),
+    ("6", "6", r"\W?RESERVED|SELECTED|\W?REMOVED"),
+    ("7", "7", MANAGEMENT),
+    ("7A", "7A", r"(QUANTITATIVE|QUALITATIVE|DISCLOSURES? ABOUT MARKET)"),
+    ("8", "8", r"(CONSOLIDATED )?FINANCIAL STATEMENTS"),
+    ("9", "9", r"CHANGES IN"),
+    ("9A", "9A", r"(EVALUATION OF )?(DISCLOSURE )?CONTROLS"),
+    ("9B", "9B", r"OTHER"),
+    ("9C", "9C", r"DISCLOSURES? REGARDING"),
+    ("10", "10", r"DIRECTORS"),
+    ("11", "11", r"EXECUTIVE"),
+    ("12", "12", r"SECURITY"),
+    ("13", "13", r"CERTAIN"),
+    ("14", "14", r"PRINCIPAL"),
+    ("15", "15", r"EXHIBIT"),
+    ("16", "16", r"FORM 10-?K"),
+)
+QUARTERLY = items(
+    ("I1", "1", r"(CONDENSED |CONSOLIDATED |UNAUDITED |INTERIM )*FINANCIAL (STATEMENTS|INFO)"),
+    ("I2", "2", MANAGEMENT),
+    ("I3", "3", r"QUANTITATIVE|QUALITATIVE"),
+    ("I4", "4", r"(DISCLOSURE )?CONTROLS"),
+    ("II1", "1", r"LEGAL"),
+    ("II1A", "1A", RISKS),
+    ("II2", "2", r"UNREGISTERED|ISSUER|CHANGES IN SEC|RECENT SALES|PURCHASES|REPURCHASE"),
+    ("II3", "3", r"DEFAULT"),
+    ("II4", "4", r"MINE SAFETY|\(?REMOVED|\(?RESERVED|SUBMISSION"),
+    ("II5", "5", r"OTHER"),
+    ("II6", "6", r"EXHIBIT"),
+)
+FOREIGN = items(
+    ("1", "1", r"IDENTITY"),
+    ("2", "2", r"OFFER"),
+    ("3", "3", r"KEY INFO"),
+    ("3D", "3D", RISKS),
+    ("4", "4", r"INFORMATION (ON|ABOUT)"),
+    ("4A", "4A", r"UNRESOLVED"),
+    ("5", "5", r"OPERATING (AND|&) FINANCIAL REVIEW"),
+    ("6", "6", r"DIRECTORS"),
+    ("7", "7", r"MAJOR"),
+    ("8", "8", r"FINANCIAL INFO"),
+    ("9", "9", r"THE (OFFER|LISTING)|OFFER"),
+    ("10", "10", r"ADDITIONAL"),
+    ("11", "11", r"QUANTITATIVE|QUALITATIVE"),
+    ("12", "12", r"DESCRIPTION"),
+    ("13", "13", r"DEFAULT"),
+    ("14", "14", r"MATERIAL"),
+    ("15", "15", r"(DISCLOSURE )?CONTROLS"),
+    ("16", "16", r"\W?RESERVED"),
+    ("17", "17", r"FINANCIAL STATEMENTS|CONSOLIDATED"),
+    ("18", "18", r"FINANCIAL STATEMENTS|CONSOLIDATED"),
+    ("19", "19", r"EXHIBIT"),
+)
+
+# Which item each part is, by the form's family.
+PARTS: dict[str, tuple[tuple[Item, ...], dict[PartName, str]]] = {
+    "10-K": (ANNUAL, {"business": "1", "risks": "1A", "management": "7"}),
+    "10-Q": (QUARTERLY, {"management": "I2", "risks": "II1A"}),
+    "20-F": (FOREIGN, {"business": "4", "risks": "3D", "management": "5"}),
+}
+
+ITEM = re.compile(
+    r"(?:PART (?:IV|I{1,3})\b[ ,.:;/|-]*)?ITEMS? ?(?P<number>\d{1,2})"
+    r"(?: ?\.? ?\(?(?P<letter>[A-K])\)?(?![A-Z'&]))?"
+    r"(?P<more>(?:[ .,]*(?:AND|&|,|-)[ .]*(?:ITEM )?\d{1,2}(?: ?[A-C]\b)?)*)"
+    r"[ .:;|)-]*(?P<title>.*)"
+)
+SUB_RISKS = re.compile(rf"(?:3 ?\.? ?)?\(?D ?[.):-]+ ?{RISKS}\W*(?:\d+)?")
+AFTER_TITLE = 220  # signs that a title may have after its first words
+
+# A part this short that uses such words only says where its text is.
+ONLY_A_REFERENCE = 2_000
+REFERENCE = re.compile(
+    r"by reference|\b(see|refer to|reference is made)\b|(set forth|included|contained|presented|"
+    r"found|appears?|discussed|described|disclosed|reported|provided|information) "
+    r"(\w+ ){0,3}(in|on|under|at|within)\b|\bpages? \d",
+    re.IGNORECASE,
+)
+# And one this short is only believed when it says why there is nothing more.
+NOTHING_MORE = re.compile(
+    r"not (required|applicable)|smaller reporting|no (material )?changes?|^\W*(none|n/a)\b",
+    re.IGNORECASE,
+)
+RIVAL = 0.2  # another stretch with this part of the longest one's text could be the part too
+SMALL = 1_500
+
+
+class Mark(NamedTuple):
+    """A line that names an item."""
+
+    at: int
+    key: str
+    after: int  # the first block after the heading
+    rest: str  # text of the part that stands in the heading's own block
+    titled: bool  # it is the item's own title, not one of a section inside it
+
+
+def plain(text: str) -> str:
+    text = text.upper()
+    for signs, to in (
+        ("\u2018\u2019\u201b\u0060\u00b4\u02bc", "'"),
+        ("\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2022\u00b7", "-"),
+    ):
+        for sign in signs:
+            text = text.replace(sign, to)
+    return text
+
+
+def family_of(form: str) -> str | None:
+    base = form.removesuffix("/A")
+    if base in ("10-K", "10-KT", "10-K405"):
+        return "10-K"
+    if base in ("10-Q", "10-QT"):
+        return "10-Q"
+    return "20-F" if base == "20-F" else None
+
+
+def named(text: str, order: tuple[Item, ...]) -> tuple[str, str, bool, int] | None:
+    """The item a line names: its key, its title as written, whether it is the item's own title,
+    and where the title begins. An empty title: the line has only the number."""
+    upper = plain(text)
+    if len(upper) != len(text):  # a letter whose capital is two letters
+        return None
+    found = ITEM.match(upper)
+    if not found:
+        return None
+    number, letter, title = found["number"], found["letter"] or "", found["title"]
+    begins = found.start("title")
+    own = [item for item in order if item.number == number + letter]
+    if not own and letter:
+        # A section of an item, such as 4.B or 5.A of form 20-F.
+        inside = [item for item in order if item.number == number]
+        if order is FOREIGN and inside and len(text) < 150:
+            return inside[0].key, text[begins:], False, begins
+        return None
+    if not title:
+        return (own[0].key if len(own) == 1 else f"?{number}{letter}"), "", True, begins
+    for item in own:
+        if re.match(item.title, title):
+            return item.key, text[begins:], True, begins
+    return None
+
+
+def marks_of(page: Page, order: tuple[Item, ...]) -> tuple[list[Mark], set[int]]:
+    """The headings of the items, and the lines that only repeat one on top of a page."""
+    found: dict[int, Mark] = {}
+    blocks = page.blocks
+    at = 0
+    while at < len(blocks):
+        mark = mark_at(blocks, at, order)
+        if mark:
+            found[at] = mark
+            at = max(mark.after, at + 1)
+        else:
+            at += 1
+    for mark in linked(page, order):
+        if not any(place in found for place in range(mark.at - 2, mark.at + 3)):
+            found[mark.at] = mark
+    heads = page_heads(list(found.values()), blocks)
+    marks = [found[at] for at in sorted(found) if at not in heads]
+    return with_risks(marks, blocks, order), heads
+
+
+PAGE_HEADS = 3
+
+
+def page_heads(marks: list[Mark], blocks: tuple[Block, ...]) -> set[int]:
+    """A thin line with the item's name on top of its pages can stand above the end of the item
+    before. Where the item also has a heading in bold, only that counts."""
+    bold = {mark.key for mark in marks if blocks[mark.at].bold}
+    thin = [mark for mark in marks if not blocks[mark.at].bold]
+    often = Counter(mark.key for mark in thin)
+    return {mark.at for mark in thin if mark.key in bold and often[mark.key] >= PAGE_HEADS}
+
+
+def mark_at(blocks: tuple[Block, ...], at: int, order: tuple[Item, ...]) -> Mark | None:
+    block = blocks[at]
+    if block.kind == "table":
+        return None
+    name = named(block.text, order)
+    if name is None:
+        return None
+    key, title, titled, begins = name
+    if title:
+        rest = after_title(block, begins, titled)
+        return None if rest is None else Mark(at, key, at + 1, rest, titled)
+    # Only the number. The title has to come right after it.
+    if at + 1 == len(blocks) or blocks[at + 1].kind == "table":
+        return None
+    following = blocks[at + 1]
+    numbers = {item.key for item in order if item.key == key or f"?{item.number}" == key}
+    for item in order:
+        if item.key in numbers and re.match(item.title, plain(following.text)):
+            rest = after_title(following, 0, True)
+            return None if rest is None else Mark(at, item.key, at + 2, rest, True)
+    return None
+
+
+# The words that titles of items have without a capital, beside their first ones.
+TITLE_WORDS = frozenset(
+    "about accountants accounting affiliates analysis and business changes comments company "
+    "condition consolidated continued data disagreements disclosure disclosures discussion equity "
+    "factors financial holders information issuer legal management market matters of on operations "
+    "or proceedings properties prospects purchases qualitative quantitative registrant's related "
+    "results review reviews risk securities security staff statements stockholder's stockholders "
+    "supplementary the to unregistered with".split()
+)
+
+
+def after_title(block: Block, begins: int, titled: bool) -> str | None:
+    """The text behind the title in the same block; None when the line is a sentence that only
+    mentions the item."""
+    title = block.text[begins:]
+    if len(title) <= AFTER_TITLE and is_title(title):
+        return ""
+    if not titled:
+        return None
+    # A heading that runs on into its text: the heading is bold, or in capitals, or a sentence.
+    if begins < block.bold < len(block.text) and is_title(block.text[begins : block.bold]):
+        return block.text[block.bold :].lstrip(" .:-\u2013\u2014")
+    if found := re.match(r"[^a-z]{8,}(?=[A-Z][a-z]|[A-Z] )", title):
+        return title[found.end() :].strip()
+    found = re.match(r"([^.\u2013\u2014]{4,150})(\.| [\u2013\u2014])\s*(?=[A-Z\u201c\"])", title)
+    if found and is_title(found[1]):
+        return title[found.end() :].strip()
+    return None
+
+
+def is_title(text: str) -> bool:
+    """ "Risk Factors for a discussion of ..." only mentions the item."""
+    small = re.findall(r"(?<![\w'])[a-z][a-z']*", text.replace("\u2019", "'"))
+    return all(word in TITLE_WORDS for word in small)
+
+
+def linked(page: Page, order: tuple[Item, ...]) -> Iterator[Mark]:
+    """Where the table of contents says an item begins, and its title is really there, although
+    without the item's number."""
+    at_place: dict[str, int] = {}
+    for at, block in enumerate(page.blocks):
+        for place in block.places:
+            at_place.setdefault(place, at)
+    for link in page.links:
+        name = named_in(link, order)
+        start = at_place.get(link.to)
+        if name is None or start is None or start <= link.block:
+            continue
+        for at in range(start, min(start + 3, len(page.blocks))):
+            block = page.blocks[at]
+            if block.kind != "heading":
+                continue
+            title = next(item.title for item in order if item.key == name)
+            if re.match(title, plain(block.text)):
+                yield Mark(at, name, at + 1, "", True)
+                break
+
+
+def named_in(link: Link, order: tuple[Item, ...]) -> str | None:
+    name = named(link.row, order)
+    return name[0] if name and name[1] and name[2] else None
+
+
+def with_risks(marks: list[Mark], blocks: tuple[Block, ...], order: tuple[Item, ...]) -> list[Mark]:
+    """In form 20-F the risks are the last section of item 3, often without the item's number."""
+    if order is not FOREIGN:
+        return marks
+    found = list(marks)
+    for mark, following in zip(marks, marks[1:], strict=False):
+        if mark.key != "3":
+            continue
+        lines = [
+            (at, plain(blocks[at].text))
+            for at in range(mark.after, following.at)
+            if blocks[at].kind != "table" and len(blocks[at].text) <= 100
+        ]
+        lettered = [at for at, text in lines if SUB_RISKS.fullmatch(text)]
+        unlettered = [at for at, text in lines if re.fullmatch(rf"{RISKS}\W*", text)]
+        # Without its letter, only a line that stands there once is surely the heading.
+        if lettered or len(unlettered) == 1:
+            at = (lettered or unlettered)[0]
+            found.append(Mark(at, "3D", at + 1, "", True))
+    return sorted(found, key=lambda one: one.at)
+
+
+class Stretch(NamedTuple):
+    """From an item's heading to the next item's."""
+
+    key: str
+    marks: tuple[Mark, ...]
+    end: int
+    next: str | None
+    size: int
+
+
+def stretches_of(marks: list[Mark], blocks: tuple[Block, ...]) -> list[Stretch]:
+    groups: list[list[Mark]] = []
+    for mark in marks:
+        if groups and groups[-1][0].key == mark.key:
+            groups[-1].append(mark)
+        else:
+            groups.append([mark])
+    found = []
+    for place, group in enumerate(groups):
+        following = groups[place + 1][0] if place + 1 < len(groups) else None
+        end = following.at if following else len(blocks)
+        size = sum(len(one.text) for one in blocks[group[0].after : end]) + len(group[0].rest)
+        found.append(
+            Stretch(group[0].key, tuple(group), end, following.key if following else None, size)
+        )
+    return found
+
+
+def chosen(stretches: list[Stretch], key: str, order: tuple[Item, ...]) -> Stretch | None:
+    """The one that is clearly the part itself, with a clear end."""
+    mine = sorted((one for one in stretches if one.key == key), key=lambda one: -one.size)
+    if not mine:
+        return None
+    best = mine[0]
+    if any(one.size > max(SMALL, best.size * RIVAL) for one in mine[1:]):
+        return None
+    keys = [item.key for item in order]
+    if best.next is None or keys.index(best.next) <= keys.index(key):
+        return None
+    return best
+
+
+def part_of(
+    name: PartName, stretch: Stretch | None, blocks: tuple[Block, ...], heads: set[int], number: int
+) -> Part:
+    if stretch is None:
+        return Part(name, "not_found", "", "", ())
+    first = stretch.marks[0]
+    headings = {at for mark in stretch.marks if mark.titled for at in range(mark.at, mark.after)}
+    rests = {mark.at: mark.rest for mark in stretch.marks if mark.rest}
+    passages: list[Passage] = []
+    for at in range(first.at, stretch.end):
+        block = blocks[at]
+        kind, text = block.kind, block.text
+        if at in heads:
+            continue
+        if at in headings:
+            if at not in rests:
+                continue
+            kind, text = "text", rests[at]
+        passages.append(Passage(number + len(passages), kind, text, block.anchor))
+    heading = " ".join(blocks[at].text for at in range(first.at, first.after))
+    if first.rest:
+        heading = heading.removesuffix(first.rest).strip()
+    if not passages:
+        return Part(name, "not_found", "", "", ())
+    size = sum(len(one.text) for one in passages)
+    said = " ".join(one.text for one in passages)
+    is_short = size < ONLY_A_REFERENCE
+    is_reference = is_short and REFERENCE.search(said)
+    if is_short and not is_reference and not NOTHING_MORE.search(said):
+        return Part(name, "not_found", "", "", ())
+    return Part(
+        *(name, "elsewhere" if is_reference else "found", heading),
+        *(blocks[first.at].anchor, tuple(passages)),
+    )
+
+
+def text_of(form: str, body: bytes) -> ReportText:
+    """The parts of one report. Raises SourceError for a page that is not a whole report."""
+    family = family_of(form)
+    if family is None:
+        raise ValueError(f"no rules for form {form}")
+    try:
+        page = page_of(body)
+    except ValueError as error:
+        raise SourceError("odd", f"the report's page: {error}") from None
+    if not page.whole:
+        raise SourceError("odd", "the report's page has no end")
+    order, wanted = PARTS[family]
+    marks, heads = marks_of(page, order)
+    stretches = stretches_of(marks, page.blocks)
+    picked = {name: chosen(stretches, key, order) for name, key in wanted.items()}
+    parts: dict[PartName, Part] = {}
+    number = 1
+    # Numbered in the order of the report.
+    for name in sorted(picked, key=lambda one: (s := picked[one]) and s.marks[0].at or 0):
+        parts[name] = part_of(name, picked[name], page.blocks, heads, number)
+        number += len(parts[name].passages)
+    return ReportText(RULES, sum(len(b.text) for b in page.blocks), tuple(parts[n] for n in wanted))

@@ -28,6 +28,9 @@ class Settings(BaseSettings):
     # For one request; a reading is two. One that stops half-way can take twice as long.
     sec_timeout_seconds: float = 20
     sec_max_bytes: int = 100_000_000
+    # Where the reports themselves are, and the most that the page of one may hold.
+    sec_archive_url: str = "https://www.sec.gov"
+    sec_report_max_bytes: int = Field(default=60_000_000, gt=0)
     # A folder with sample answers to read instead of the SEC. For tests only.
     sec_samples: str = ""
 

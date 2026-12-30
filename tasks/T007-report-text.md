@@ -4,7 +4,7 @@ title: Read a report's main parts inside the app
 phase: 2
 track: full
 depends: T006
-status: todo
+status: building
 branch: task/T007-report-text
 pr:
 done:

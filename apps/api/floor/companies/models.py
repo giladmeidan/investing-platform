@@ -196,3 +196,65 @@ class NewsReading(Base):
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last success
     tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     problem: Mapped[str | None] = mapped_column(Text)  # of the last try; empty when it worked
+
+
+class ReportText(Base):
+    """The text of one report, as one edition of our reading rules cut it. Never changed and
+    never deleted, so that a number in it always means the same passage."""
+
+    __tablename__ = "report_texts"
+    __table_args__ = (UniqueConstraint("report_id", "rules"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    report_id: Mapped[int] = mapped_column(ForeignKey("reports.id"))
+    rules: Mapped[int]
+    characters: Mapped[int]  # of the whole report
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    report: Mapped[Report] = relationship(lazy="joined", innerjoin=True)
+
+
+class ReportPart(Base):
+    """Business, risks or management's view: found, only a reference, or not found."""
+
+    __tablename__ = "report_parts"
+    __table_args__ = (
+        CheckConstraint("name IN ('business', 'risks', 'management')", name="report_parts_name"),
+        CheckConstraint("state IN ('found', 'elsewhere', 'not_found')", name="report_parts_state"),
+        UniqueConstraint("text_id", "name"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    text_id: Mapped[int] = mapped_column(ForeignKey("report_texts.id"))
+    name: Mapped[str] = mapped_column(Text)
+    state: Mapped[str] = mapped_column(Text)
+    heading: Mapped[str] = mapped_column(Text)  # as the report has it
+    anchor: Mapped[str] = mapped_column(Text)
+
+
+class ReportPassage(Base):
+    """A heading, a paragraph or a table of a part."""
+
+    __tablename__ = "report_passages"
+    __table_args__ = (
+        CheckConstraint("number > 0", name="report_passages_number"),
+        CheckConstraint("kind IN ('heading', 'text', 'table')", name="report_passages_kind"),
+        Index("report_passages_part", "part_id", "number"),
+    )
+
+    text_id: Mapped[int] = mapped_column(ForeignKey("report_texts.id"), primary_key=True)
+    number: Mapped[int] = mapped_column(primary_key=True)
+    part_id: Mapped[int] = mapped_column(ForeignKey("report_parts.id"))
+    kind: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    anchor: Mapped[str] = mapped_column(Text)  # the nearest named place in the report's page
+
+
+class ReportTextTry(Base):
+    """How the last reading of one report's text went."""
+
+    __tablename__ = "report_text_tries"
+
+    report_id: Mapped[int] = mapped_column(ForeignKey("reports.id"), primary_key=True)
+    tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    problem: Mapped[str | None] = mapped_column(Text)  # empty when it worked

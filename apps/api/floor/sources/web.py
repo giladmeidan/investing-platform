@@ -51,11 +51,11 @@ class Pace:
 
 
 class Web:
-    def __init__(self, url: str, per_second: float, seconds: float, max_bytes: int) -> None:
+    def __init__(self, url: str, pace: Pace, seconds: float, max_bytes: int) -> None:
         self.url = url
         self.seconds = seconds
         self.max_bytes = max_bytes
-        self.pace = Pace(per_second)
+        self.pace = pace
         self.opener = urllib.request.build_opener(NoRedirects)
 
     def get(self, path: str, user_agent: str) -> bytes | None:

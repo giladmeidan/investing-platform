@@ -14,7 +14,7 @@ from zoneinfo import ZoneInfo
 
 from floor.core.settings import Settings
 from floor.sources.prices import Close, History, PriceError, Prices
-from floor.sources.web import Web, WebError
+from floor.sources.web import Pace, Web, WebError
 from floor.sources.yahoo_answers import history_of
 
 CHART = "v8/finance/chart/{}?range=5y&interval=1d&events=split"
@@ -39,7 +39,7 @@ class YahooPrices:
         self.now = now
         self.web = Web(
             settings.prices_url,
-            settings.prices_requests_per_second,
+            Pace(settings.prices_requests_per_second),
             settings.prices_timeout_seconds,
             settings.prices_max_bytes,
         )
