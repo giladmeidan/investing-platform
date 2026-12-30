@@ -27,22 +27,22 @@ Approved by the owner on 30 December 2026. The tasks are T006 to T010 in `tasks/
 
 ## The cost estimate, and what it rests on
 
-**The lengths are measured (T007, 30 December 2026)**, on 127 real reports read on the owner's Mac. They count the three parts of an annual report and the two of a quarterly one, not the whole report. Twelve were counted with the free token counter, which gave 3.0 to 3.4 characters per token. The others are worked out with its median, 3.19.
+**The lengths are measured (T007, 30 December 2026)**, on 207 real reports read on the owner's Mac. They count the three parts of an annual report and the two of a quarterly one, not the whole report. Twelve were counted with the free token counter, which gave 3.0 to 3.4 characters per token. The others are worked out with its median, 3.19.
 
 | Tokens in the parts of one report | Smallest | Half are below | 9 of 10 are below | Largest |
 |---|---|---|---|---|
-| Annual, form 10-K | 16,000 | 62,000 | 109,000 | 148,000 |
-| Annual, form 20-F | 19,000 | 65,000 | 121,000 | 223,000 |
+| Annual, form 10-K | 16,000 | 62,000 | 109,000 | 186,000 |
+| Annual, form 20-F | 19,000 | 65,000 | 121,000 | 241,000 |
 | Quarterly, form 10-Q | 3,000 | 21,000 | 49,000 | 87,000 |
 
-Only reports with all parts found are counted. One bank whose management part was not found has about 90,000 tokens in that part alone.
+Only reports with all parts found are counted. The first three columns come from the first 127, the largest from all. One bank whose management part was not found has about 90,000 tokens in that part alone.
 
-**What it changes:** the plan assumed 170,000 tokens to read for a file. A usual company has about half of that, and the largest seen about 240,000. The cost hardly moves, because reading with Haiku is cheap and most of the cost is Sonnet's writing. The tokens out, and Sonnet's tokens in, are still assumed: T008 measures them. Pieces under 100,000 are still needed, since a tenth of the annual reports is longer.
+**What it changes:** the plan assumed 170,000 tokens to read for a file. A usual company has about half of that, and the largest pair seen would have about 270,000. The cost hardly moves, because reading with Haiku is cheap and most of the cost is Sonnet's writing. The tokens out, and Sonnet's tokens in, are still assumed: T008 measures them. Pieces under 100,000 are still needed, since a tenth of the annual reports is longer.
 
 | One company file, both reports | Haiku, tokens in / out | Sonnet, tokens in / out | Cost, USD |
 |---|---|---|---|
 | Usual length, passes the first time | 95,000 / 12,000, in pieces under 100,000 | 30,000 / 8,000 | 0.16 |
 | Usual length, with its one revision | 115,000 / 17,000 | 65,000 / 14,000 | 0.29 |
-| The longest seen, with a revision | 270,000 / 35,000 | 120,000 / 20,000 | 0.48 |
+| The longest seen, with a revision | 300,000 / 38,000 | 120,000 / 20,000 | 0.49 |
 
 Tokens in include passage numbers and instructions, assumed at a tenth. Output includes thinking. One run is stopped at 0.50.
