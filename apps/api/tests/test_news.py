@@ -71,6 +71,7 @@ def test_web_links_stay_as_they_are(url: str) -> None:
         "https://[example.com/news",
         "https://example.com:port/news",
         "https://example.com/a b",
+        "https://evil.example\\.example.com/",
         " https://example.com/a",
         "https://exam\tple.com/a",
         "https://example.com/a\u202e",

@@ -170,7 +170,7 @@ class NewsStory(Base):
     __table_args__ = (
         # The database itself refuses anything but a web link without a user name.
         CheckConstraint(
-            "url ~* '^https?://[^/?#@:][^/?#@]*([/?#]|$)' AND url !~ '[[:space:][:cntrl:]]'",
+            "url ~* '^https?://[^/?#@:][^/?#@]*([/?#]|$)' AND url !~ '[[:space:][:cntrl:]\\\\]'",
             name="news_url",
         ),
         UniqueConstraint("company_id", "url"),

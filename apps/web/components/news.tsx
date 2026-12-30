@@ -36,7 +36,12 @@ export function News({ news }: { news: Data }) {
       )}
       {stories.length > 0 ? (
         <>
-          <ul className="max-w-[80ch] space-y-3 px-4 pt-1 pb-4 text-sm wrap-anywhere sm:px-6">
+          <p className="max-w-[80ch] px-4 pb-3 text-xs text-dim sm:px-6">
+            {reading?.source} chooses the stories for this ticker. Some only mention the
+            company, and some can be about another one with a similar name or ticker: for
+            a few companies, most of them.
+          </p>
+          <ul className="max-w-[80ch] space-y-3 px-4 pt-1 pb-5 text-sm wrap-anywhere sm:px-6">
             {stories.map((story) => (
               <li key={story.url}>
                 <a
@@ -54,10 +59,6 @@ export function News({ news }: { news: Data }) {
               </li>
             ))}
           </ul>
-          <p className="max-w-[80ch] px-4 pb-5 text-xs text-dim sm:px-6">
-            {reading?.source} chooses the stories for this ticker. Some only mention the
-            company, and a few can be about another one with a similar name.
-          </p>
         </>
       ) : (
         <p className="px-4 pt-1 pb-5 text-sm text-dim sm:px-6">

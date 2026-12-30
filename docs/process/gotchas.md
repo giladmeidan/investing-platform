@@ -26,7 +26,7 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 
 - **Yahoo's news feed answers for an unknown ticker too,** with a title that names none. A known one without stories keeps its name in the title.
 - **Yahoo's news feed holds about 20 stories,** in no order. For the largest companies that is a few hours, so days without a refresh leave a gap.
-- **Some stories in it are about another company with a similar name.** Among the latest headlines of 151 Tel Aviv companies, at least two had some (Electra, Zur Shamir).
+- **Some stories in it are about another company with a similar name or ticker,** in both markets, and for a few companies most of them: 16 of 18 for Electra in Tel Aviv, the only one for Zur Shamir. Cognyte in New York (CGNT) gets a company with that ticker in Toronto.
 
 ## Machine
 

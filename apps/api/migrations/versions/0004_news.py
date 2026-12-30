@@ -35,7 +35,7 @@ def upgrade() -> None:
         moment("published_at"),
         moment("read_at"),
         sa.CheckConstraint(
-            "url ~* '^https?://[^/?#@:][^/?#@]*([/?#]|$)' AND url !~ '[[:space:][:cntrl:]]'",
+            "url ~* '^https?://[^/?#@:][^/?#@]*([/?#]|$)' AND url !~ '[[:space:][:cntrl:]\\\\]'",
             name="news_url",
         ),
         sa.UniqueConstraint("company_id", "url"),

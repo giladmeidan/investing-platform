@@ -68,7 +68,8 @@ def text_of(value: str, length: int) -> str:
 
 def is_web_link(url: str, most_bytes: int) -> bool:
     """`http` or `https` with a host, no user name, no spaces or signs that cannot be seen."""
-    if not url.isprintable() or " " in url or len(url.encode()) > most_bytes:
+    # A browser reads a backslash as a slash, so the site would not be the one we name.
+    if not url.isprintable() or " " in url or "\\" in url or len(url.encode()) > most_bytes:
         return False
     try:
         parts = urlsplit(url)

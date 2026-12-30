@@ -172,6 +172,7 @@ def test_another_source_is_a_new_start(client: TestClient, fake: Fake, engine: E
     "url",
     [
         "javascript:alert(1)",
+        "https://evil.example\\.example.com/",
         "javascript://example.com/%0aalert(1)",
         "data:text/html,x",
         "ftp://example.com/a",

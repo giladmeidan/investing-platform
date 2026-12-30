@@ -30,7 +30,9 @@ Only free data is allowed. Checked on 30 December 2026 with single requests:
 
 Tried on 368 tickers: 2,760 stories, each with a time and a usable link, none twice. 49 tickers were unknown, which the feed shows by a title without a name. 29 of 29 links to Yahoo's own pages opened; those to other sites could not be tried from the cloud machine.
 
-**Yahoo files some stories under the wrong company**, by a similar name: Electra in Tel Aviv gets an aircraft maker, a refinery and a drug company of that name. The feed gives nothing by which code could tell, so the page says it. The example companies had none.
+**Yahoo's terms are not clear-cut for a program.** Beside the clause that allows showing its feeds stands the general ban on automated reading without permission, with no exception for feeds. Yahoo may also end a feed, or tell anyone to stop using it, at any time. We use it because a feed is made to be read by programs, for one person, a few times a day. If Yahoo objects, we stop.
+
+**Yahoo files some stories under the wrong company**, by a similar name or ticker, and for a few companies most of them. Electra in Tel Aviv gets an aircraft maker, a refinery and a drug company of that name (16 of 18 stories); Cognyte in New York gets a company with its ticker in Toronto. The feed gives nothing by which code could tell, so the page says it. The example companies had none.
 
 ## Consequences
 Good: no cost, and a source can be replaced in one place.
@@ -41,4 +43,4 @@ Bad: prices rest on an unofficial source. The news feed names no publisher, so t
 - **Reading exchange web pages.** Fragile, and the terms are unclear.
 
 ## Revisit when
-Prices fail for more than two trading days, or the owner allows a paid source. Before an agent reads the headlines (phase 2): the feed's terms are about showing them. When the news of Tel Aviv companies is too thin: Google News.
+Prices fail for more than two trading days, or the owner allows a paid source. Before an agent reads the headlines (phase 2): the feed's terms are about showing them. When Yahoo ends the feed or objects. When the news of Tel Aviv companies is too thin: Google News.

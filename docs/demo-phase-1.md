@@ -61,6 +61,6 @@ Open [pull request 3](https://github.com/giladmeidan/investing-platform/pull/3).
 | Open without the internet, with the last data and its date | 5 |
 | Stop a merge when a check fails | 6 |
 
-**Known gaps:** quarterly cash flow is often missing after the first quarter. A few companies name a figure in a way the app does not know, and it then says "not found". News of Tel Aviv companies is thin, and Yahoo sometimes files a story under a company with a similar name.
+**Known gaps:** quarterly cash flow is often missing after the first quarter. A few companies name a figure in a way the app does not know, and it then says "not found". News of Tel Aviv companies is thin, and Yahoo files some stories under a company with a similar name or ticker: for a few companies, most of them.
 
 `make stop` stops the app and keeps the data.

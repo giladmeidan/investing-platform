@@ -76,7 +76,7 @@ Choices the design left open:
 - The failure line moved to `components/failed.tsx`, for prices and news.
 - Changed tests: `test_the_whole_list` and two in `api.test.ts` now also expect the news requests.
 
-**Step 2.** Seven free sources compared, 368 tickers tried: ADR-004. Chosen: Yahoo's RSS feed by ticker, `sources/yahoo_news.py`; `NoNews` is gone. A fourth problem, `unknown_ticker`. The feed names no publisher, so the link's site stands for it. Yahoo files some stories under a namesake (Electra, Zur Shamir); the page says so. `make refresh` goes on after a refusal, as for prices. A news reading takes at most about 40 seconds, inside `REFRESH_TIMEOUT_MS`. On the final code: 376 unit, 28 web, 69 database and 13 browser tests pass. Step 1 results:
+**Step 2.** Seven free sources compared, 368 tickers tried: ADR-004. Chosen: Yahoo's RSS feed by ticker, `sources/yahoo_news.py`; `NoNews` is gone. A fourth problem, `unknown_ticker`. The feed names no publisher, so the link's site stands for it. Yahoo files some stories under a namesake (Electra, Zur Shamir); the page says so. `make refresh` goes on after a refusal, as for prices. A news reading takes at most about 40 seconds, inside `REFRESH_TIMEOUT_MS`. On the final code: 377 unit, 28 web, 70 database and 13 browser tests pass. Step 1 results:
 
 ```
 $ make format-check lint types api-types-check tasks private secrets   -> all exit 0
@@ -161,7 +161,8 @@ Definition of done: each criterion seen (limits above). `verify` green on 19714e
 
 Each company page shows its headlines of the last 90 days, newest first, from Yahoo Finance's RSS feed. Refresh and `make refresh` read them. No account, no key, no cost.
 
-- **Known limits:** the feed holds about 20 stories, so the largest companies need a daily refresh. News of Tel Aviv companies is thin. Yahoo files some stories under a namesake, and the page says so. No publisher in the feed, so the page shows the link's site.
-- **After the verification,** only the demo guide and the handoff changed, for the points it lists. The one refresh that printed 11 lines did not happen again in six more, two of them right after a restart. It stays unexplained.
+- **Known limits:** the feed holds about 20 stories, so the largest companies need a daily refresh. News of Tel Aviv companies is thin. Yahoo files some stories under a namesake, for a few companies most of them, and the page says so. No publisher in the feed, so the page shows the link's site.
+- **After the verification:** the demo guide and the handoff, for the points it lists. Then four fixes from the separate reader: the sentence about namesakes is stronger and above the list, a link with a backslash is refused (by the database too), ADR-004 has the rest of Yahoo's terms, and one line in `LATER.md`.
+- **The refresh with 11 "updated":** one line said something else, and which one is not known. The reader made each request fail in turn: each time a line said so and the exit code was 1, so no company is skipped silently.
 - **Put off (`LATER.md`):** Google News for Tel Aviv, and hiding stories about a namesake.
 - **Learned:** counts in a document are computed, not remembered; two in the first draft of ADR-004 were wrong.
