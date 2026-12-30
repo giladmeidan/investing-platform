@@ -86,5 +86,84 @@ $ make journey                         15 passed (29.1s)
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
 
+Verified 30 December 2026 on the running app (`make start`, separate Compose project, ports 3161/8161, removed afterwards). No key and no request to api.anthropic.com. "Imitated" means a small local server in the API container, reached with `docker compose exec -e ANTHROPIC_URL=...`, and a planted invented key that it received and echoed back in its errors. `ai-check` below is `python -m floor.ai_check` in the container. What real Anthropic answers is not shown by any of this.
+
+AC1: met. The highest cost is reserved first; without room nothing leaves.
+```
+ai-check while the imitated answer waits:   95|open|0.0005511000|          (id|state|cost|input_tokens)
+AI_ONE_RUN_USD=0.0004    "The limit for one run leaves no room..."    requests received: 0
+AI_TEST_MONTH_USD=0.08   "This month's limit leaves no room..." (0.083026 spent)    requests received: 0
+AI_ONE_RUN_USD=0.00052   refused; received only: ok /v1/messages/count_tokens   (the free count, as the build log says)
+```
+AC2: met. 12 processes started at the same second, each answer 8 s in flight.
+```
+month, room for 3 (three rounds, each):   3 paid / 9 refused: month_limit
+one run id, limit 0.0012, room for 2:     2 paid / 10 refused: run_limit
+ answered |  2 | 0.0001160000
+ stopped  | 10 | 0.0000000000
+```
+AC3: met against imitated token counts. Prices compared with a second reading of platform.claude.com/docs/en/about-claude/pricing: Haiku 0.10/0.50, over 100,000 tokens 0.50/2.50; Sonnet 5.6 2/10. They match.
+```
+95|open|0.0005511000|      ->  95|answered|0.0000580000|480
+ 16 | answered | 0.0750500000 |  150000 | 20          (the higher price)
+cost 100000 0.01001        cost 100001 0.0500505
+highest 90000 0.0095       highest 90001 0.0475005
+```
+AC4: met. Time-out, lost connection, 500 and a killed app stay at the highest cost. One POST per call, so no retry.
+```
+No answer. The answer did not arrive. The call may have been paid for.    (AI_TIMEOUT_SECONDS=2)
+This call: 0.000551 USD (the highest it can have been).
+429 /v1/messages/count_tokens, 429 /v1/messages, 500 /v1/messages/count_tokens, 500 /v1/messages
+`docker compose kill api` in mid-call, then up:   98 | open | 0.0005511000 |  |
+GET /activity (AI_TIMEOUT_SECONDS=5, 16 s later): 'state': 'unknown', 'cost': '0.0005511000', 'highest': True
+```
+AC5: met. No key: pages /today, /activity, /companies answer 200; `ai_calls` empty.
+```
+$ make ai-check
+AI is off, because there is no key.
+Add this line to the file .env, with the key from the Claude Console, then run make start:
+  FLOOR_ANTHROPIC_API_KEY=<your key>
+screen: AI is off, because there is no key. Everything else works as before. To turn it on, ...
+```
+AC6: met, with an imitated server. 50 requests carried the planted key; it echoed it in error texts, answer texts and a broken 200. Searched after that, with `LOG_LEVEL=DEBUG` runs and `--record` among them:
+```
+ai-check output: 0    app log lines at DEBUG: 0    recording output: 0    docker compose logs: 0
+pg_dump of the database: 0    GET /activity (API): 0    /activity page: 0    openapi.json: 0
+a key with a space: AI is off, because the key in .env has a space or a sign that no key has.
+```
+AC7: met against imitated answers (the form of each is the SDK's and the code's idea of Anthropic's, not a captured one).
+```
+refusal   The model refused to answer.                                        0.000058
+cut off   The answer was longer than allowed and was cut off, ...             0.000058
+schema    The answer did not have the form we asked for, ...                  0.000058
+401       Anthropic refused the key. It may be mistyped, expired or ...       0 (nothing paid)
+429       Anthropic said that we ask too much at once. ...                    0
+500, 529  Anthropic had a fault. The call may have been paid for.             0.000551
+Console limit (400 with its words; 429 enforced_spend_limit_reached)
+          The spending limit set in the Claude Console is reached.            0
+credit    There is no credit left in the Claude Console, or its payment ...   0
+```
+One gap: a 429 with `contract_spend_limit_reached` (also a type in the SDK) says "ask too much at once. Try again in a few minutes", not that a spend limit is reached. It is for contract customers; cost 0 is right.
+
+AC8: unverified. It needs the owner's key on their Mac, and the Console to compare. Also only that call can show that Anthropic accepts our request (the SDK, 2.25, sends the key as `Authorization: Bearer`) and `inference_geo`. No real recording exists yet.
+
+AC9: met, with the invented model (`FLOOR_AI_INVENTED=true`), the limit set as a shell variable that Compose reads like `.env`.
+```
+FLOOR_AI_TEST_MONTH_USD=3: make ai-check  ->  The call worked: an invented model answered.
+FLOOR_AI_TEST_MONTH_USD=0: make start, make ai-check
+No answer. This month's limit leaves no room for the call, so it was not made.
+ 100 | stopped  | 0.0000000000 | month_limit
+screen: Testing under $0.01 of $0.00 / The limit is 0, so no call is made. / Not made
+```
+
+Tried beyond the brief:
+- A limit mistyped in `.env` (`0,5` or `-1`): `make start` stops with "Input should be a valid decimal" (or "greater than or equal to 0"), under a Python traceback, then "Not started, and nothing was changed". The app already running stays up with the OLD limit: someone who meant to lower it must read that.
+- Calls a month old (dates moved in the throw-away database): both totals show $0.00 of the new month, the calls stay listed with their dates.
+- Database stopped: the screen says it "cannot be read, because the database is not answering"; `ai-check` says "Stopped: the database did not take it (OperationalError)." and makes no call.
+
+Screen: 1280 and 390 wide, no sideways scroll. Empty, error, old-data seen. No loading state of its own (no page of the app has one). Six screenshots in `/mnt/project-files/screens/T006/`.
+
+Definition of done: migration 0005 runs on an empty database and from 0004 with another table left in place (seen); every limit is a setting; nothing private added. Open: `verify` on the latest push (no pull request yet, the gate was not run here); "evaluation against the baseline" has nothing to run on yet (no agent prompt); Outcome is empty.
+
 ## Outcome
 Ten lines at most: what works now, what was put in `LATER.md`, what we learned.
