@@ -15,6 +15,7 @@ import pytest
 from pydantic import SecretStr, ValidationError
 from sqlalchemy import create_engine
 
+from floor.ai_check import QUESTION
 from floor.core.logs import set_up_logs
 from floor.core.settings import Settings
 from floor.llm.ask import asker, off_because
@@ -264,6 +265,16 @@ def test_a_recording_holds_no_key_and_answers_the_same_question_again() -> None:
     assert again.send(question()).output_tokens == 9
     with pytest.raises(MissingRecording):
         again.send(question(max_tokens=1001))
+
+
+def test_the_real_answer_kept_from_the_owners_mac() -> None:
+    kept = Path(__file__).parent / "recordings/ai-check.json"
+    real = claude(Replay(json.loads(kept.read_text())))
+    assert real.count(QUESTION) == 230
+    reply = real.send(QUESTION)
+    assert QUESTION.shape.model_validate_json(reply.text).word == "ready"
+    assert (reply.input_tokens, reply.output_tokens, reply.problem) == (230, 11, None)
+    assert MODELS[QUESTION.model].cost(230, 11) == Decimal("0.0000285")
 
 
 def test_a_failure_is_not_recorded() -> None:

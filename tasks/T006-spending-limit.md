@@ -4,12 +4,12 @@ title: Make one AI call, see its cost, and see the limit refuse the next
 phase: 2
 track: full
 depends: T005
-status: review
+status: verifying
 branch: task/T006-spending-limit
-pr:
+pr: 10
 done:
 waits:
-spend:
+spend: 0.0000285 USD
 ---
 # T006: The first AI call, and the limit that stops it
 
@@ -62,11 +62,11 @@ Choices and differences from the brief:
 
 After the review: with the lock taken out, the new test of calls at once fails, and with it six rounds end well. Finding 6 is fixed in words: the invented model's calls still count, so that the limits can be tried without a key.
 
-Not done: the real call, AC8 and the recording of it. They need the owner's key, on their Mac. Until then the replay is tested with an answer written by hand in Anthropic's form.
+The real call was made on the owner's Mac after the reviews; see AC8.
 
 ```
 $ make types lint                      -> exit 0
-$ pytest -m "not database"             462 passed; vitest 34 passed
+$ pytest -m "not database"             463 passed; vitest 34 passed
 $ make test-database                   103 passed
 $ make journey                         15 passed (34.1s)
 ```
@@ -149,7 +149,14 @@ credit    There is no credit left in the Claude Console, or its payment ...   0
 ```
 One gap: a 429 with `contract_spend_limit_reached` (also a type in the SDK) says "ask too much at once. Try again in a few minutes", not that a spend limit is reached. It is for contract customers; cost 0 is right.
 
-AC8: unverified. It needs the owner's key on their Mac, and the Console to compare. Also only that call can show that Anthropic accepts our request (the SDK, 2.25, sends the key as `Authorization: Bearer`) and `inference_geo`. No real recording exists yet.
+AC8: the call is done, the comparison with the Console waits for the owner. On the owner's Mac at 370c29f, 30 December 2026, 21:03 UTC, one paid call, made by the builder's session with `make ai-record`: the same call as `make ai-check`, and it keeps the answer. The recording is `apps/api/tests/recordings/ai-check.json`, and `test_llm.py` replays it.
+```
+The call worked: Anthropic answered.
+This call: 0.000028 USD (230 tokens in, 11 out).
+Testing this month: 0.000028 of 3 USD.
+1 | test | ai-check | Anthropic | claude-haiku-5-5 | answered | 0.0000285000 | 230 | 11
+```
+By hand: 230 x 0.10 + 11 x 0.50 = 28.5 millionths of a dollar. The count before the call was 230 too. The key was searched for afterwards in the logs, a dump of the database, the page and the recording: 0 matches. `make start` had replaced the logs from the moment of the call, so those were not searched; the tests and AC6 cover them.
 
 AC9: met, with the invented model (`FLOOR_AI_INVENTED=true`), the limit set as a shell variable that Compose reads like `.env`.
 ```
@@ -159,6 +166,11 @@ No answer. This month's limit leaves no room for the call, so it was not made.
  100 | stopped  | 0.0000000000 | month_limit
 screen: Testing under $0.01 of $0.00 / The limit is 0, so no call is made. / Not made
 ```
+On the owner's Mac too, with the real key and `FLOOR_AI_TEST_MONTH_USD=0 make start`, then `make ai-check`:
+```
+No answer. This month's limit leaves no room for the call, so it was not made.
+2 | test | ai-check | Anthropic | claude-haiku-5-5 | stopped | 0.0000000000 | month_limit
+```
 
 Tried beyond the brief:
 - A limit mistyped in `.env` (`0,5` or `-1`): `make start` stops with "Input should be a valid decimal" (or "greater than or equal to 0"), under a Python traceback, then "Not started, and nothing was changed". The app already running stays up with the OLD limit: someone who meant to lower it must read that.
@@ -167,7 +179,13 @@ Tried beyond the brief:
 
 Screen: 1280 and 390 wide, no sideways scroll. Empty, error, old-data seen. No loading state of its own (no page of the app has one). Six screenshots in `/mnt/project-files/screens/T006/`.
 
-Definition of done: migration 0005 runs on an empty database and from 0004 with another table left in place (seen); every limit is a setting; nothing private added. Open: `verify` on the latest push (no pull request yet, the gate was not run here); "evaluation against the baseline" has nothing to run on yet (no agent prompt); Outcome is empty.
+Definition of done: migration 0005 runs on an empty database and from 0004 with another table left in place (seen); every limit is a setting; nothing private added. Open when this was written: "evaluation against the baseline" has nothing to run on yet (no agent prompt).
 
 ## Outcome
-Ten lines at most: what works now, what was put in `LATER.md`, what we learned.
+The app can ask a Claude model, and only through a limit. Before each call the most it can cost is reserved, and without room the paid request is not sent. Floor activity shows each call, both months beside their limits, and why AI is off. One real call on the owner's Mac cost 0.0000285 USD.
+
+- **For T007 to T010:** ask with `asker(engine, settings).ask(run, question)`. `tests/ways_to_a_model.py` fails for any other way.
+- **Known limits:** a wiped database forgets the month; the Console's limit is the second stop. A mistyped limit in `.env` stops `make start`, and the app that runs keeps the old limit.
+- **After the verification:** four fixes from the separate reader (rows 9 to 12) and the real call.
+- **Put off:** nothing.
+- **Learned:** a test for a race must fail when the lock is taken out. The first one did not.
