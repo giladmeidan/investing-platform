@@ -66,9 +66,9 @@ Not done: the real call, AC8 and the recording of it. They need the owner's key,
 
 ```
 $ make types lint                      -> exit 0
-$ pytest -m "not database"             434 passed; vitest 34 passed
-$ make test-database                   102 passed
-$ make journey                         15 passed (29.1s)
+$ pytest -m "not database"             461 passed; vitest 34 passed
+$ make test-database                   103 passed
+$ make journey                         15 passed (34.1s)
 ```
 
 ## Review
@@ -82,6 +82,9 @@ $ make journey                         15 passed (29.1s)
 | 6 | minor | `apps/api/floor/llm/invented.py:1` | "It costs nothing", but its calls get a real price and count in the month. After `FLOOR_AI_INVENTED=true` on the owner's app (offered in `gotchas.md`) the month's total holds money that was never spent, and no longer matches the Console. | `Settings(ai_invented=True)` and one `ask`: the row costs 0.0000106. | fixed |
 | 7 | minor | `apps/web/lib/spending.ts:7` | The month's total is rounded up to the limit: 6.999 of 7 shows "$7.00 of $7.00" without "Used up", and 6.996 the same. | `dollars("6.999")`; the test at `activity.test.tsx` expects it. | fixed |
 | 8 | minor | `docs/decisions/ADR-006-spending-limit.md` | "Nothing else imports the SDK" is true today and guarded by nothing. The limit rests on it, and T007 to T010 add callers. | Add `import anthropic` to `floor/companies`: no check fails. | fixed |
+| 9 | major | `apps/api/tests/test_llm.py`, second reader | The test that nothing goes around the limit misses `from floor.llm import claude` and `model_of(settings).send(...)`, relative imports and packages such as `langchain_anthropic`. | Add a file with one of them to `floor/companies`: the test passes, and `.send` pays without a row. | fixed |
+| 10 | minor | `apps/api/floor/llm/claude.py`, second reader | The SDK follows redirects, so one reservation can cover several requests. | Answer with 307 twice: three requests left. | fixed |
+| 11 | minor | `apps/api/floor/llm/ledger.py`, second reader | The time is read before the wait for the lock, so a wait over the month's end dates the call in the old month. | Hold the lock over midnight. | fixed |
 
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.

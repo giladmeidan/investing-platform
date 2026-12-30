@@ -75,7 +75,6 @@ class Ledger:
         self, run: Run, agent: str, source: str, model: str, max_tokens: int, highest: Decimal
     ) -> int:
         """Reserves a place for a new call. Without room it is noted as stopped, and fails."""
-        now = self._now()
         call = AiCall(
             run_id=run.id,
             purpose=run.purpose,
@@ -85,10 +84,11 @@ class Ledger:
             state="open",
             cost=highest,
             max_tokens=max_tokens,
-            asked_at=now,
         )
         with Session(self._engine) as session, session.begin():
             self._lock(session)
+            # Only now, because the wait for the lock can go on into a new month.
+            now = call.asked_at = self._now()
             session.add(call)
             problem = self._stop_if_too_much(session, call, now)
             number = call.id
@@ -101,10 +101,10 @@ class Ledger:
 
         It leaves the computer now, so it belongs to the month of now.
         """
-        now = self._now()
         with Session(self._engine) as session, session.begin():
             # The lock first: whoever holds it may change any row that counts.
             self._lock(session)
+            now = self._now()
             call = session.get_one(AiCall, number)
             call.cost, call.asked_at = highest, now
             problem = self._stop_if_too_much(session, call, now)

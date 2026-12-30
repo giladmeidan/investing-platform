@@ -9,6 +9,7 @@ from concurrent.futures import ThreadPoolExecutor
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from threading import Barrier
+from time import monotonic, sleep
 from typing import Any
 
 import httpx2
@@ -22,8 +23,9 @@ from floor import ai_check
 from floor.app import create_app
 from floor.core.database import get_session
 from floor.core.settings import Settings, get_settings
-from floor.llm.ask import Asker, model_of
-from floor.llm.ledger import Ledger, Limits, Run
+from floor.llm.ask import Asker
+from floor.llm.ask import asker as real_asker
+from floor.llm.ledger import LOCK, Ledger, Limits, Run
 from floor.llm.models import AiCall
 from floor.llm.problems import AiError
 from floor.llm.recordings import Replay
@@ -261,6 +263,37 @@ def test_a_call_cut_off_by_a_stop_stays_at_its_highest_cost(ledger_engine: Engin
         asker(ledger_engine, Network(message()), month=str(HIGHEST)).ask(Run("test"), question())
 
 
+def test_a_wait_for_the_lock_over_the_months_end_counts_in_the_new_month(
+    ledger_engine: Engine,
+) -> None:
+    clock = [NOW]
+    limits = Limits({"run": Decimal(7), "test": Decimal(3)}, Decimal("0.50"))
+    ledger = Ledger(ledger_engine, limits, lambda: clock[0])
+    january = NOW + timedelta(minutes=2)
+    number = 0
+
+    def begin() -> int:
+        return ledger.begin(Run("test"), "tester", "Anthropic", HAIKU, 1000, HIGHEST)
+
+    def raise_to() -> int:
+        ledger.raise_to(number, HIGHEST)
+        return number
+
+    for step in ("begin", "raise_to"):
+        clock[0] = NOW
+        with ThreadPoolExecutor(1) as pool, ledger_engine.connect() as other:
+            other.execute(text("SELECT pg_advisory_xact_lock(:lock)"), {"lock": LOCK})
+            waiting = pool.submit(begin if step == "begin" else raise_to)
+            until = monotonic() + 10
+            while not other.scalar(text("SELECT count(*) FROM pg_locks WHERE NOT granted")):
+                assert monotonic() < until and not waiting.done()
+                sleep(0.01)
+            clock[0] = january
+            other.rollback()
+            number = waiting.result(10)
+        assert rows(ledger_engine)[0].asked_at == january
+
+
 def test_an_unknown_model_is_refused(ledger_engine: Engine) -> None:
     network = Network(message())
     with pytest.raises(AiError) as caught:
@@ -290,6 +323,12 @@ def client(ledger_engine: Engine, settings: Settings) -> Iterator[TestClient]:
     app.dependency_overrides[get_now] = lambda: NOW
     with TestClient(app, base_url="http://localhost") as one:
         yield one
+
+
+def checked(
+    engine: Engine, settings: Settings, network: httpx2.BaseTransport
+) -> tuple[bool, list[str]]:
+    return ai_check.check(engine, settings, real_asker(engine, settings, network))
 
 
 def activity(client: TestClient) -> Any:
@@ -339,7 +378,7 @@ def test_the_check_says_what_it_cost_and_then_that_the_limit_stops_it(
     ledger_engine: Engine, settings: Settings
 ) -> None:
     network = Network(message(input_tokens=200, output_tokens=40))
-    good, said = ai_check.check(ledger_engine, settings, claude(network))
+    good, said = checked(ledger_engine, settings, network)
     assert good
     assert said[:3] == [
         "The call worked: Anthropic answered.",
@@ -347,7 +386,7 @@ def test_the_check_says_what_it_cost_and_then_that_the_limit_stops_it(
         "Testing this month: 0.000040 of 3 USD.",
     ]
     nothing = settings.model_copy(update={"ai_test_month_usd": Decimal(0)})
-    good, said = ai_check.check(ledger_engine, nothing, claude(network))
+    good, said = checked(ledger_engine, nothing, network)
     assert not good
     assert said[0].startswith("No answer. This month's limit leaves no room")
     assert len(network.paid) == 1
@@ -375,7 +414,7 @@ def test_the_check_prints_a_recording_that_can_be_replayed(
     assert ai_check.main(["--record"]) == 0
     out, err = capsys.readouterr()
     assert "The call worked" in err and PLANTED not in out + err
-    good, _ = ai_check.check(ledger_engine, settings, claude(Replay(json.loads(out))))
+    good, _ = checked(ledger_engine, settings, Replay(json.loads(out)))
     assert good and len(network.paid) == 1
 
     # A call that failed leaves nothing to keep.
@@ -386,7 +425,7 @@ def test_the_check_prints_a_recording_that_can_be_replayed(
 
 def test_the_check_with_the_invented_model(ledger_engine: Engine) -> None:
     settings = Settings(ai_invented=True)
-    good, said = ai_check.check(ledger_engine, settings, model_of(settings))
+    good, said = ai_check.check(ledger_engine, settings, real_asker(ledger_engine, settings))
     assert good and "an invented model" in said[0]
 
 
@@ -408,7 +447,7 @@ def test_the_key_gets_into_no_row_log_or_answer(
         message(text=PLANTED),
     ):
         network = Network(answer)
-        said += ai_check.check(ledger_engine, settings, claude(network))[1]
+        said += checked(ledger_engine, settings, network)[1]
         # The key was really there.
         assert PLANTED in network.asked[0].headers["authorization"]
     with ledger_engine.connect() as connection:

@@ -44,7 +44,8 @@ class Claude:
             timeout=timeout_seconds,
             # Every try has its own place in the ledger, so the SDK never tries again by itself.
             max_retries=0,
-            http_client=anthropic.DefaultHttpxClient(transport=transport) if transport else None,
+            # Nor does it follow a redirect, which would send the question once more.
+            http_client=anthropic.DefaultHttpxClient(transport=transport, follow_redirects=False),
         )
 
     def count[S: BaseModel](self, question: Question[S]) -> int:

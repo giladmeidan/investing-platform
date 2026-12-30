@@ -32,7 +32,7 @@ def off_because(settings: Settings) -> Problem | None:
     return None if key.isascii() and key.replace("-", "").replace("_", "").isalnum() else "bad_key"
 
 
-def model_of(settings: Settings, recorder: httpx2.BaseTransport | None = None) -> Model:
+def _model_of(settings: Settings, recorder: httpx2.BaseTransport | None = None) -> Model:
     if problem := off_because(settings):
         raise AiError(problem)
     if settings.ai_invented:
@@ -45,6 +45,7 @@ class Asker:
     def __init__(self, model: Model, ledger: Ledger, margin: Decimal) -> None:
         self._model = model
         self._ledger = ledger
+        self.source = model.source  # who answers, for people
         self._margin = margin  # the count of a question is an estimate
 
     def ask[S: BaseModel](self, run: Run, question: Question[S]) -> S:
@@ -113,5 +114,9 @@ class Asker:
         )
 
 
-def asker(engine: Engine, settings: Settings, model: Model) -> Asker:
+def asker(
+    engine: Engine, settings: Settings, recorder: httpx2.BaseTransport | None = None
+) -> Asker:
+    """The way in for all other code. It never hands out a model that skips the limit."""
+    model = _model_of(settings, recorder)
     return Asker(model, Ledger(engine, limits_of(settings)), settings.ai_count_margin)

@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import json
 import logging
-import re
 from collections.abc import Iterator
 from decimal import Decimal
 from pathlib import Path
@@ -12,15 +11,17 @@ from pathlib import Path
 import httpx2
 import pytest
 from pydantic import SecretStr, ValidationError
+from sqlalchemy import create_engine
 
 from floor.core.logs import set_up_logs
 from floor.core.settings import Settings
-from floor.llm.ask import model_of, off_because
+from floor.llm.ask import asker, off_because
 from floor.llm.model import ModelError
 from floor.llm.prices import MODELS
 from floor.llm.problems import AiError, Problem
 from floor.llm.recordings import MissingRecording, Recorder, Replay
 from tests.llm_answers import HAIKU, PLANTED, SONNET, Network, claude, failure, message, question
+from tests.ways_to_a_model import ways_around
 
 
 @pytest.mark.parametrize(
@@ -50,14 +51,55 @@ def test_the_highest_cost_near_a_higher_price(model: str, counted: int, cost: st
 
 
 def test_nothing_goes_around_the_limit() -> None:
-    floor = Path(__file__).parents[1] / "floor"
-    uses = re.compile(r"^\s*(?:import|from) (anthropic|floor\.llm\.claude)\b", re.MULTILINE)
-    found = {
-        (path.relative_to(floor).as_posix(), what)
-        for path in floor.rglob("*.py")
-        for what in uses.findall(path.read_text())
-    }
-    assert found == {("llm/claude.py", "anthropic"), ("llm/ask.py", "floor.llm.claude")}
+    root = Path(__file__).parents[1]
+    files = sorted((root / "floor").rglob("*.py"))
+    assert len(files) > 40
+    for path in files:
+        module = ".".join(path.relative_to(root).with_suffix("").parts)
+        assert ways_around(path.read_text(), module) == [], module
+
+
+@pytest.mark.parametrize(
+    "source",
+    [
+        "import anthropic",
+        "import anthropic.types as x",
+        "from anthropic import Anthropic",
+        "from langchain_anthropic import ChatAnthropic",
+        "from langchain.chat_models import init_chat_model",
+        "import floor.llm.claude",
+        "import floor.llm.ask as ask",
+        "from floor.llm.claude import Claude",
+        "from floor.llm import claude",
+        "from floor.llm import ask",
+        "from floor.llm import *",
+        "from floor.llm.ask import *",
+        "from floor.llm.ask import _model_of",
+        "from floor.llm.ask import Claude",
+        "from floor import llm",
+        "import floor",
+        "from ..llm import claude",
+        "from ..llm.claude import Claude",
+        "from .. import llm",
+        "def later():\n    from floor.llm.claude import Claude",
+        "from importlib import import_module\nimport_module('floor.llm.claude')",
+        "import importlib\nimportlib.import_module('anthropic')",
+        "__import__('anthropic')",
+        "asker(engine, settings)._model.send(question)",
+        "settings.anthropic_api_key.get_secret_value()",
+    ],
+)
+def test_each_way_around_the_limit_is_found(source: str) -> None:
+    assert ways_around(source, "floor.companies.around")
+
+
+def test_the_way_through_the_limit_is_open() -> None:
+    good = "from floor.llm.ask import asker\nfrom ..llm.ledger import Run\nimport langchain_core"
+    assert ways_around(good, "floor.companies.good") == []
+    # Inside `floor/llm` too, only one file has the real model.
+    assert ways_around("from floor.llm.claude import Claude", "floor.llm.page")
+    assert ways_around("from .claude import Claude", "floor.llm.page")
+    assert ways_around("import anthropic", "floor.llm.ask")
 
 
 def test_the_real_model_is_asked_once_and_as_we_meant() -> None:
@@ -123,6 +165,7 @@ LOW = "Your credit balance is too low to access the Anthropic API."
         (httpx2.ConnectTimeout("no route"), "unreachable", False),
         (httpx2.ReadTimeout("silence"), "no_answer", True),
         (httpx2.RemoteProtocolError("cut"), "no_answer", True),
+        (httpx2.Response(307, headers={"location": "/v1/messages"}), "odd", True),
         (httpx2.Response(200, content=b"<html>"), "odd", True),
         (message(cache_read_input_tokens=5), "odd", True),
         (httpx2.Response(200, json={"type": "message"}), "odd", True),
@@ -158,7 +201,7 @@ def test_ai_is_off_without_a_usable_key(key: str, problem: Problem | None) -> No
     assert off_because(settings) == problem
     if problem:
         with pytest.raises(AiError) as caught:
-            model_of(settings)
+            asker(create_engine("postgresql+psycopg://"), settings)
         assert key == "" or key not in str(caught.value)
 
 

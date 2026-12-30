@@ -18,9 +18,9 @@ from sqlalchemy.orm import Session
 
 from floor.core.database import get_engine
 from floor.core.settings import Settings, get_settings
-from floor.llm.ask import asker, model_of
+from floor.llm.ask import Asker, asker
 from floor.llm.ledger import Run, limits_of, spent_in_month
-from floor.llm.model import Model, Question
+from floor.llm.model import Question
 from floor.llm.models import AiCall
 from floor.llm.problems import AiError
 from floor.llm.recordings import Recorder
@@ -45,13 +45,13 @@ Add this line to the file .env, with the key from the Claude Console, then run m
   FLOOR_ANTHROPIC_API_KEY=<your key>"""
 
 
-def check(engine: Engine, settings: Settings, model: Model) -> tuple[bool, list[str]]:
+def check(engine: Engine, settings: Settings, ask: Asker) -> tuple[bool, list[str]]:
     run = Run("test")
     good, said = False, []
     try:
-        asker(engine, settings, model).ask(run, QUESTION)
+        ask.ask(run, QUESTION)
         good = True
-        said.append(f"The call worked: {model.source} answered.")
+        said.append(f"The call worked: {ask.source} answered.")
     except AiError as error:
         said.append(f"No answer. {error}")
     with Session(engine) as session:
@@ -71,8 +71,8 @@ def main(arguments: list[str]) -> int:
     settings = get_settings()
     recorder = Recorder(httpx2.HTTPTransport()) if arguments == ["--record"] else None
     try:
-        model = model_of(settings, recorder)
-        good, said = check(get_engine(), settings, model)
+        ask = asker(get_engine(), settings, recorder)
+        good, said = check(get_engine(), settings, ask)
     except AiError as error:  # there is no model to ask
         print(f"{error}\n{TURN_ON}", file=sys.stderr)
         return 1
