@@ -4,9 +4,9 @@ title: Read recent news per company
 phase: 1
 track: full
 depends: T004
-status: building
+status: reviewing
 branch: task/T005-news
-pr:
+pr: 7
 done:
 waits:
 spend:
