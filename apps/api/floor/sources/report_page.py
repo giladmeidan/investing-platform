@@ -8,19 +8,22 @@ own code is kept, except the names of its places (anchors), and those only when 
 from __future__ import annotations
 
 import re
+import time
 import unicodedata
+from bisect import bisect_right
 from collections import Counter
 from dataclasses import dataclass, field
 from html.parser import HTMLParser
-from typing import Literal
 
-Kind = Literal["heading", "text", "table"]
+from floor.sources.report_style import PLAIN, Line, color_of, look_of, ruled, rules_of
+from floor.sources.report_tables import HEADING_CHARS, Block, Table, blocks_of, is_mark
 
 BLOCKS = frozenset(
     "address article aside blockquote body center dd div dl dt fieldset footer form h1 h2 h3 h4 h5 "
     "h6 header html li main nav ol p pre section table tbody td tfoot th thead tr ul".split()
 )
 HEADINGS = frozenset("h1 h2 h3 h4 h5 h6".split())
+INLINE = frozenset("span font b i u a strong em sup sub small big".split())
 EMPTY = frozenset(  # tags without an end
     "area base br col embed hr img input link meta param source track wbr".split()
 )
@@ -39,42 +42,17 @@ ENDS: dict[str, frozenset[str]] = {
 FENCES = frozenset({"table", "ul", "ol", "div", "body"})  # and that search stops here
 
 ANCHOR = re.compile(r"[A-Za-z0-9_][A-Za-z0-9_.:-]{0,199}")
-HIDDEN_STYLE = re.compile(
-    r"display:none|visibility:(hidden|collapse)"
-    r"|opacity:0*(\.0+)?(;|!|$)|(left|top|text-indent|margin-left|margin-top):-\d{4,}"
-    r"|(^|;)(max-)?(height|width):0(px|pt)?(;|!|$).*overflow:hidden"
-    r"|overflow:hidden.*;(max-)?(height|width):0(px|pt)?(;|!|$)"
-)
-# Text without a size cannot be seen, but what is inside may have a size of its own.
-FONT_SIZE = re.compile(r"font-size:(\d{0,5}(?:\.\d{1,9})?)(px|pt|em|rem|%)?(?:;|!|$)")
-WHITE = re.compile(r"(^|;)color:(#fff|#ffffff|white|rgb\(255,255,255\))(;|!|$)")
-BACKGROUND = re.compile(
-    r"(^|;)background(-color)?:(?!(#fff|#ffffff|white|transparent|none)(;|!|$))"
-)
-BOLD = re.compile(r"font-weight:(bold|bolder|[6-9]00)|(^|;)font:[^;]*\bbold")
-NOT_BOLD = re.compile(r"font-weight:(normal|lighter|[1-5]00)")
-TOP = re.compile(r"(?:^|;)top:(-?\d{1,5}(?:\.\d{1,6})?)(?:pt|px)")
-LINE_HEIGHT = re.compile(r"line-height:(\d{1,4}(?:\.\d{1,6})?)(?:pt|px)")
-PAGE_BREAK = re.compile(r"(page-)?break-(before|after):(always|page|left|right)")
-CLASS_RULE = re.compile(r"([^{}]+)\{([^{}]*)\}")
 
 # A printed line that begins like this is never the rest of the line above.
 STARTS_ANEW = re.compile(
     r"[\u2022\u25cf\u25aa\u2013\u2014]|\(?\w{1,2}[).] |(part [iv]+\W*)?items? ?\d", re.I
 )
 
-LONG_CELL = 300  # a table with so much text in one cell only lays out the page
-HEADING_CHARS = 250
-MAX_DEPTH = 2000  # deeper than any real page, and a stop for a page made to waste time
-
-
-@dataclass(frozen=True)
-class Block:
-    kind: Kind
-    text: str  # a table has a line for each row, and " | " between its cells
-    anchor: str = ""  # the nearest named place at or before it
-    places: tuple[str, ...] = ()  # the named places that point right at it
-    bold: int = 0  # so many signs at its start are bold or underlined
+# More than any real page has. A page made to waste time is refused.
+MAX_DEPTH = 1000
+MAX_TABLES_INSIDE = 30
+MAX_BLOCKS = 500_000
+MAX_PARAGRAPH = 20_000  # a longer one is not put together with the next
 
 
 @dataclass(frozen=True)
@@ -89,49 +67,49 @@ class Link:
 class Page:
     blocks: tuple[Block, ...]
     links: tuple[Link, ...]
+    breaks: frozenset[int]  # a page of the paper ends before these blocks
     whole: bool  # it has its end
 
 
 @dataclass(frozen=True)
-class Line:
-    """Some reports are pages of single lines, each with its place on the paper."""
-
-    top: float
-    height: float
-
-
-@dataclass
 class Element:
-    tag: str
-    hidden: bool
-    sizeless: bool
+    tag: str = ""
+    hidden: bool = False
+    sizeless: bool = False
+    color: str = "other"
+    dark: bool = False  # what it stands on: white text can be seen there
+    bold: bool = False
+    raised: bool = False
+    line: Line | None = None  # where on the page it stands, if each printed line has a place
+
+    @property
+    def is_seen(self) -> bool:
+        return not (
+            self.hidden
+            or self.sizeless
+            or self.color == "clear"
+            or (self.color == "white" and not self.dark)
+        )
+
+
+OUTSIDE = Element()
+
+
+@dataclass(frozen=True)
+class Piece:
+    text: str
     bold: bool
-    line: Line | None  # where on the page it stands, if each printed line has a place
-    dark: bool  # it, or what is around it, has a background: white text on it can be seen
+    raised: bool
 
 
 @dataclass
 class Draft:
     """One paragraph while it is being read."""
 
-    parts: list[str] = field(default_factory=list)
-    bold: list[bool] = field(default_factory=list)
+    pieces: list[Piece] = field(default_factory=list)
     places: list[str] = field(default_factory=list)
-    links: list[tuple[int, str]] = field(default_factory=list)  # which part, and to where
+    links: list[tuple[int, str]] = field(default_factory=list)  # which piece, and to where
     line: Line | None = None
-
-
-@dataclass
-class Table:
-    rows: list[list[list[Block]]] = field(default_factory=list)
-    holds_table: bool = False
-
-
-def line_of(style: str) -> Line | None:
-    if "position:" not in style or not (top := TOP.search(style)):
-        return None
-    height = LINE_HEIGHT.search(style)
-    return Line(float(top[1]), float(height[1]) if height else 12)
 
 
 def visible(text: str) -> str:
@@ -152,13 +130,35 @@ def one_line(text: str) -> str:
     return " ".join(text.split())
 
 
+def lowered(pieces: list[Piece]) -> list[Piece]:
+    """A raised number is a mark of a note, and must not become a part of the number before it."""
+    found: list[Piece] = []
+    before = ""
+    for at, piece in enumerate(pieces):
+        text = piece.text
+        note = text.strip()
+        if piece.raised and re.fullmatch(r"\(?(\d{1,3}|[a-z*\u2020\u2021])\)?", note):
+            if re.search(r"\b(k|c|m)?m$|\bft$", before) and note in ("2", "3"):
+                text = f"^{note}"
+            else:
+                after = next((one.text for one in pieces[at + 1 :] if one.text), "")
+                text = f" ({note.strip('()')})" + (" " if after[:1].isalnum() else "")
+        found.append(Piece(text, piece.bold, piece.raised))
+        before = text or before
+    return found
+
+
 class Reader(HTMLParser):
-    def __init__(self) -> None:
+    def __init__(self, seconds: float) -> None:
         super().__init__(convert_charrefs=True)
+        self.until = time.monotonic() + seconds
+        self.steps = 0
         self.stack: list[Element] = []
+        self.open: Counter[str] = Counter()
         self.blocks: list[Block] = []
+        self.made = 0
         self.links: list[Link] = []
-        self.breaks: set[int] = set()  # a page of the paper ends before these blocks
+        self.breaks: set[int] = set()
         self.draft = Draft()
         self.tables: list[Table] = []
         self.anchor = ""
@@ -166,40 +166,45 @@ class Reader(HTMLParser):
         self.waiting: list[str] = []  # named places before any text
         self.newlines = 0
         self.link: str | None = None
-        self.hiding: set[str] = set()  # classes that the page's own style hides
-        self.in_style = False
+        self.rules: dict[str, str] = {}  # what the page's own style says
+        self.css: list[str] | None = None  # while a style block is being read
         self.whole = False
+
+    def step(self) -> None:
+        self.steps += 1
+        if self.steps % 500 == 0 and time.monotonic() > self.until:
+            raise ValueError("took too long to read")
 
     # --- The page's code
 
     def handle_starttag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
+        self.step()
         given = {name: value or "" for name, value in attrs}
         self.end_open(tag)
-        above = self.stack[-1] if self.stack else Element("", False, False, False, None, False)
-        style = re.sub(r"\s+", "", given.get("style", "").lower())
-        hidden = (
-            above.hidden
-            or tag in NEVER_SHOWN
-            or "hidden" in given
-            or bool(style and HIDDEN_STYLE.search(style))
-            or bool(self.hiding and self.hiding & set(given.get("class", "").lower().split()))
-        )
-        dark = above.dark or "bgcolor" in given or bool(style and BACKGROUND.search(style))
-        color = given.get("color", "").lower() if tag == "font" else ""
-        if not dark and (color in ("white", "#ffffff") or (style and WHITE.search(style))):
-            hidden = True
-        sizeless = above.sizeless
-        if style and (size := FONT_SIZE.search(style)) and size[1]:
-            is_relative = size[2] in ("em", "%")
-            sizeless = float(size[1]) == 0 or (above.sizeless and is_relative)
+        above = self.stack[-1] if self.stack else OUTSIDE
+        style = ruled(self.rules, tag, given) if self.rules else given.get("style", "")
+        look = look_of(style) if style else PLAIN
+        color = look.color or (color_of(given.get("color", "").lower()) if tag == "font" else None)
+        dark = look.dark
+        if dark is None and "bgcolor" in given:
+            dark = color_of(given["bgcolor"].lower().strip()) == "other"
         bold = above.bold or tag in HEADINGS or tag in ("b", "strong", "u")
-        if style and NOT_BOLD.search(style):
-            bold = False
-        elif style and (BOLD.search(style) or "underline" in style):
-            bold = True
+        sizeless = above.sizeless
+        if look.size in ("none", "some"):
+            sizeless = look.size == "none"
+        element = Element(
+            tag=tag,
+            hidden=above.hidden or tag in NEVER_SHOWN or "hidden" in given or look.hidden,
+            sizeless=sizeless,
+            color=color or above.color,
+            dark=above.dark if dark is None else dark,
+            bold=bold if look.bold is None else look.bold,
+            raised=above.raised or tag == "sup" or look.raised,
+            line=look.line or above.line,
+        )
         if tag == "style":
-            self.in_style = True
-        if style and (found := PAGE_BREAK.search(style)) and found[2] == "before":
+            self.css = []
+        if look.break_before:
             self.page_ends()
         if tag in BLOCKS:
             self.flush()
@@ -207,35 +212,37 @@ class Reader(HTMLParser):
             if (place := given.get(name, "")) and (name == "id" or tag == "a"):
                 if ANCHOR.fullmatch(place):
                     self.waiting.append(place)
-        if not hidden:
-            if tag == "br":
-                self.newlines += 1
-                self.add("\n")
-                if self.newlines > 1:
-                    self.flush()
-            elif tag == "hr":
-                self.flush()
-                self.page_ends()
-            elif tag == "table":
-                if self.tables:
-                    self.tables[-1].holds_table = True
-                self.tables.append(Table())
-            elif tag == "tr" and self.tables:
-                self.tables[-1].rows.append([])
-            elif tag in ("td", "th") and self.tables:
-                if not self.tables[-1].rows:
-                    self.tables[-1].rows.append([])
-                self.tables[-1].rows[-1].append([])
-            elif tag == "a" and given.get("href", "").startswith("#"):
-                self.link = given["href"][1:]
+        if not element.hidden:
+            self.show(tag, given)
         if tag not in EMPTY:
             if len(self.stack) >= MAX_DEPTH:
                 raise ValueError("nested too deeply")
-            self.stack.append(
-                Element(tag, hidden, sizeless, bold, line_of(style) or above.line, dark)
-            )
-        if style and found and found[2] == "after":
+            self.stack.append(element)
+            self.open[tag] += 1
+        if look.break_after:
             self.page_ends()
+
+    def show(self, tag: str, given: dict[str, str]) -> None:
+        if tag == "br":
+            self.newlines += 1
+            self.draft.pieces.append(Piece("\n", True, False))
+            if self.newlines > 1:
+                self.flush()
+        elif tag == "hr":
+            self.flush()
+            self.page_ends()
+        elif tag == "table":
+            if self.tables:
+                self.tables[-1].holds_table = True
+            if len(self.tables) >= MAX_TABLES_INSIDE:
+                raise ValueError("too many tables inside each other")
+            self.tables.append(Table())
+        elif tag == "tr" and self.tables:
+            self.tables[-1].new_row()
+        elif tag in ("td", "th") and self.tables:
+            self.tables[-1].new_cell(given.get("colspan", ""), given.get("rowspan", ""))
+        elif tag == "a" and given.get("href", "").startswith("#"):
+            self.link = given["href"][1:]
 
     def handle_startendtag(self, tag: str, attrs: list[tuple[str, str | None]]) -> None:
         # In HTML only the empty tags end themselves. "<div/>" and "<ix:nonfraction/>" come from
@@ -245,17 +252,20 @@ class Reader(HTMLParser):
             self.handle_endtag(tag)
 
     def handle_endtag(self, tag: str) -> None:
+        self.step()
         if tag in ("html", "body"):
             self.whole = True
-        if tag == "style":
-            self.in_style = False
-        if not any(element.tag == tag for element in reversed(self.stack)):
+        if tag == "style" and self.css is not None:
+            self.rules |= rules_of("".join(self.css))
+            self.css = None
+        if not self.open[tag]:
             return
-        if tag in ("span", "font", "b", "i", "u", "a", "strong", "em"):
+        if tag in INLINE:
             # A crossed-over inline end never closes the block around it.
             for place in range(len(self.stack) - 1, -1, -1):
                 if self.stack[place].tag == tag:
                     del self.stack[place]
+                    self.open[tag] -= 1
                     break
                 if self.stack[place].tag in BLOCKS:
                     return
@@ -287,20 +297,21 @@ class Reader(HTMLParser):
             if element.tag == "table" and not element.hidden and self.tables:
                 self.end_table()
         self.stack.pop()
+        self.open[element.tag] -= 1
         return element.tag
 
     def close_page(self) -> None:
         HTMLParser.close(self)
         while self.stack:
             self.close_one()
+        while self.tables:
+            self.end_table()
         self.flush()
 
     def handle_data(self, data: str) -> None:
-        if self.in_style:
-            for names, rule in CLASS_RULE.findall(data[:200_000]):
-                if HIDDEN_STYLE.search(re.sub(r"\s+", "", rule.lower())):
-                    self.hiding |= {name.lower() for name in re.findall(r"\.([\w-]+)", names)}
-        elif not (self.stack and (self.stack[-1].hidden or self.stack[-1].sizeless)):
+        if self.css is not None:
+            self.css.append(data)
+        elif not self.stack or self.stack[-1].is_seen:
             self.add(data)
 
     # --- Paragraphs
@@ -309,16 +320,16 @@ class Reader(HTMLParser):
         text = visible(text)
         if not text:
             return
+        around = self.stack[-1] if self.stack else OUTSIDE
         if text.strip():
             self.newlines = 0
-            if not self.draft.parts and self.stack:
-                self.draft.line = self.stack[-1].line
+            if self.draft.line is None:
+                self.draft.line = around.line
             self.draft.places += self.waiting
             self.waiting = []
-        if self.link is not None and text.strip():
-            self.draft.links.append((len(self.draft.parts), self.link))
-        self.draft.parts.append(text)
-        self.draft.bold.append(bool(self.stack and self.stack[-1].bold))
+            if self.link is not None:
+                self.draft.links.append((len(self.draft.pieces), self.link))
+        self.draft.pieces.append(Piece(text, around.bold, around.raised))
 
     def page_ends(self) -> None:
         if not self.tables:
@@ -327,20 +338,26 @@ class Reader(HTMLParser):
     def flush(self) -> None:
         """Ends the paragraph."""
         draft, self.draft, self.newlines = self.draft, Draft(), 0
-        text = one_line("".join(draft.parts))
+        if any(piece.raised for piece in draft.pieces):
+            draft.pieces = lowered(draft.pieces)
+        text = one_line("".join(piece.text for piece in draft.pieces))
         if not text:
             self.waiting = draft.places + self.waiting
             return
+        self.made += 1
+        if self.made > MAX_BLOCKS:
+            raise ValueError("too many paragraphs")
         if draft.places:
             self.anchor = draft.places[-1]
         bold = 0
-        for part, is_bold in zip(draft.parts, draft.bold, strict=True):
-            if not is_bold and part.strip():
+        for piece in draft.pieces:
+            if not piece.bold and piece.text.strip():
                 break
-            bold += len(one_line(part)) + 1
+            bold += len(one_line(piece.text)) + 1
         is_heading = bold >= len(text) and len(text) <= HEADING_CHARS
         for place, to in draft.links:
-            self.links.append(Link(text, one_line(draft.parts[place]), to, len(self.blocks)))
+            words = one_line(draft.pieces[place].text)
+            self.links.append(Link(text, words, to, len(self.blocks)))
         block = Block(
             "heading" if is_heading else "text",
             *(text, self.anchor, tuple(draft.places), min(bold, len(text))),
@@ -360,6 +377,8 @@ class Reader(HTMLParser):
             self.page_ends()
             return False
         above = self.blocks[-1]
+        if len(above.text) > MAX_PARAGRAPH:
+            return False
         if above.kind != block.kind or step > 1.35 * last.height or STARTS_ANEW.match(block.text):
             return False
         text = f"{above.text} {block.text}"
@@ -370,63 +389,28 @@ class Reader(HTMLParser):
         return True
 
     def put(self, block: Block) -> None:
-        if self.tables and self.tables[-1].rows and self.tables[-1].rows[-1]:
-            self.tables[-1].rows[-1][-1].append(block)
-        else:
+        if not (self.tables and self.tables[-1].put(block)):
             self.blocks.append(block)
-
-    # --- Tables
 
     def end_table(self) -> None:
         table = self.tables.pop()
-        rows = [[cell for cell in row if cell] for row in table.rows]
-        rows = [row for row in rows if row]
-        if not rows:
-            return
-        first = len(self.links)
-        while first and self.links[first - 1].block == len(self.blocks) and not self.tables:
-            first -= 1
-        self.widen_links(rows, first)
-        lays_out = (
-            table.holds_table
-            or len(rows) == 1
-            or all(len(row) == 1 for row in rows)
-            or all(is_mark(row[0]) for row in rows)
-            or any(len(block.text) > LONG_CELL for row in rows for cell in row for block in cell)
-        )
-        if lays_out:
-            self.put_laid_out(rows)
-        else:
-            self.put_table(rows)
+        if not self.tables:
+            self.widen_links(table)
+        for block in blocks_of(table):
+            self.put(block)
 
-    def put_laid_out(self, rows: list[list[list[Block]]]) -> None:
-        """Even in a table that lays out the page, some lines can be those of a real one."""
-        real: list[list[list[Block]]] = []
-        for row in [*rows, []]:
-            if is_real(row):
-                real.append(row)
-                continue
-            if real:
-                self.put_table(real)
-                real = []
-            for block in laid_out(row):
-                self.put(block)
-
-    def put_table(self, rows: list[list[list[Block]]]) -> None:
-        lines = [
-            joined_cells([" ".join(block.text for block in cell) for cell in row]) for row in rows
-        ]
-        blocks = [block for row in rows for cell in row for block in cell]
-        places = tuple(place for block in blocks for place in block.places)
-        self.put(Block("table", "\n".join(lines), blocks[0].anchor, places))
-
-    def widen_links(self, rows: list[list[list[Block]]], first: int) -> None:
+    def widen_links(self, table: Table) -> None:
         """In a table, the words of a line are in the cells beside the link."""
+        first = len(self.links)
+        while first and self.links[first - 1].block == len(self.blocks):
+            first -= 1
+        if first == len(self.links):
+            return
         whole: dict[str, str] = {}
-        for row in rows:
-            line = " ".join(block.text for cell in row for block in cell)
+        for row in table.rows:
+            line = " ".join(cell.text for cell in row if cell.blocks)
             for cell in row:
-                for block in cell:
+                for block in cell.blocks:
                     whole.setdefault(block.text, line)
         self.links[first:] = [
             Link(whole.get(link.row, link.row), link.text, link.to, link.block)
@@ -434,94 +418,90 @@ class Reader(HTMLParser):
         ]
 
 
-def is_mark(cell: list[Block]) -> bool:
-    """A bullet, or a number such as (1) or a)."""
-    return len(cell) == 1 and bool(
-        re.fullmatch(r"[^\w\s$€£¥%]{1,2}|o|\(?(\d{1,2}|[A-Za-z]|[ivx]{1,4})[).]", cell[0].text)
-    )
-
-
-def is_real(row: list[list[Block]]) -> bool:
-    return (
-        len(row) >= 3
-        and not is_mark(row[0])
-        and all(one.kind != "table" and len(one.text) <= LONG_CELL for cell in row for one in cell)
-    )
-
-
-def laid_out(row: list[list[Block]]) -> list[Block]:
-    """A line of a table that is only layout: one paragraph, unless a cell has several."""
-    if not row:
-        return []
-    blocks = [block for cell in row for block in cell]
-    if len(blocks) == 1:
-        return blocks
-    together = is_mark(row[0]) or all(len(cell) == 1 for cell in row)
-    if not together:
-        return blocks
-    head, rest = blocks[: len(row[0]) + 1], blocks[len(row[0]) + 1 :]
-    if not is_mark(row[0]):
-        head, rest = blocks, []
-    text = " ".join(block.text for block in head)
-    bold = 0
-    for block in head:
-        bold += block.bold + 1
-        if block.bold < len(block.text):
-            break
-    is_heading = bold >= len(text) and len(text) <= HEADING_CHARS
-    places = tuple(place for block in head for place in block.places)
-    anchor = head[-1].anchor
-    kind: Kind = "heading" if is_heading else "text"
-    return [Block(kind, text, anchor, places, min(bold, len(text))), *rest]
-
-
-def joined_cells(cells: list[str]) -> str:
-    """ "$" and "%" often have cells of their own, and so has the end of a bracket."""
-    line = ""
-    glue = True
-    for cell in cells:
-        if not cell:
-            continue
-        if line and not glue and not re.fullmatch(r"[)%]+|\)?\s*(pts?|bps)\.?", cell):
-            line += " | "
-        line += cell
-        glue = bool(re.fullmatch(r"\(?[$€£¥₪]\s*\(?", cell))
-    return line
-
-
 # --- What is on every page of the paper, and not part of the text
 
-PAGE_NUMBER = re.compile(r"(page\s*)?[-–—]?\s*([A-Z]-?)?(\d{1,3}|[ivxl]{1,6})\s*[-–—]?", re.I)
+LONE_NUMBER = re.compile(r"[-\u2013\u2014]?\s*(\d{1,3})\s*[-\u2013\u2014]?")
+PAGE_NAME = re.compile(r"page\s*\d{1,3}|[A-Z]-\d{1,3}", re.I)
+SMALL_ROMAN = re.compile(r"[ivxl]{1,6}")
 ITEM_LINE = re.compile(r"(part [iv]+\W*)?items? ?\d", re.I)  # report_parts.py deals with these
 BACK = re.compile(r"\(?(back to |return to )?(the )?(table of contents|index|contents)\)?", re.I)
+STEPS = ((1, 1), (2, 1), (2, 2))
+NEAR = 3  # blocks from the end of a page
+
+
+def page_numbers(blocks: list[Block], edge: set[int], breaks: set[int]) -> set[int]:
+    """Lone numbers that count the pages: they grow by one from page to page. Any other lone
+    number may be a value of the company, and stays."""
+    lone = [
+        (place, int(found[1]))
+        for place, block in enumerate(blocks)
+        if block.kind != "table"
+        and (not breaks or place in edge)
+        and (found := LONE_NUMBER.fullmatch(block.text))
+    ]
+    if not breaks:
+        # Nothing says where a page ends, so only a long count is one.
+        near = [
+            place
+            for at, (place, value) in enumerate(lone)
+            if any(value - other == 1 for _, other in lone[max(0, at - 1) : at])
+            or any(other - value == 1 for _, other in lone[at + 1 : at + 2])
+        ]
+        return set(near) if len(near) >= 5 else set()
+    ends = sorted(breaks)
+    on_page = [(bisect_right(ends, place), value, place) for place, value in lone]
+    seen = {(page, value) for page, value, _ in on_page}
+    return {
+        place
+        for page, value, place in on_page
+        # A page without a number, or a second sign for the same end, can stand between.
+        if any((page + way * far, value + way * by) in seen for way in (1, -1) for far, by in STEPS)
+    }
 
 
 def without_furniture(
     blocks: list[Block], breaks: set[int], links: list[Link], least: int
-) -> tuple[list[Block], list[Link]]:
+) -> tuple[list[Block], list[Link], set[int]]:
     """Leaves out page numbers, and short lines that stand at the edge of many pages."""
 
     def shape(block: Block) -> str:
         """The same line on every page, whatever page number stands before or behind it."""
-        return re.sub(r"^\W*\d{1,3}\b|\b\d{1,3}\W*$", "", block.text.lower()).strip()
+        return re.sub(r"^\d{1,3}[\s|]+|[\s|]+\d{1,3}$", "", block.text.lower())
+
+    def can_be(block: Block) -> bool:
+        return (
+            block.kind != "table"
+            and len(block.text) <= 100
+            and not ITEM_LINE.match(block.text)
+            and not re.search(r"[a-z]{3}[.;:]$", block.text)  # a sentence
+        )
 
     edge = {
         place
         for at in breaks
-        for place in range(max(0, at - 3), min(len(blocks), at + 3))
+        for place in range(max(0, at - NEAR), min(len(blocks), at + NEAR))
         if blocks[place].kind != "table"
-        and len(blocks[place].text) <= 100
-        and not ITEM_LINE.match(blocks[place].text)
     }
-    often = Counter(shape(blocks[place]) for place in edge)
-    gone = {
+    often = Counter(shape(blocks[place]) for place in edge if can_be(blocks[place]))
+    inside = Counter(
+        shape(block)
+        for place, block in enumerate(blocks)
+        if place not in edge and can_be(block) and shape(block) in often
+    )
+    gone = page_numbers(blocks, edge, breaks) | {
         place
         for place, block in enumerate(blocks)
         if block.kind != "table"
         and (
-            PAGE_NUMBER.fullmatch(block.text)
+            PAGE_NAME.fullmatch(block.text)
             or BACK.fullmatch(block.text)
-            or (place in edge and often[shape(block)] >= least)
+            or (place in edge and SMALL_ROMAN.fullmatch(block.text))
+            or (
+                place in edge
+                and can_be(block)
+                and often[shape(block)] >= least
+                and inside[shape(block)] * 3 <= often[shape(block)]
+            )
         )
     }
     kept: list[Block] = []
@@ -549,7 +529,7 @@ def without_furniture(
         places, after_break = (), False
     now_at.append(len(kept))
     moved = [Link(link.row, link.text, link.to, now_at[link.block]) for link in links]
-    return kept, moved
+    return kept, moved, {now_at[at] for at in breaks}
 
 
 def with_marks(blocks: list[Block]) -> tuple[list[Block], list[int]]:
@@ -581,21 +561,30 @@ def goes_on(before: Block, after: Block) -> bool:
     """A paragraph that the end of a page cut in two."""
     return (
         before.kind == after.kind == "text"
+        and len(before.text) <= MAX_PARAGRAPH
         and not re.search(r"[.!?:;][\"'”’)]*$", before.text)
         and bool(re.match(r"[a-z(]", after.text))
     )
 
 
-def page_of(body: bytes, least_repeats: int = 5) -> Page:
-    """Raises ValueError for a page that cannot be read."""
-    try:
-        text = body.decode("utf-8")
-    except UnicodeDecodeError:
-        text = body.decode("cp1252", errors="replace")
-    reader = Reader()
-    reader.feed(text)
+def decoded(body: bytes) -> str:
+    """Nearly all pages are UTF-8. One broken sign in such a page must not garble the others."""
+    text = body.decode("utf-8", errors="replace")
+    broken = text.count("\ufffd")
+    if broken and broken * 2 > sum(1 for sign in text if ord(sign) > 127):
+        return body.decode("cp1252", errors="replace")
+    return text
+
+
+def page_of(body: bytes, seconds: float = 60, least_repeats: int = 5) -> Page:
+    """Raises ValueError for a page that cannot be read, or not within the time."""
+    reader = Reader(seconds)
+    reader.feed(decoded(body))
     reader.close_page()
-    blocks, links = without_furniture(reader.blocks, reader.breaks, reader.links, least_repeats)
+    blocks, links, breaks = without_furniture(
+        *(reader.blocks, reader.breaks, reader.links, least_repeats)
+    )
     blocks, now_at = with_marks(blocks)
     links = [Link(link.row, link.text, link.to, now_at[link.block]) for link in links]
-    return Page(tuple(blocks), tuple(links), reader.whole)
+    ends = frozenset(now_at[at] for at in breaks)
+    return Page(tuple(blocks), tuple(links), ends, reader.whole)

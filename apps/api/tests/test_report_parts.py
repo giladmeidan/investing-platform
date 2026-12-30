@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import time
 from pathlib import Path
 
 import pytest
@@ -276,15 +277,15 @@ def test_page_code_becomes_text_and_links_become_nothing() -> None:
 
 def test_a_table_keeps_its_lines_and_a_layout_table_becomes_text() -> None:
     table = (
-        "<table><tr><td></td><td>2026</td><td>2025</td></tr>"
+        '<table><tr><td></td><td colspan="3">2026</td><td colspan="2">2025</td></tr>'
         "<tr><td>Shops</td><td>$</td><td>(12</td><td>)</td><td>$</td><td>9</td></tr>"
-        "<tr><td>Change</td><td>5</td><td>%</td><td>\u2014</td></tr></table>"
+        '<tr><td>Change</td><td></td><td>5</td><td>%</td><td colspan="2">\u2014</td></tr></table>'
     )
     bullets = (
         "<table><tr><td>\u2022</td><td>One</td></tr><tr><td>\u2022</td><td>Two</td></tr></table>"
     )
     assert blocks(table, bullets) == [
-        ("table", "2026 | 2025\nShops | $(12) | $9\nChange | 5% | \u2014"),
+        ("table", " | 2026 | 2025\nShops | $(12) | $9\nChange | 5% | \u2014"),
         ("text", "\u2022 One"),
         ("text", "\u2022 Two"),
     ]
@@ -303,7 +304,7 @@ def test_page_numbers_and_lines_on_every_page_are_left_out() -> None:
 
 
 def test_a_paragraph_cut_by_the_end_of_a_page_is_one_passage() -> None:
-    cut = p("The company sold") + p("12") + "<hr>" + p("many telephones.")
+    cut = p("The company sold") + p("12") + "<hr>" + p("many telephones.") + p("13") + "<hr>"
     assert blocks(cut) == [("text", "The company sold many telephones.")]
 
 
@@ -411,3 +412,248 @@ def test_a_small_table_of_contents_is_not_a_reference() -> None:
     table = "<table><tr><td>Page</td><td>1</td></tr><tr><td>See below</td><td>2</td></tr></table>"
     line = b("Item 7. Management's Discussion and Analysis") + table + p("See pages 3 to 9.")
     assert states(parts("10-K", *WHOLE[:3], line, WHOLE[4]))["management"] == "not_found"
+
+
+# --- Values keep their place
+
+
+def rows(*lines: str) -> str:
+    return f"<table>{''.join(f'<tr>{line}</tr>' for line in lines)}</table>"
+
+
+def test_an_empty_place_in_a_table_stays_empty() -> None:
+    table = rows(
+        "<td></td><td>2026</td><td>2025</td>",
+        "<td>New shops</td><td></td><td>5</td>",
+        "<td>Old shops</td><td>7</td><td>8</td>",
+    )
+    assert blocks(table) == [("table", " | 2026 | 2025\nNew shops |  | 5\nOld shops | 7 | 8")]
+
+
+def test_columns_are_found_where_the_page_counts_many_more() -> None:
+    gap = '<td colspan="3"></td>'
+    table = rows(
+        f'<td colspan="3"></td>{gap}<td colspan="15">Years ended</td>',
+        f'<td colspan="3"></td>{gap}<td colspan="6">2026</td>{gap}<td colspan="6">2025</td>',
+        f'<td colspan="3">New</td>{gap}<td colspan="6"></td>{gap}<td>$</td><td colspan="4">5</td>',
+        f'<td colspan="3">Old</td>{gap}<td>$</td><td colspan="4">(7</td><td>)</td>{gap}'
+        '<td colspan="5">\u2014</td>',
+    )
+    assert blocks(table) == [
+        ("table", " | Years ended\n | 2026 | 2025\nNew |  | $5\nOld | $(7) | \u2014")
+    ]
+
+
+def test_a_cell_over_several_lines_pushes_the_others() -> None:
+    table = rows(
+        '<td rowspan="2">Pill</td><td>U.S.</td><td>1</td>',
+        "<td>Other</td><td>2</td>",
+        "<td>All</td><td></td><td>3</td>",
+    )
+    assert blocks(table) == [("table", "Pill | U.S. | 1\n | Other | 2\nAll |  | 3")]
+
+
+@pytest.mark.parametrize(
+    "raised",
+    [
+        "<sup>2</sup>",
+        "<sup><span>(2)</span></sup>",
+        '<span style="font-size:6.5pt;position:relative;top:-3.15pt">2</span>',
+        '<span style="vertical-align:super">2</span>',
+    ],
+)
+def test_the_mark_of_a_note_is_not_a_part_of_the_number(raised: str) -> None:
+    assert blocks(p(f"We had 12{raised} shops")) == [("text", "We had 12 (2) shops")]
+    table = rows("<td>Shops</td><td>1</td>", f"<td>All</td><td>120{raised}</td>")
+    assert blocks(table) == [("table", "Shops | 1\nAll | 120 (2)")]
+
+
+def test_a_note_and_a_square() -> None:
+    assert blocks(p("<sup>1</sup>Includes 5 m<sup>2</sup>")) == [("text", "(1) Includes 5 m^2")]
+
+
+def test_a_lone_number_is_a_value_unless_it_counts_the_pages() -> None:
+    assert blocks(p("Number of shops:"), p("45")) == [("text", "Number of shops:"), ("text", "45")]
+    values = ["761", "542", "30", "407", "11", "594", "306", "58", "92"]
+    pages = "".join(
+        p(f"Page text {n}. {LONG}") + p(value) + p(str(n)) + "<hr>"
+        for n, value in enumerate(values)
+    )
+    assert [text for _, text in blocks(pages) if text.isdigit()] == values
+
+
+def test_a_sentence_at_the_end_of_many_pages_stays() -> None:
+    pages = "".join(p(LONG) + p(f"Its margin was {n}%.") + "<hr>" for n in range(6))
+    assert sum("margin" in text for _, text in blocks(pages)) == 6
+
+
+# --- The page's own style
+
+
+@pytest.mark.parametrize(
+    "hidden",
+    [
+        '<div bgcolor="#FFFFFF"><p style="color:#FFFFFF">X</p></div>',
+        '<div style="background-color:rgb(255,255,255)"><p style="color:white">X</p></div>',
+        '<p style="color:transparent">X</p>',
+        '<p style="color:#fefefe">X</p>',
+        '<p style="font-size:1px">X</p>',
+        '<p style="position:absolute;clip:rect(0,0,0,0)">X</p>',
+        '<style>#x{display:none}</style><p id="x">X</p>',
+        "<style>p.x, .y{color:#fff}</style><p class='x'>X</p><div class='y'>X</div>",
+    ],
+)
+def test_more_ways_to_hide(hidden: str) -> None:
+    assert blocks(p("before"), hidden) == [("text", "before")]
+
+
+@pytest.mark.parametrize(
+    "seen",
+    [
+        '<style>@media print{.a{display:none}}</style><p class="a">SEEN</p>',
+        '<style>.menu .a{display:none}</style><p class="a">SEEN</p>',
+        '<style>.d{background-color:#036}</style><div class="d">'
+        '<p style="color:#fff">SEEN</p></div>',
+        '<div style="color:white"><p style="color:#000">SEEN</p></div>',
+        '<style>.a{display:none}</style><p class="a" style="display:block">SEEN</p>',
+    ],
+)
+def test_what_can_be_seen_stays(seen: str) -> None:
+    assert blocks(seen) == [("text", "SEEN")]
+
+
+def test_one_broken_sign_does_not_garble_the_others() -> None:
+    body = "<html><p>The company\u2019s caf\u00e9 \u2013 good</p></html>".encode()
+    assert page_of(body.replace(b"good", b"g\xffod")).blocks[0].text == (
+        "The company\u2019s caf\u00e9 \u2013 g\ufffdod"
+    )
+
+
+@pytest.mark.parametrize(
+    "waste",
+    [
+        "<style>" + "a" * 2_000_000 + "</style>",
+        "<style>" + "a{" * 500_000 + "</style>",
+        "<style>" + "@x{" * 300_000 + "</style>",
+        "<p>a" * 600_000,
+        "<table><tr><td>" * 600,
+        "<span>" * 990 + "</b>" * 400_000,
+        "<p style='" + "a:" * 500_000 + "'>a</p>",
+    ],
+)
+def test_a_page_made_to_waste_time_ends_soon(waste: str) -> None:
+    begun = time.monotonic()
+    try:
+        page_of(page(waste), seconds=3)
+    except ValueError:
+        pass
+    assert time.monotonic() - begun < 8
+
+
+# --- Lines that name an item, and are not its beginning
+
+
+@pytest.mark.parametrize(
+    "title",
+    [
+        b("Item 1A. Risks Related to Our Business"),
+        b("Item 1A.") + b("What Could Go Wrong"),
+        p("ITEM 1A. RISKS OF OUR SHOPS"),
+    ],
+)
+def test_an_item_with_another_title_ends_the_part_before_it(title: str) -> None:
+    found = parts("10-K", CONTENTS, WHOLE[0], title, words("Risk"), *WHOLE[2:])
+    assert states(found) == {"business": "found", "risks": "not_found", "management": "found"}
+    assert found["business"].passages[-1].text.startswith("Business 29.")
+
+
+def test_another_title_in_the_middle_of_a_quarterly_report() -> None:
+    found = parts(
+        "10-Q",
+        b("Item 1. Financial Statements") + words("Figures"),
+        b("Item 2. Management's Discussion and Analysis") + words("View"),
+        b("Item 3. Our Exposure to Rates") + words("Rates"),
+        b("Item 4. Controls and Procedures") + words("Controls"),
+        b("Item 1. Court Cases") + words("Cases"),
+        b("Item 1A. Risk Factors") + words("Risk"),
+        b("Item 2. What We Sold") + words("Sold"),
+        b("Item 6. Exhibits") + p("None."),
+    )
+    assert states(found) == {"management": "found", "risks": "found"}
+    assert found["management"].passages[-1].text.startswith("View 29.")
+    assert found["risks"].passages[-1].text.startswith("Risk 29.")
+
+
+@pytest.mark.parametrize(
+    ("place", "name", "line"),
+    [
+        (3, "management", "Item 8. Financial Statements and Supplementary Data"),
+        (0, "business", "Item 1B. Unresolved Staff Comments"),
+        (0, "business", "Item 7. Management's Discussion and Analysis"),
+        (1, "risks", "Item 7. Management's Discussion and Analysis"),
+    ],
+)
+def test_a_line_that_only_names_a_later_item_does_not_end_the_part(
+    place: int, name: str, line: str
+) -> None:
+    whole = [*WHOLE, b("Item 8. Financial Statements") + words("Figures")]
+    whole[place] += p("See also:") + p(line) + words("More")
+    found = parts("10-K", *whole)
+    assert found[name].state == "found"
+    assert found[name].passages[-1].text.startswith("More 29.")
+    assert line in [one.text for one in found[name].passages]
+    assert set(states(found).values()) == {"found"}
+
+
+def test_the_bold_name_of_the_next_item_on_top_of_a_page_does_not_begin_it() -> None:
+    head = "<hr>" + b("Item 1A. Risk Factors") + words("End of business", 4)
+    found = parts("10-K", WHOLE[0], head, *WHOLE[1:])
+    assert found["business"].passages[-1].text.startswith("End of business 3.")
+    assert found["risks"].passages[0].text.startswith("Risk 0.")
+    assert not any("Item" in one.text for one in found["business"].passages)
+
+
+def test_a_line_that_names_the_next_item_far_above_it_is_not_a_choice() -> None:
+    far = p("Item 1A. Risk Factors") + words("Business", 150)
+    found = parts("10-K", WHOLE[0], far, *WHOLE[1:])
+    assert states(found)["business"] == states(found)["risks"] == "not_found"
+    near = p("Item 1A. Risk Factors") + words("Near", 5)
+    found = parts("10-K", WHOLE[0], near, *WHOLE[1:])
+    assert found["business"].passages[-1].text.startswith("Near 4.")
+    assert found["risks"].passages[0].text.startswith("Risk 0.")
+
+
+@pytest.mark.parametrize("first", ["A. Reserved", "3.A. [Reserved]", "A. Selected Financial Data"])
+def test_a_list_of_sections_is_not_the_beginning_of_the_risks(first: str) -> None:
+    found = parts(
+        "20-F",
+        b("Item 3. Key Information") + p(first) + p("D. Risk factors"),
+        p(first) + words("Old figures"),
+        b("D. Risk Factors") + words("Risk"),
+        b("Item 4. Information on the Company") + words("Business"),
+        b("Item 4A. Unresolved Staff Comments") + p("None."),
+    )
+    assert found["risks"].state == "found"
+    assert found["risks"].passages[0].text.startswith("Risk 0.")
+
+
+def test_a_bold_paragraph_at_the_end_of_a_part_is_kept() -> None:
+    last = "We paid no dividend and will close the plant."
+    found = parts("10-K", WHOLE[0], b(last), *WHOLE[1:])
+    assert found["business"].passages[-1].text == last
+    found = parts("10-K", WHOLE[0], "<hr>", b("INVENTED INC."), *WHOLE[1:])
+    assert found["business"].passages[-1].text.startswith("Business 29.")
+
+
+def test_short_text_that_points_nowhere_is_not_called_elsewhere() -> None:
+    line = b("Item 1. Business") + p("We make tools. They are sold and provided in one country.")
+    assert states(parts("10-K", line, *WHOLE[1:]))["business"] == "not_found"
+
+
+def test_raised_signs_before_notes_do_not_join_them() -> None:
+    note = '<p><span style="position:relative;top:-3pt">{}</span> Note {}</p>'
+    assert [text for _, text in blocks(*(note.format(n, n) for n in (1, 2, 3)))] == [
+        "(1) Note 1",
+        "(2) Note 2",
+        "(3) Note 3",
+    ]

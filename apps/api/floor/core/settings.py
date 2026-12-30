@@ -31,6 +31,7 @@ class Settings(BaseSettings):
     # Where the reports themselves are, and the most that the page of one may hold.
     sec_archive_url: str = "https://www.sec.gov"
     sec_report_max_bytes: int = Field(default=60_000_000, gt=0)
+    sec_report_read_seconds: float = Field(default=60, gt=0)  # to find the parts of one report
     # A folder with sample answers to read instead of the SEC. For tests only.
     sec_samples: str = ""
 

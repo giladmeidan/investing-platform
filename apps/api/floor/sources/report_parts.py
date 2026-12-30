@@ -14,7 +14,8 @@ from collections.abc import Iterator
 from typing import NamedTuple
 
 from floor.sources.company_reports import Part, PartName, Passage, ReportText, SourceError
-from floor.sources.report_page import Block, Link, Page, page_of
+from floor.sources.report_page import Link, Page, page_of
+from floor.sources.report_tables import Block
 
 # Raise this when a change here or in report_page.py can give a stored report other passages.
 # The report is then read once more, as a new edition. The old one stays, with its numbers.
@@ -63,7 +64,7 @@ ANNUAL = items(
 QUARTERLY = items(
     ("I1", "1", r"(CONDENSED |CONSOLIDATED |UNAUDITED |INTERIM )*FINANCIAL (STATEMENTS|INFO)"),
     ("I2", "2", MANAGEMENT),
-    ("I3", "3", r"QUANTITATIVE|QUALITATIVE|MARKET RISK"),
+    ("I3", "3", r"QUANTITATIVE|QUALITATIVE|DISCLOSURES? ABOUT MARKET|MARKET RISK"),
     ("I4", "4", r"(DISCLOSURE )?CONTROLS"),
     ("II1", "1", r"LEGAL"),
     ("II1A", "1A", RISKS),
@@ -111,6 +112,9 @@ ITEM = re.compile(
     r"[ .:;|)-]*(?P<title>.*)"
 )
 SUB_RISKS = re.compile(rf"(?:3 ?\.? ?\(?D\b|\(?D ?[.):-])[ .):-]*{RISKS}\W*(?:\d+)?")
+FIRST_SECTION = re.compile(
+    r"(?:3 ?\.? ?\(?A\b|\(?A ?[.):-])[ .):-]*\W?(RESERVED|SELECTED|REMOVED|DIRECTORS|NOT APPLIC)"
+)
 # The rest of a title, on a line of its own.
 TITLE_GOES_ON = re.compile(r"(OF|AND|FINANCIAL CONDITION|CONDITION|RESULTS OF|OPERATIONS)\b")
 AFTER_TITLE = 220  # signs that a title may have after its first words
@@ -118,9 +122,10 @@ AFTER_TITLE = 220  # signs that a title may have after its first words
 # A part this short that uses such words only says where its text is.
 ONLY_A_REFERENCE = 2_000
 REFERENCE = re.compile(
-    r"by reference|\b(see|refer to|reference is made)\b|(set forth|included|contained|presented|"
-    r"found|appears?|discussed|described|disclosed|reported|provided|information) "
-    r"(\w+ ){0,3}(in|on|under|at|within)\b|\bpages? \d",
+    r"by reference|\bpages? \d|\b(see|refer to|reference is made|set forth|included|contained|"
+    r"presented|found|appears?|discussed|described|disclosed|reported|provided|information)\b"
+    r"[^.]{0,120}?(\b(10-K|annual report|items? \d|exhibit|section|heading|caption|headed|"
+    r"entitled|titled|notes? \d)|[\u201c\"])",
     re.IGNORECASE,
 )
 # And one this short is only believed when it says why there is nothing more.
@@ -138,6 +143,7 @@ class Mark(NamedTuple):
     after: int  # the first block after the heading
     rest: str  # text of the part that stands in the heading's own block
     titled: bool  # it is the item's own title, not one of a section inside it
+    sure: bool = True  # False: the item's number, with a title that is not the item's
 
 
 def plain(text: str) -> str:
@@ -191,10 +197,13 @@ def marks_of(page: Page, order: tuple[Item, ...]) -> tuple[list[Mark], set[int]]
     found: dict[int, Mark] = {}
     blocks = page.blocks
     at = 0
+    last: str | None = None
     while at < len(blocks):
         mark = with_whole_title(mark_at(blocks, at, order), blocks)
+        mark = mark or unsure_at(blocks, at, order, last)
         if mark:
             found[at] = mark
+            last = mark.key
             at = max(mark.after, at + 1)
         else:
             at += 1
@@ -215,6 +224,34 @@ def with_whole_title(mark: Mark | None, blocks: tuple[Block, ...]) -> Mark | Non
     if is_rest and is_title(following.text):
         return mark._replace(after=mark.after + 1)
     return mark
+
+
+A_MENTION = re.compile(r"(\d|OF|IN|TO|FOR|ABOVE|BELOW|HAS|IS|AND|OR|WAS|WERE|ARE)\b")
+
+
+def unsure_at(
+    blocks: tuple[Block, ...], at: int, order: tuple[Item, ...], last: str | None
+) -> Mark | None:
+    """A heading with an item's number and another title than the item's. The part before it ends
+    here, but it is not clear that this is the item, so nothing is found under it."""
+    block = blocks[at]
+    text = plain(block.text)
+    found = ITEM.match(text) if block.kind != "table" and len(text) <= 150 else None
+    if not found or len(text) != len(block.text) or A_MENTION.match(found["title"]):
+        return None
+    if block.kind != "heading" and not (
+        found["title"] and is_title(block.text[found.start("title") :])
+    ):
+        return None
+    number = found["number"] + (found["letter"] or "")
+    keys = [item.key for item in order]
+    own = [item.key for item in order if item.number == number]
+    if not own:
+        return None
+    # In form 10-Q some numbers are there twice. The items follow each other.
+    after = keys.index(last) if last else -1
+    key = next((key for key in own if keys.index(key) >= after), own[0])
+    return Mark(at, key, at + 1, "", True, sure=False)
 
 
 PAGE_HEADS = 3
@@ -352,7 +389,13 @@ def risks_in(start: int, end: int, blocks: tuple[Block, ...]) -> int | None:
         for at in range(start, end)
         if blocks[at].kind != "table" and len(blocks[at].text) <= 100
     ]
-    lettered = [at for at, text in lines if SUB_RISKS.fullmatch(text)]
+    # After a list of the sections, they begin again with the first one.
+    firsts = [at for at, text in lines if FIRST_SECTION.match(text)]
+    listed = max(firsts, default=start)
+    lettered = [at for at, text in lines if SUB_RISKS.fullmatch(text) and at > listed]
+    bold = [at for at in lettered if blocks[at].bold]
+    if bold and bold[0] != lettered[0]:
+        return bold[0] if size_of(blocks, lettered[0], bold[0]) <= MOVED else None
     unlettered = [at for at, text in lines if re.fullmatch(rf"{RISKS}\W*", text)]
     # Without its letter, only a line that stands there once is surely the heading.
     if lettered or len(unlettered) == 1:
@@ -360,58 +403,159 @@ def risks_in(start: int, end: int, blocks: tuple[Block, ...]) -> int | None:
     return None
 
 
-class Stretch(NamedTuple):
-    """From an item's heading to the next item's."""
+MOVED = 8_000  # an item's name can stand this far above the item itself
+
+
+def size_of(blocks: tuple[Block, ...], start: int, end: int) -> int:
+    return sum(len(block.text) for block in blocks[start:end])
+
+
+def on_top(at: int, page: Page) -> bool:
+    """The line is among the first on a page of the paper."""
+    return any(place in page.breaks for place in range(at - 2, at + 1))
+
+
+class Group(NamedTuple):
+    """Marks of one item with no other item between them."""
 
     key: str
     marks: tuple[Mark, ...]
-    end: int
-    next: str | None
+    start: int | None  # which of them begins the item, when that is clear
+    bold: bool
+
+
+def groups_of(marks: list[Mark], page: Page) -> list[Group]:
+    runs: list[list[Mark]] = []
+    for mark in marks:
+        if runs and runs[-1][0].key == mark.key:
+            runs[-1].append(mark)
+        else:
+            runs.append([mark])
+    return [
+        Group(
+            *(run[0].key, tuple(run), start_in(run, page)),
+            any(page.blocks[mark.at].bold for mark in run),
+        )
+        for run in runs
+    ]
+
+
+def start_in(run: list[Mark], page: Page) -> int | None:
+    """The first mark, unless it is only the top of a page, or a line that names the item."""
+    first = run[0]
+    later = next(
+        (
+            at
+            for at, mark in enumerate(run[1:], 1)
+            if mark.titled and mark.sure and page.blocks[mark.at].bold
+        ),
+        None,
+    )
+    if later is None or not first.titled:
+        return 0
+    second = run[later]
+    top, second_top = on_top(first.at, page), on_top(second.at, page)
+    if page.blocks[first.at].bold:
+        same_page = not any(first.at < place <= second.at for place in page.breaks)
+        return later if top and same_page and not second_top else 0
+    if second_top:
+        return None if top else 0
+    return later if size_of(page.blocks, first.after, second.at) <= MOVED else None
+
+
+class Stretch(NamedTuple):
+    """From an item's heading to the next item's."""
+
+    marks: tuple[Mark, ...]
+    end: int | None  # None: not clear
     size: int
 
 
-def stretches_of(marks: list[Mark], blocks: tuple[Block, ...]) -> list[Stretch]:
-    groups: list[list[Mark]] = []
-    for mark in marks:
-        if groups and groups[-1][0].key == mark.key:
-            groups[-1].append(mark)
+def end_of(groups: list[Group], at: int, places: list[str]) -> int | None:
+    """Which group ends this one: the nearest item that follows it in the form. Lines between
+    them that name a still later item are only mentions, unless they look more like headings."""
+    own = places.index(groups[at].key)
+    after: list[int] = []
+    for place in range(at + 1, len(groups)):
+        if places.index(groups[place].key) <= own:
+            break
+        after.append(place)
+    while after:
+        target = min(after, key=lambda place: places.index(groups[place].key))
+        between = [place for place in after if place < target]
+        if not any(groups[place].bold for place in between):
+            return target
+        if groups[target].bold:
+            return None
+        after.remove(target)
+    return None
+
+
+def stretches_of(
+    marks: list[Mark], page: Page, order: tuple[Item, ...]
+) -> tuple[dict[str, list[Stretch]], set[int]]:
+    """The stretches of each item, and the lines that only repeat an item's name."""
+    groups = groups_of(marks, page)
+    places = [item.key for item in order]
+    ends = [end_of(groups, at, places) for at in range(len(groups))]
+    mentions = {
+        place for at, end in enumerate(ends) if end is not None for place in range(at + 1, end)
+    }
+    found: dict[str, list[Stretch]] = {}
+    repeated: set[int] = set()
+    for at, group in enumerate(groups):
+        if at in mentions:
+            continue
+        repeated |= {mark.at for mark in group.marks[: group.start or 0]}
+        mine = group.marks[group.start or 0 :]
+        target = groups[end] if (end := ends[at]) is not None else None
+        stop = groups[at + 1].marks[0].at if at + 1 < len(groups) else len(page.blocks)
+        is_clear = group.start is not None and mine[0].sure
+        if target and target.start is not None:
+            stop = target.marks[target.start].at
         else:
-            groups.append([mark])
-    found = []
-    for place, group in enumerate(groups):
-        following = groups[place + 1][0] if place + 1 < len(groups) else None
-        end = following.at if following else len(blocks)
-        size = sum(len(one.text) for one in blocks[group[0].after : end]) + len(group[0].rest)
-        found.append(
-            Stretch(group[0].key, tuple(group), end, following.key if following else None, size)
-        )
-    return found
+            is_clear = False
+        size = size_of(page.blocks, mine[0].after, stop) + len(mine[0].rest)
+        found.setdefault(group.key, []).append(Stretch(mine, stop if is_clear else None, size))
+    return found, repeated
 
 
-def chosen(stretches: list[Stretch], key: str, order: tuple[Item, ...]) -> Stretch | None:
-    """The one that is clearly the part itself, with a clear end."""
-    mine = sorted((one for one in stretches if one.key == key), key=lambda one: -one.size)
+def chosen(mine: list[Stretch]) -> Stretch | None:
+    """The one that is clearly the part itself, with a clear beginning and end."""
     if not mine:
         return None
-    best = mine[0]
-    if any(one.size > max(SMALL, best.size * RIVAL) for one in mine[1:]):
+    best = max(mine, key=lambda one: one.size)
+    if any(one is not best and one.size > max(SMALL, best.size * RIVAL) for one in mine):
         return None
-    keys = [item.key for item in order]
-    if best.next is None or keys.index(best.next) <= keys.index(key):
-        return None
-    return best
+    return best if best.end is not None else None
+
+
+NEXT_PART = re.compile(r"PARTS? (IV|I{1,3})\b")
+
+
+def is_next_top(at: int, page: Page) -> bool:
+    """A heading above the next item, with nothing of this part under it."""
+    block = page.blocks[at]
+    if block.kind != "heading":
+        return False
+    top = on_top(at, page) and not re.search(r"\b[a-z]+[.!?]$", block.text)
+    return top or bool(NEXT_PART.match(plain(block.text)))
 
 
 def part_of(
-    name: PartName, stretch: Stretch | None, blocks: tuple[Block, ...], heads: set[int], number: int
+    name: PartName, stretch: Stretch | None, page: Page, heads: set[int], number: int
 ) -> Part:
-    if stretch is None:
+    blocks = page.blocks
+    if stretch is None or stretch.end is None:
         return Part(name, "not_found", "", "", ())
     first = stretch.marks[0]
     headings = {at for mark in stretch.marks if mark.titled for at in range(mark.at, mark.after)}
     rests = {mark.at: mark.rest for mark in stretch.marks if mark.rest}
     passages: list[Passage] = []
-    for at in range(first.at, stretch.end):
+    end = stretch.end
+    while end > first.after and is_next_top(end - 1, page):
+        end -= 1
+    for at in range(first.at, end):
         block = blocks[at]
         kind, text = block.kind, block.text
         if at in heads:
@@ -421,8 +565,6 @@ def part_of(
                 continue
             kind, text = "text", rests[at]
         passages.append(Passage(number + len(passages), kind, text, block.anchor))
-    while passages and passages[-1].kind == "heading":
-        passages.pop()  # the top of the next page: under it there is nothing of this part
     heading = " ".join(blocks[at].text for at in range(first.at, first.after))
     if first.rest:
         heading = heading.removesuffix(first.rest).strip()
@@ -446,25 +588,27 @@ def part_of(
     )
 
 
-def text_of(form: str, body: bytes) -> ReportText:
-    """The parts of one report. Raises SourceError for a page that is not a whole report."""
+def text_of(form: str, body: bytes, seconds: float = 60) -> ReportText:
+    """The parts of one report. Raises SourceError for a page that is not a whole report, or that
+    takes longer than `seconds` to read."""
     family = family_of(form)
     if family is None:
         raise ValueError(f"no rules for form {form}")
     try:
-        page = page_of(body)
+        page = page_of(body, seconds)
     except ValueError as error:
         raise SourceError("odd", f"the report's page: {error}") from None
     if not page.whole:
         raise SourceError("odd", "the report's page has no end")
     order, wanted = PARTS[family]
     marks, heads = marks_of(page, order)
-    stretches = stretches_of(marks, page.blocks)
-    picked = {name: chosen(stretches, key, order) for name, key in wanted.items()}
+    stretches, repeated = stretches_of(marks, page, order)
+    heads |= repeated
+    picked = {name: chosen(stretches.get(key, [])) for name, key in wanted.items()}
     parts: dict[PartName, Part] = {}
     number = 1
     # Numbered in the order of the report.
     for name in sorted(picked, key=lambda one: (s := picked[one]) and s.marks[0].at or 0):
-        parts[name] = part_of(name, picked[name], page.blocks, heads, number)
+        parts[name] = part_of(name, picked[name], page, heads, number)
         number += len(parts[name].passages)
     return ReportText(RULES, sum(len(b.text) for b in page.blocks), tuple(parts[n] for n in wanted))

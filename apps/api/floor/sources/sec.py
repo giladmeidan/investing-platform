@@ -66,7 +66,7 @@ class SecReports:
         body = self.get(path, self.contact(), self.archive)
         if body is None:
             raise SourceError("odd", f"{path}: the report is not there")
-        return text_of(form, body)
+        return text_of(form, body, self.settings.sec_report_read_seconds)
 
     def get(self, path: str, contact: str, web: Web | None = None) -> bytes | None:
         """The answer, or None when the SEC has nothing at this address."""
