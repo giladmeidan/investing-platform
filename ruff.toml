@@ -1,6 +1,6 @@
 line-length = 100
 target-version = "py313"
-src = ["scripts"]
+src = ["scripts", "apps/api"]
 # Markdown is written by hand.
 extend-exclude = ["*.md"]
 

@@ -6,13 +6,20 @@ WITHOUT_PROXY := env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u 
 	-u all_proxy -u NODE_USE_ENV_PROXY
 
 .DEFAULT_GOAL := help
-.PHONY: help setup verify format format-check lint types test tasks private secrets board
+.PHONY: help setup start stop verify format format-check lint types test tasks private secrets board
+.PHONY: api-types api-types-check test-database build journey
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/^([a-z-]+):.*## /  \1: /'
 
 setup: ## Install the pinned tools and the commit hook; safe to repeat
 	@bash scripts/setup.sh
+
+start: ## Start the app, and say where it is
+	@bash scripts/start.sh
+
+stop: ## Stop the app; the data stays
+	docker compose down
 
 verify: ## Run every check, stop at the first failure
 	@bash scripts/verify.sh
@@ -39,8 +46,24 @@ types: ## Check the types
 	uv run --no-project --python 3.9 python -c 'import sys; sys.path[:0] = ["scripts"]; import land_check'
 
 test: ## Run the unit tests, without network
-	$(UV) pytest -c pytest.ini -q
+	$(UV) pytest -c pytest.ini -q -m "not database"
 	$(WITHOUT_PROXY) $(PNPM) vitest run --root apps/web --config vitest.config.ts
+
+test-database: ## Run the tests that need a real PostgreSQL
+	bash scripts/test_stack.sh database db $(UV) pytest -c pytest.ini -q -m database
+
+api-types: ## Make the web app's types from the API
+	@bash scripts/api_types.sh write
+
+api-types-check: ## Are those types up to date?
+	@bash scripts/api_types.sh check
+
+build: ## Build the app, as `make start` runs it
+	docker compose build --quiet
+
+journey: build ## Go through the built app in a real browser
+	$(WITHOUT_PROXY) bash scripts/test_stack.sh journey "api web" \
+		$(PNPM) playwright test --config apps/web/playwright.config.ts
 
 tasks: ## Are the task files valid?
 	$(UV) python scripts/tasks.py check

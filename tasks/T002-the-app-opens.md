@@ -4,7 +4,7 @@ title: Open the app with its five screens
 phase: 1
 track: full
 depends: T001
-status: planned
+status: review
 branch: task/T002-the-app-opens
 pr:
 done:
@@ -53,3 +53,27 @@ Unit: reading the list, with each mistake. Database: the migration on an empty d
 
 ### Questions for the owner
 None before the build. After it: is this the look you want?
+
+## Build log
+Built in the project thread itself, as T001 was, not by a `builder` agent. Reviewer and verifier are separate.
+
+**Choices**
+- `scripts/start.sh` builds, starts the database, runs `floor.prepare` (checks the list, then migrates, then takes the list in) and only then opens the app. A mistake in the list stops it before anything changes.
+- The browser talks only to the web app, which talks to the API. Both refuse a foreign host name.
+- A line at the foot of the menu and a banner on every screen say when the database, the API or the app is away. Companies retries by itself.
+- `COMPANIES_FILE` falls back to the example only at its default. A typo in it is an error, so the owner never gets the example by surprise.
+- The database tests and the browser journey run on a second copy of the app from the same `compose.yaml`, with its own name, ports and empty data (`scripts/test_stack.sh`). So the gate also proves the Dockerfiles.
+- New tools: `httpx2` (Starlette's test client asks for it), `openapi-typescript`, Playwright 1.63.0 (the version whose browser cloud machines have), IBM Plex fonts from npm, so nothing is fetched from a font service.
+
+**Added beyond the brief**
+- The three gaps the reader of T001 left: browser tests are `*.spec.*` and unit tests `*.test.*`, each found anywhere in the web app; `land_check.py` sees an open finding written in prose or under another heading; more files that can loosen the gate are Guarded.
+- `scripts/cloud_images.sh`, because Docker builds on cloud machines do not trust their proxy.
+
+**Not done, or not verified**
+- Not run on a Mac.
+
+## Review
+
+## Verification
+
+## Outcome

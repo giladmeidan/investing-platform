@@ -40,11 +40,14 @@ GUARDED_NAMES = {
     "uv.toml",
     "CLAUDE.md",
     "conftest.py",
+    "sitecustomize.py",
+    "usercustomize.py",
+    "compose.yaml",
+    "compose.override.yaml",
     "ruff.toml",
     ".ruff.toml",
     "mypy.ini",
     "pytest.ini",
-    "tsconfig.json",
     ".pre-commit-config.yaml",
     ".prettierignore",
     ".gitignore",
@@ -52,7 +55,7 @@ GUARDED_NAMES = {
     ".gitleaksignore",
     "no-network.ts",
 }
-GUARDED_PATTERN = re.compile(r"(eslint|prettier|vitest)\.config\.\w+")
+GUARDED_PATTERN = re.compile(r"(eslint|prettier|vitest|playwright)\.config\.\w+|tsconfig.*\.json")
 
 # At the top they choose the tools of the gate. Those of an app only hold what the app needs.
 GUARDED_PATHS = {"package.json", "pyproject.toml"}
@@ -126,8 +129,11 @@ def heading_reasons(body: str) -> list[str]:
     for line in body.splitlines():
         if line.lstrip().startswith("```"):
             in_fence = not in_fence
-        elif not in_fence and line.startswith("## "):
-            found.append(line[3:].strip())
+        elif not in_fence and (mark := re.match(r" {0,3}(#{1,2})\s+(.*)", line)):
+            # The one title of the file is fine; any other must be a part we know.
+            found.append(mark[2].strip() if line.startswith("## ") else line.strip())
+    if found and re.match(r"# T\d{3}: ", found[0]):
+        del found[0]
     return [f"unknown part in the task file: {name}" for name in found if name not in known]
 
 
@@ -140,6 +146,8 @@ def review_reasons(body: str) -> list[str]:
     if lines[0].startswith("No findings."):
         if any("|" in line for line in lines):
             return ["the review says both `No findings.` and has a table"]
+        if named := [word for word in SEVERITIES if re.search(rf"\b{word}", " ".join(lines), re.I)]:
+            return [f"the review says `No findings.` and also names a {named[0]}; use the table"]
         return []
     if not (
         re.fullmatch(r"\| *# *\| *Severity *\|.*\| *Status *\|", lines[0])

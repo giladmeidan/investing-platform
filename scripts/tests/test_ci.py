@@ -43,4 +43,7 @@ def test_every_action_is_pinned_to_a_commit() -> None:
 def test_the_gate_runs_every_check() -> None:
     script = (ROOT / "scripts/verify.sh").read_text()
     loop = re.search(r"for check in (.+); do", script)
-    assert loop and loop[1] == "format-check lint types test tasks private secrets"
+    assert loop and loop[1].split() == [
+        *("format-check", "lint", "types", "api-types-check", "test", "tasks", "private"),
+        *("secrets", "test-database", "build", "journey"),
+    ]

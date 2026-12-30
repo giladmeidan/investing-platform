@@ -3,10 +3,12 @@ name = "research-floor"
 version = "0.0.0"
 description = "The Research Floor: shared Python tools for the gate"
 requires-python = ">=3.13,<3.14"
-dependencies = []
+# So that `uv sync` and `uv run` also install what the API needs.
+dependencies = ["research-floor-api"]
 
 [dependency-groups]
 dev = [
+  "httpx2>=2.18,<3",
   "mypy>=2.5,<3",
   "pre-commit>=4.7,<5",
   "pytest>=9.2,<10",
@@ -18,3 +20,9 @@ dev = [
 [tool.uv]
 package = false
 required-version = ">=0.11.32"
+
+[tool.uv.workspace]
+members = ["apps/api"]
+
+[tool.uv.sources]
+research-floor-api = { workspace = true }

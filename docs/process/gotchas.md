@@ -15,4 +15,6 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 ## Machine
 
 - Cloud machines start with Node 22. Run `export PATH=/opt/node24/bin:$PATH` before `make setup`.
+- Cloud machines: Docker may not be running (`dockerd >/tmp/dockerd.log 2>&1 &`), and a build inside Docker does not trust the machine's proxy. Run `eval "$(bash scripts/cloud_images.sh)"` once in each shell before `make start`, `make journey` or `make verify`.
+- Cloud machines come with a browser for one Playwright version, the one in `package.json`. A newer one cannot download its browser there.
 - Cloud machines reach only some addresses. `data.sec.gov` and Yahoo's `query1` address answered; `www.sec.gov` did not.

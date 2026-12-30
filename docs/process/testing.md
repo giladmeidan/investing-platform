@@ -14,7 +14,7 @@ An agent's claim is not evidence. Command output is.
 | No private file is tracked, no key in the history or in the files, also those not added yet | T001 |
 | Tests against a real PostgreSQL | T002 |
 | API types are up to date | T002 |
-| Web build and one browser journey | T002 |
+| The app builds, and one browser journey through it | T002 |
 | Recorded model answers | T006 |
 
 A check that does not exist yet is not listed as passed. The last line is `RESULT: pass`, or `RESULT: fail` with the check's name.
@@ -23,6 +23,7 @@ The settings of the tools are in their own files (`ruff.toml`, `mypy.ini`, `pyte
 
 ## Rules
 
+- Web: a unit test is named `*.test.ts`, a browser test `*.spec.ts`. Python: a test that needs PostgreSQL has `@pytest.mark.database`.
 - Test a behaviour once, at the lowest level that proves it.
 - Tests use fakes and samples. The gate blocks the network for them.
 - A real source is tried by hand, and the output goes in the task file.

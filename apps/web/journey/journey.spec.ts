@@ -1,0 +1,91 @@
+import { execSync } from "node:child_process";
+import http from "node:http";
+import { expect, test } from "@playwright/test";
+import type { Page } from "@playwright/test";
+
+const SCREENS = ["Today", "Ideas", "Companies", "Ask", "Floor activity"];
+
+const heading = (page: Page, name: string) =>
+  expect(page.getByRole("heading", { level: 1, name, exact: true })).toBeVisible();
+
+for (const width of [1280, 390]) {
+  test(`move through the five screens, ${width} pixels wide`, async ({ page }) => {
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    page.on("console", (message) => {
+      if (message.type() === "error") errors.push(message.text());
+    });
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/");
+    await heading(page, "Today");
+
+    const menu = page.getByRole("navigation", { name: "Screens" });
+    for (const name of [...SCREENS].reverse()) {
+      await menu.getByRole("link", { name, exact: true }).click();
+      await heading(page, name);
+      await expect(menu.locator("[aria-current=page]")).toHaveText(name);
+      const wider = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(wider, `${name} is wider than the window`).toBe(false);
+    }
+
+    await page.goto("/today");
+    for (const name of SCREENS) {
+      await page.keyboard.press("Tab");
+      await expect(menu.getByRole("link", { name, exact: true })).toBeFocused();
+      await page.keyboard.press("Enter");
+      await heading(page, name);
+    }
+    expect(errors).toEqual([]);
+  });
+}
+
+test("Companies shows the example list", async ({ page }) => {
+  await page.goto("/companies");
+  await expect(page.locator("tbody tr")).toHaveText([
+    /^AAPL\s*Apple\s*US\s*Every quarter$/,
+    /^KO\s*Coca-Cola\s*US\s*Every quarter$/,
+    /^TSEM\s*Tower Semiconductor\s*US\s*Once a year$/,
+    /^BEZQ\.TA\s*Bezeq\s*Israel\s*Limited\s*None, so prices and news only$/,
+  ]);
+});
+
+test("without the database the screens say so, and recover by themselves", async ({
+  page,
+}) => {
+  const compose = (words: string) =>
+    execSync(`${process.env.TEST_COMPOSE} ${words}`, { stdio: "pipe" });
+  const banner = page
+    .getByRole("alert")
+    .filter({ hasText: "The database is not answering." });
+
+  await page.goto("/today");
+  await expect(page.getByText("Database connected")).toBeVisible();
+  compose("stop --timeout 5 db");
+  try {
+    await expect(banner).toBeVisible({ timeout: 15_000 });
+    await page.getByRole("link", { name: "Companies" }).click();
+    await expect(page.getByText("The company list cannot be read")).toBeVisible();
+  } finally {
+    compose("up --detach --wait db");
+  }
+  await expect(page.locator("tbody tr")).toHaveCount(4, { timeout: 15_000 });
+  await expect(banner).toBeHidden({ timeout: 15_000 });
+});
+
+test("a foreign host name is refused, for pages and for files", async ({ baseURL }) => {
+  const status = (host: string, path: string) =>
+    new Promise((done, fail) =>
+      http
+        .get(`${baseURL}${path}`, { headers: { Host: host } }, (response) => {
+          response.resume();
+          done(response.statusCode);
+        })
+        .on("error", fail),
+    );
+  expect(await status("localhost:3100", "/today")).toBe(200);
+  for (const path of ["/", "/companies", "/status", "/_next/static/x.js", "/nothing"]) {
+    expect(await status("evil.example", path), path).toBe(400);
+  }
+});

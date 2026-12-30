@@ -7,6 +7,7 @@ need() { command -v "$1" >/dev/null || { echo "setup: $1 is missing. $2" >&2; ex
 need git "Install git."
 need curl "Install curl."
 need uv "See https://docs.astral.sh/uv/getting-started/installation/"
+need docker "Install Docker Desktop: https://docs.docker.com/desktop/"
 need node "Install Node $(cat .nvmrc) (nvm install)."
 need pnpm "Run: npm install -g pnpm"
 case "$(node --version)" in
@@ -17,6 +18,7 @@ esac
 uv sync --locked
 uv python install 3.9 # the Python of a Mac, see `make types`
 pnpm install --frozen-lockfile
+pnpm exec playwright install chromium # for `make journey`; does nothing when it is there
 
 # gitleaks has no package for uv or pnpm. The checksums are from the release's own list,
 # written here so that a replaced download fails.

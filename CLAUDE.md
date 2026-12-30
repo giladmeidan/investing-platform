@@ -41,6 +41,7 @@ A personal, single-user research platform. AI agents read company reports, price
 ```
 apps/api        Python: API, data sources, later the agents
 apps/web        Next.js app
+compose.yaml    the app: database, API, web
 config/         companies.example.yaml (committed) · companies.local.yaml (the owner's, ignored by git)
 docs/           product, plan, architecture, decisions, process
 scripts/        the gate and the merge check
@@ -50,15 +51,17 @@ tasks/          one file per task · LATER.md
 
 ## Commands
 
-`make` lists them all. Needs git, uv, Node 24 and pnpm.
+`make` lists them all. Needs git, Docker (running), uv, Node 24 and pnpm. `make start` needs only Docker.
 
+- `make start`: builds and starts the app on http://127.0.0.1:3100, and takes in the company list. `make stop` stops it and keeps the data.
 - `make setup`: installs the pinned tools and the commit hook. Run it first, in every new clone.
-- `make verify`: the gate, the same as on GitHub. Each check also runs alone: `make lint`, `make types`, `make test` and so on.
+- `make verify`: the gate, the same as on GitHub. Each check also runs alone: `make lint`, `make types`, `make test` and so on. `make test-database` and `make journey` (a real browser) use a throw-away copy of the app, never the owner's data.
+- `make api-types`: after a change to the API's answers, makes the web app's types again.
 - `make format`: puts the code in the standard format.
 - `make board`: open and done tasks.
 - `python3 scripts/land_check.py <N>`: may pull request N be merged?
 
-T002 adds `make start` and `make stop`. Keep this list true.
+On a cloud machine, first see "Machine" in `docs/process/gotchas.md`. Keep this list true.
 
 ## Reporting to the owner
 
