@@ -72,7 +72,7 @@ class PricePage(BaseModel):
     last: LastPrice | None  # empty with a currency: there is no rate to convert it with
     # The chart, oldest first. A long time without prices parts it into two lines.
     lines: list[list[Point]]
-    cut: bool  # older prices are left out, because the source has them in another unit
+    cut: bool  # older prices are left out, because they cannot be compared with the newer ones
 
 
 class RowPrice(BaseModel):
@@ -97,16 +97,17 @@ def price_page_of(
     series, dollar = series_of(session, company.ticker), series_of(session, DOLLAR)
     own: Currency | None = series.currency if series else None  # type: ignore[assignment]
     shown = (currency or own) if own else None
-    prices = current(session, series)
+    prices = current(session, company.ticker)
+    newest = prices[-1].day if prices else None
     gap = settings.price_gap_days
     rates: list[Dated] = []
     if shown != own:
-        rates = current(session, dollar)
+        rates = current(session, DOLLAR)
         prices = converted(prices, rates, into_shekels=shown == "ILS", gap_days=gap)
     last = None
     lines: list[list[Point]] = []
     # The last price must be converted too, not one from before it.
-    if prices and prices[-1].day == current(session, series, newest=1)[-1].day:
+    if prices and prices[-1].day == newest:
         day, value = prices[-1]
         rate = on_or_before(rates, day, gap)
         last = LastPrice(
@@ -136,7 +137,7 @@ def row_price_of(
     session: Session, company: Company, today: date, settings: Settings
 ) -> RowPrice | None:
     series = series_of(session, company.ticker)
-    newest = current(session, series, newest=2)
+    newest = current(session, company.ticker, newest=2)
     if not series or not newest:
         return None
     day, value = newest[-1]

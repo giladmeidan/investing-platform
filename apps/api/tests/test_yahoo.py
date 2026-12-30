@@ -93,6 +93,8 @@ def test_days_without_a_price_are_left_out() -> None:
         (5, Decimal(11)),
         (9, Decimal(12)),
     ]
+    # Seen on three days in Tel Aviv: no sales in the answer, but a new price.
+    assert values(read(answer(10, 11, 11, volumes=[5, 0, 0]))) == ["10", "11"]
 
 
 @pytest.mark.parametrize(
@@ -114,7 +116,12 @@ def test_a_summer_midnight_in_london_is_its_own_day() -> None:
 def test_a_split_that_is_worked_in_stays_whole() -> None:
     history = read(answer(10, 10.2, 10.1, 10.3, splits={2: (10, 1)}))
     assert (len(history.closes), history.cut) == (4, False)
-    assert history.splits == (date(2026, 3, 4),)
+    assert history.splits == ((date(2026, 3, 4), 10),)
+
+
+@pytest.mark.parametrize(("split", "fall"), [((3, 2), 0.81), ((2, 1), 0.7)])
+def test_a_bad_day_is_not_taken_for_a_split(split: tuple[int, int], fall: float) -> None:
+    assert not read(answer(10, 10, 10 * fall, splits={2: split})).cut
 
 
 @pytest.mark.parametrize(

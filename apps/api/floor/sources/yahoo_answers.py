@@ -19,8 +19,6 @@ from floor.sources.prices import Close, Currency, History, PriceError
 
 # What one unit of the answer is worth. ILA is an agora, a hundredth of a shekel.
 UNITS: dict[str, tuple[Currency, int]] = {"USD": ("USD", 0), "ILS": ("ILS", 0), "ILA": ("ILS", -2)}
-# A split at least this large can be told from an ordinary bad day.
-CLEAR_SPLIT = 1.5
 
 
 class Session(BaseModel):
@@ -78,7 +76,8 @@ class Answer(BaseModel):
 def history_of(
     symbol: str, answer: bytes, now: datetime, settings: Settings, traded: bool = True
 ) -> History:
-    """`traded`: a day on which nothing was sold has no price. Exchange rates have no sales."""
+    """`traded`: a day without sales that repeats the price before it was a closed market.
+    Exchange rates have no sales."""
     try:
         results = Answer.model_validate_json(answer).chart.result
     except ValidationError as error:
@@ -104,11 +103,16 @@ def history_of(
         }
     except (ValueError, KeyError, OSError, ArithmeticError) as error:
         raise PriceError("odd", f"{symbol}: {type(error).__name__}") from None
-    days = [(day, close) for day, close, volume in closes if not (traded and volume == 0)]
+    before = [None, *(close for _, close, _ in closes)]
+    days = [
+        (day, close)
+        for (day, close, volume), last in zip(closes, before, strict=False)
+        if not (traded and volume == 0 and last in (None, close))
+    ]
     if not days:
         raise PriceError("unknown_ticker", f"{symbol}: no prices")
 
-    start = last_break(days, splits, settings.price_break_times)
+    start = last_break(days, splits, settings)
     if start and len(days) - start < settings.price_break_days:
         raise PriceError("odd", f"{symbol}: the prices changed their unit a few days ago")
     return History(
@@ -119,7 +123,7 @@ def history_of(
             Close(day, Decimal(f"{close:.7g}").scaleb(power))
             for day, close in days[start:]
         ),
-        splits=tuple(sorted(splits)),
+        splits=tuple(sorted(splits.items())),
         cut=start > 0,
     )
 
@@ -151,11 +155,14 @@ def closes_of(
     return [(day, *found[day]) for day in sorted(found)]
 
 
-def last_break(days: Sequence[tuple[date, float]], splits: dict[date, float], times: int) -> int:
+def last_break(
+    days: Sequence[tuple[date, float]], splits: dict[date, float], settings: Settings
+) -> int:
     """Where the prices last changed their unit, or 0. Seen: older prices in shekels and newer
     ones in agorot, all marked as agorot. The other kind is a split that the source has not
     worked into its older prices yet."""
-    found = 0
+    found, times = 0, settings.price_break_times
+    clear, close = math.log(settings.price_clear_split), math.log(settings.price_split_close)
     for place in range(1, len(days)):
         (before_day, before), (day, now) = days[place - 1], days[place]
         ratio = now / before
@@ -165,6 +172,6 @@ def last_break(days: Sequence[tuple[date, float]], splits: dict[date, float], ti
             if before_day < split_day <= day and factor > 0:
                 size = abs(math.log(factor))
                 left = abs(math.log(ratio * factor))  # nothing, if the split was not worked in
-                if size >= math.log(CLEAR_SPLIT) and left < abs(math.log(ratio)):
+                if size >= clear and left < min(close, abs(math.log(ratio))):
                     found = place
     return found

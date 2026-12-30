@@ -126,7 +126,7 @@ def refresh_prices(
     return PricesRefreshed(
         problem=price_reading.refresh(
             *(session, ticker, source.source, lambda: source.share(ticker)),
-            break_times=get_settings().price_break_times,
+            settings=get_settings(),
         )
     )
 
@@ -140,6 +140,6 @@ def refresh_dollar(
     return PricesRefreshed(
         problem=price_reading.refresh(
             *(session, price_reading.DOLLAR, source.source, source.dollar),
-            break_times=get_settings().price_break_times,
+            settings=get_settings(),
         )
     )

@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 
 from floor.app import create_app
 from floor.companies.list_file import ListedCompany
+from floor.companies.price_reading import current, series_of
 from floor.companies.routes import get_prices, get_today
 from floor.companies.store import take_in
 from floor.core.database import get_session
@@ -51,7 +52,7 @@ def history(
     *closes: tuple[date, str],
     currency: Currency = "USD",
     cut: bool = False,
-    split: date | None = None,
+    split: tuple[date, float] | None = None,
 ) -> History:
     found = tuple(Close(day, Decimal(value)) for day, value in closes)
     return History("Example Inc.", currency, found, (split,) if split else (), cut)
@@ -223,7 +224,7 @@ def test_after_a_split_no_older_price_is_left_in_the_chart(
     fake.shares["AAPL"] = daily("100", 40, last=date(2026, 12, 28))
     refresh(client)
     # The source no longer has the oldest day, and gives the others divided by ten.
-    fake.shares["AAPL"] = daily("10", 40, split=date(2026, 12, 29))
+    fake.shares["AAPL"] = daily("10", 40, split=(date(2026, 12, 29), 10))
     assert refresh(client) is None
     shown = page(client, span="five_years")
     assert {point["value"] for line in shown["lines"] for point in line} == {10}
@@ -235,12 +236,13 @@ def test_after_a_split_no_older_price_is_left_in_the_chart(
     "broken",
     [
         daily("10", 1),  # a share taken off the market answers with one day
-        daily("10", 400, last=date(2026, 12, 15)),
+        daily("10", 400, last=date(2026, 12, 28)),
         daily("10", 60),
         daily("1000", 400),
+        daily("1000", 400, last=date(2026, 12, 30), split=(date(2026, 12, 30), 1.1)),
         daily("10", 400, currency="ILS"),
     ],
-    ids=["one day", "newest gone", "older gone", "another unit", "another currency"],
+    ids=["one day", "newest gone", "older gone", "unit", "unit beside a split", "currency"],
 )
 def test_a_step_back_is_not_believed(
     client: TestClient, fake: Fake, engine: Engine, broken: History
@@ -251,6 +253,32 @@ def test_a_step_back_is_not_believed(
     fake.shares["AAPL"] = broken
     assert refresh(client) == "odd"
     assert stored(engine) == before
+    # The source stays with it for a week: then what we have was the wrong one.
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE price_series SET doubted_since = now() - interval '6 days'")
+        )
+    assert refresh(client) == "odd"
+    with engine.begin() as connection:
+        connection.execute(
+            text("UPDATE price_series SET doubted_since = now() - interval '7 days'")
+        )
+    assert refresh(client) == ("odd" if len(broken.closes) == 1 else None)
+    assert page(client)["last"]["value"] == str(
+        10 if len(broken.closes) == 1 else broken.closes[-1].value
+    )
+
+
+def test_a_refresh_in_the_middle_of_a_page_never_shows_its_leftovers(
+    client: TestClient, fake: Fake, engine: Engine
+) -> None:
+    fake.shares["AAPL"] = daily("10", 40, last=date(2026, 12, 28))
+    refresh(client)
+    with Session(engine) as session:
+        series_of(session, "AAPL")  # a page has begun
+        fake.shares["AAPL"] = daily("10", 40)  # without the oldest day, which stays stored
+        refresh(client)
+        assert current(session, "AAPL")[-1].day == date(2026, 12, 29)
 
 
 def test_what_the_database_refuses_is_an_odd_answer(client: TestClient, fake: Fake) -> None:
@@ -280,4 +308,6 @@ def test_the_whole_list(client: TestClient, fake: Fake, capsys: pytest.CaptureFi
     assert said.endswith("BEZQ.TA prices: updated\n")
     fake.rate = PriceError("refused", "")
     assert not refresh_all(ask)
-    assert capsys.readouterr().out.endswith("Try later.\n")
+    said = capsys.readouterr().out
+    assert "Dollar in shekels: Yahoo refused; the last ones stay\n" in said
+    assert said.endswith("BEZQ.TA prices: updated\n")

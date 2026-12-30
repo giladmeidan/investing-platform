@@ -77,9 +77,6 @@ def refresh_prices(ask: Ask, companies: list[Any]) -> bool:
         stay = "" if problem is None else "; the last ones stay"
         print(f"{name}: {SAID_OF_PRICES[problem]}{stay}")
         good = good and problem is None
-        if problem == "refused":
-            print("Stopped, so that Yahoo is not asked again. Try later.")
-            return False
     return good
 
 

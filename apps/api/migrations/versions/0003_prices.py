@@ -25,6 +25,7 @@ def upgrade() -> None:
         moment("read_at", nullable=True),
         moment("tried_at", nullable=True),
         sa.Column("problem", sa.Text),
+        moment("doubted_since", nullable=True),
         sa.CheckConstraint("currency IN ('USD', 'ILS')", name="price_series_currency"),
     )
     op.create_table(

@@ -43,6 +43,14 @@ class Settings(BaseSettings):
     price_break_times: int = Field(default=50, gt=1)
     # The newest unit is believed after this many days of prices in it.
     price_break_days: int = 5
+    # Prices around a split that differ by about its size: the split was not worked in. Smaller
+    # splits than the first number cannot be told from a bad day; the second is what "about" is.
+    price_clear_split: float = Field(default=1.5, gt=1)
+    price_split_close: float = Field(default=1.15, gt=1)
+    # An answer with less than this part of the prices we have is a broken one.
+    price_least_part: float = Field(default=0.5, ge=0, le=1)
+    # An answer that does not fit what we have is refused for this many days, then believed.
+    price_doubt_days: int = Field(default=7, ge=0)
     # A price is old when it is from before the last so many weekdays.
     price_old_weekdays: int = Field(default=3, gt=0)
     # Without a price or a rate for this many days, the one before is no longer used in its place.

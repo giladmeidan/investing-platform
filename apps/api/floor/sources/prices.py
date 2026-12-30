@@ -28,8 +28,9 @@ class History:
     currency: Currency
     # Oldest first, adjusted for splits, so the last one is the real price. Not for dividends.
     closes: tuple[Close, ...]
-    splits: tuple[date, ...]
-    # The source has older prices than the first one here, but they are in another unit.
+    splits: tuple[tuple[date, float], ...]  # the day, and the new shares for one old
+    # The source has older prices than the first one here, but in another unit, or
+    # from before a split that it has not worked into them.
     cut: bool
 
 

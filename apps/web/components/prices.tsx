@@ -88,7 +88,7 @@ export function Prices(props: {
           {converted &&
             " Each day is converted at that day's rate, or the last one before it."}
           {prices.cut &&
-            " Older prices are left out, because the source gives them in another unit."}
+            " Older prices are left out: the source gives them in another unit, or from before a split."}
         </p>
       )}
     </section>
