@@ -60,7 +60,7 @@ After the review and the verification the reader was changed a lot, on real repo
 
 ```
 $ make lint types                      -> no issues
-$ pytest -m "not database"             679 passed; vitest 38 passed
+$ pytest -m "not database"             680 passed; vitest 38 passed
 $ make test-database                   120 passed (at b596b4a; only the reading rules changed after)
 $ make journey                         18 passed (the same)
 $ damaged sample pages, 40 s each run  no crash in about 35,000
@@ -94,6 +94,7 @@ Not done: no real report was opened in the app itself, only in its reader. That 
 | 21 | minor | `report_page.py` `shape`, second reader | Quadratic, outside the time limit. | A paragraph of 30,000 "\|" at the end of a page: 34 s. | fixed |
 | 22 | minor | tables, second reader | A table of one line with an empty cell loses its column; a raised cell of figures reads as a note. | `10<sup>6</sup>` reads as `10 [6]`. | fixed in words: `LATER.md` |
 | 23 | major | `report_tables.py` `glued`, `columns_of`, found by reading the 237 reports again after the fix of row 18 | A title with "%" or "$" beside it was made one wide column, so two figures stood in one cell (over 1,000 rows of 96 tables). | Titles `2025, %` over `36,794, 49%`: `36,794 49%`. | fixed in 273cc6a |
+| 24 | major | `report_parts.py` `end_of`, second reader | New with the fixes above: a plain line of the contents ended at the bold heading in the body, so a part could begin in the contents. | 10-K with plain contents, and a first heading that is only a bold `Business`: business is `found` with 16 lines of contents. | fixed |
 
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.

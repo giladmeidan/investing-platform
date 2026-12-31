@@ -634,9 +634,14 @@ def end_of(groups: list[Group], at: int, places: list[str]) -> int | None:
             break
         after.append(place)
     while after:
-        # Of two lines that name it, the one in bold is the heading.
+        # Under a heading in bold, the next one is in bold too. After a plain line, such as one of
+        # the contents, the nearest counts.
         target = min(
-            after, key=lambda place: (places.index(groups[place].key), not groups[place].bold)
+            after,
+            key=lambda place: (
+                places.index(groups[place].key),
+                groups[at].bold and not groups[place].bold,
+            ),
         )
         between = [place for place in after if place < target]
         if not any(groups[place].bold for place in between):

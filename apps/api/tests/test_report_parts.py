@@ -1122,3 +1122,17 @@ def test_what_counts_as_a_figure() -> None:
         assert is_figure(text), text
     for text in ("2025", "2025 [3]", "July 27", "SiO2", "Q3", "Note 5", "$", "%", ""):
         assert not is_figure(text), text
+
+
+def test_a_part_does_not_begin_in_the_contents_when_its_heading_has_no_number() -> None:
+    items = [
+        ("1", "Business"),
+        ("1A", "Risk Factors"),
+        ("2", "Properties"),
+        ("7", "Management's Discussion and Analysis"),
+        ("8", "Financial Statements and Supplementary Data"),
+    ]
+    contents = "".join(p(f"Item {number}. {title}") for number, title in items)
+    body = [b(f"Item {number}. {title}") + words(f"Body{number}") for number, title in items[1:]]
+    found = parts("10-K", contents, "<hr>", b("Business") + words("Body1"), *body)
+    assert states(found) == {"business": "not_found", "risks": "found", "management": "found"}
