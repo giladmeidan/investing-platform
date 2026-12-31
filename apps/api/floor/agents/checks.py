@@ -48,9 +48,18 @@ LEADS = re.compile(
     re.IGNORECASE,
 )
 CLAUSES = re.compile(
-    r"[,;]?\s+(?:while|whereas|but|although|though|and|even though"
-    r"|(?:mainly |partly |largely )?(?:as|because|after|driven by|helped by|due to|thanks to))\s+"
+    r"[,;]?\s+(?:while|whereas|but|although|though|and|even though|which|despite"
+    r"|(?:mainly |partly |largely |mostly )?(?:as|because|after|due to|thanks to|reflecting"
+    r"|(?:driven|helped|led|supported|lifted|hurt|held back|offset) by))\s+"
     r"|;\s*"
+)
+# A clause with one of our figures may hold only its name, a direction that code can compare, and
+# these. An unknown word ("collapsed", "record", "lawsuit") says something that no figure shows.
+KNOWN = set(
+    "a an the its it their this that these those of to from in on at for by with than and or but"
+    " while whereas although though even as when both was were is are be been being had has have"
+    " made reported total overall group company company's year years quarter quarters earlier"
+    " before prior previous same period then against compared comparison versus vs s".split()
 )
 SLOWER = re.compile(r"\b(?:slow|accelerat|quicken|eas)\w*\b", re.IGNORECASE)
 
@@ -149,7 +158,10 @@ def problem_with(
         )
     ):
         return problem
-    return problem_with_numbers(plain, [given[one] for one in passages])
+    if problem := problem_with_numbers(plain, [given[one] for one in passages]):
+        return problem
+    # Without a passage only the figures are a source, so nothing else may be said at all.
+    return None if passages or is_known(text) else "no_source"
 
 
 def is_advice(text: str) -> bool:
@@ -183,7 +195,17 @@ def problem_with_figures(
         mine = used_in(part, text, used)
         if mine and (problem := name_problem(part, text, mine) or way_problem(part, mine)):
             return problem
+        if mine and has_passages and not is_known(part):
+            return "wrong_way"
     return None
+
+
+def is_known(text: str) -> bool:
+    rest = plain_of(text)
+    for words in (*NAMES.values(), *CALCULATED.values(), UP.pattern, DOWN.pattern):
+        rest = re.sub(words, " ", rest, flags=re.IGNORECASE)
+    rest = re.sub(r"\b(?:quarterly|annual|yearly|growth)\b", " ", rest, flags=re.IGNORECASE)
+    return set(re.findall(r"[a-z]+(?:'s)?", rest.lower().replace("\u2019", "'"))) <= KNOWN
 
 
 def used_in(part: str, text: str, used: Sequence[Figure]) -> list[Figure]:
@@ -222,7 +244,12 @@ def way_problem(part: str, mine: Sequence[Figure]) -> Problem | None:
             return "wrong_way"
     for measure in {one.measure for one in mine} - {"sales_growth"}:
         same = [one for one in mine if one.measure == measure]
-        if len({kind_of(one) for one in same}) > 1:
+        kinds = {kind_of(one) for one in same}
+        if ("FY" in kinds and re.search(r"\bquarterly\b", part, re.I)) or (
+            kinds != {"FY"} and re.search(r"\b(?:annual|yearly)\b", part, re.I)
+        ):
+            return "wrong_period"
+        if len(kinds) > 1:
             return "wrong_period"  # a quarter beside a year
         if re.search(r"\b(?:earlier|before|previous|prior)\b", part) and len(same) == 2:
             if same[0].end <= same[1].end:

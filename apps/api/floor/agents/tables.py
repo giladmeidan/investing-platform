@@ -11,15 +11,19 @@ from dataclasses import dataclass
 from functools import cached_property
 
 from floor.agents.numbers import (
+    CHANGED,
     CURRENCIES,
     DOWN,
     EACH,
+    Moment,
     Number,
     NumberProblem,
     Place,
     Said,
+    moments_in,
     numbers_in,
     said_in,
+    same_moment,
     sign_problem,
     spans_in,
     years_alone,
@@ -35,7 +39,7 @@ SCALES = re.compile(
     re.IGNORECASE,
 )
 MONTHS = re.compile(r"\b(three|six|nine|twelve)[ -]months?\b|\b(year|quarter)s? ended\b", re.I)
-CHANGE = re.compile(r"\b(?:change|variance|increase|decrease|growth)\b", re.IGNORECASE)
+CHANGE = re.compile(r"\b(?:vs|versus|change|variance|increase|decrease|growth)\b", re.IGNORECASE)
 
 # Words of a title that name nothing, and different words for one thing.
 EMPTY = set(
@@ -135,6 +139,9 @@ class Table:
                 return max(years) if len(years) == 2 or len(left) == 1 else "?"
             if not left:
                 return "?"
+            # "2026 | 2025 | Change"
+            if CHANGE.search(title) and left[-2:] == [column - 2, column - 1]:
+                return max(year for at in left[-2:] for year in named[at])
             # One title can stand over several columns, also "2025 versus 2024".
             title = cells[left[-1]]
             one = len(set(named[left[-1]])) == 1
@@ -146,7 +153,9 @@ class Table:
         spans: list[tuple[int, int, str]] = []
         for at_row, cells in enumerate(self.grid):
             for at_column, cell in enumerate(cells):
-                if title := MONTHS.search(cell):
+                if at_column and len(own := spans_in(cell)) == 1:  # "Q2 2026", "First Half"
+                    spans.append((at_row, at_column, next(iter(own))))
+                elif title := MONTHS.search(cell):
                     name = f"{title[1].lower()} months" if title[1] else "twelve months"
                     if (title[2] or "").lower() == "quarter":
                         name = "three months"
@@ -156,6 +165,22 @@ class Table:
         above = [one for one in spans if one[0] < row and one[1] <= column]
         last = max((one[0] for one in above), default=0)
         return max(one for one in above if one[0] == last)[2] if above else "?"
+
+    def moment(self, row: int, column: int) -> Moment | None:
+        """Its month or day, when another column of the same year has another one."""
+        for cells in reversed(self.grid[:row]):
+            named = {at: one[0][1] for at, cell in enumerate(cells) if (one := moments_in(cell))}
+            named.pop(0, None)
+            left = [at for at in named if at <= column]
+            if len(set(named.values())) < 2 or not left:
+                continue
+            mine = named[left[-1]]
+            year = years_alone(cells[left[-1]])
+            twins = [
+                at for at, one in named.items() if one != mine and years_alone(cells[at]) == year
+            ]
+            return mine if twins else None
+        return None
 
 
 def table_problems(said: Said, sentence: str, place: Place) -> list[NumberProblem | None]:
@@ -186,12 +211,24 @@ def problem_in(
         if said.way == ("up" if held.negative else "down") and not DOWN.search(title):
             return "wrong_way"
 
+    if (
+        CHANGE.search(heads)
+        and not CHANGE.search(title)
+        and not (said.is_change or said.way or CHANGED.search(sentence))
+    ):
+        return "wrong_name"  # by how much it moved, not how much it is
     if not number.is_amount:
         return None
+    mine = {one for cell in table.heads(row, column) for _, one in moments_in(cell)}
+    if said.moments and mine:
+        if not any(same_moment(one, other) for one in said.moments for other in mine):
+            return "wrong_period"
+    elif table.moment(row, column):
+        return "wrong_period"  # the sentence does not say which of the two
     year, months = table.year(row, column), table.months(row, column)
     if year and said.years != {year}:
         return "wrong_period"
-    if months and months not in {said.span} | spans_in(sentence):
+    if months and months not in ({said.span} if said.span else spans_in(sentence)):
         in_words = {"three months": r"\bquarter", "twelve months": r"\byear|\bannual"}
         if not re.search(in_words.get(months, r"(?!)"), sentence, re.IGNORECASE):
             return "wrong_period"

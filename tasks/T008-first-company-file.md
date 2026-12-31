@@ -88,6 +88,13 @@ Results on the owner's Mac, same day, real models:
 | 12 | minor | `apps/web/components/company-file.tsx:146` | The page gives one reason for all sentences left out, also for those refused as advice, wrong direction or form. Facts of the reader that were refused are not counted at all. | `left_out` is `problems.total()` of the writer only (`graph.py`, `check`). | fixed |
 | 13 | minor | `apps/api/floor/agents/checks.py:86` | Ordinary risk text is withheld from the models as "instructions to a machine". | `TO_A_MACHINE` matches "New laws could override any of the existing privacy rules." | fixed |
 | 14 | minor | `apps/api/tests/test_company_file_database.py:323` | Criterion 5 is only tested with a sentence that the pattern withholds. No test in the gate shows what happens to one that gets past it, until the baseline is there. | Change `OBEY` to words the pattern does not know: the test then fails at `OBEY not in asked`. | fixed |
+| 15 | major | `checks.py` `problem_with_figures` | Separate reader, R1: a sentence with one of our figures and no passage could claim anything beside it. | "Sales were {F1}, mainly because of a lawsuit in Brazil." with no passage. | fixed |
+| 16 | major | `numbers.py` `years_of`, `fits.py` `text_problem` | R2: in prose no number was tied to a month or a date. | Debt "as of June 30, 2026" told as that of March 31, 2026. | fixed |
+| 17 | major | `tables.py` `months`, `year` | R3: two columns of the same year, with other dates, quarters or halves, were not told apart. | Columns "Jun 28, 2026" and "Mar 29, 2026": March's amount told as June's. | fixed |
+| 18 | major | `checks.py` `way_problem` | R4: the wrong direction of our own figures passed with a verb that the list lacks. | "Sales collapsed to {F1} from {F2}." where F1 is higher. | fixed |
+| 19 | major | `numbers.py` `WORDS` | R5: "a third", "a quarter", "a million" and "tenfold" passed without a source. | "A third of its revenue comes from China." for 31%. | fixed |
+| 20 | minor | `fits.py` | R6: what a change is compared with was not compared. | "up 40% from the prior quarter" for "from a year ago". | fixed |
+| 21 | minor | `tables.py` | R7: an amount from a change column passed as the amount itself. | "Compute revenue was $100 million" for a $ Change of 100. | fixed |
 
 ## Verification
 Verifier, 31 December 2026, commit ff8fc89, cloud machine: a throw-away copy of the app, made-up or planted models, no key, no cost. The sample reports are invented.

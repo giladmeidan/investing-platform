@@ -11,8 +11,11 @@ import re
 from collections.abc import Sequence
 
 from floor.agents.numbers import (
+    CHANGED,
     NAMED,
     ORDER,
+    POINT,
+    SEASON,
     SPAN,
     THE_TWO,
     WORD,
@@ -21,11 +24,15 @@ from floor.agents.numbers import (
     Place,
     Said,
     dates_in,
+    fractions_in,
     goes_the_wrong_way,
+    has_strange_rate,
     main_year,
     measures_in,
+    moments_in,
     numbers_in,
     said_in,
+    same_moment,
     sentences_of,
     sign_problem,
     spans_in,
@@ -61,6 +68,10 @@ def problem_with_numbers(sentence: str, places: Sequence[Place]) -> NumberProble
         said = [stands_in(one, sentence, place) for place in places]
         if None not in said:
             return max((why for why in said if why), key=ORDER.index, default="wrong_number")
+    if not fractions_in(sentence) <= fractions_in(everything):
+        return "wrong_number"
+    if not seasons_in(sentence) <= seasons_in(around) or has_strange_rate(sentence, around):
+        return "wrong_period"
     if goes_the_wrong_way(sentence):
         return "wrong_way"
     if not (spans_in(sentence) <= spans_in(around) and dates_in(sentence) <= dates_in(around)):
@@ -78,6 +89,7 @@ def stands_in(said: Said, sentence: str, place: Place) -> NumberProblem | None:
     else:
         found = [
             text_problem(said, held, years_around(place.text, start))
+            or moment_problem(said, held, place.text)
             for start, end in sentences_of(place.text)
             for held in said_in(place.text[start:end])
             if held.number.digits == said.number.digits
@@ -85,6 +97,24 @@ def stands_in(said: Said, sentence: str, place: Place) -> NumberProblem | None:
     if None in found:
         return None
     return max((one for one in found if one), key=ORDER.index, default="wrong_number")
+
+
+def seasons_in(text: str) -> set[str]:
+    return {one.lower() for one in SEASON.findall(text)}
+
+
+def moment_problem(said: Said, held: Said, text: str) -> NumberProblem | None:
+    """June's debt is not March's."""
+    everywhere = {one for _, one in moments_in(text)}
+    # A sentence without a month speaks of the only one that its passage names.
+    there = held.moments or (everywhere if len(everywhere) == 1 else frozenset())
+    if said.moments:
+        fits = any(same_moment(one, other) for one in said.moments for other in there)
+        return None if fits else "wrong_period"
+    # Without its day an amount "as of March 31" could be that of June 30.
+    points = {one for at, one in moments_in(text) if POINT.search(text[:at])}
+    is_one = held.moments and held.moments <= points and len(points) > 1
+    return "wrong_period" if is_one and said.number.is_amount else None
 
 
 def years_around(text: str, start: int) -> set[str]:
@@ -106,6 +136,9 @@ def text_problem(said: Said, held: Said, around: set[str]) -> NumberProblem | No
         return "wrong_way"
     if held.is_change and not said.way and not number.unit:
         return "wrong_name"  # by how much it moved, not how much it is
+    if held.is_change and held.way and not said.way and number.unit == "percent":
+        if not CHANGED.search(f"{said.near} {said.after}"):
+            return "wrong_way"  # "tumbled 8%": the check knows no such word
     mine, theirs = measures_in(said.near), measures_in(held.near)
     if mine and theirs and not mine & theirs:
         return "wrong_name"  # sales told as a profit
@@ -117,6 +150,8 @@ def text_problem(said: Said, held: Said, around: set[str]) -> NumberProblem | No
         if not said.years <= held.years or (number.is_amount and not said.years):
             return "wrong_period"
     elif said.years and around != said.years:
+        return "wrong_period"
+    if said.basis and held.basis and said.basis != held.basis:
         return "wrong_period"
     if held.span and number.is_amount and said.span != held.span:
         return "wrong_period"

@@ -112,6 +112,41 @@ GIVEN = {
         "Fab 2 makes 200mm wafers. Revenue was $642 million in 2025 and $588 million in 2024. "
         "Projects in Chile contributed $71 million to the increase in 2025."
     ),
+    "Q25": Place(
+        "As of March 31, 2026 our debt was $5.0 billion. As of June 30, 2026 our debt was $6.0 "
+        "billion. In March 2025 we paid $2.0 billion for Acme. In August 2025 we paid $3.0 billion "
+        "for Beta. In May 2025 a court fined us $7 million."
+    ),
+    "Q26": Place(
+        " | Three Months Ended |  | \n | Jun 28, 2026 | Mar 29, 2026 | Jun 29, 2025\n"
+        "Revenue | $5,000 | $4,000 | $3,000\nGross margin | 70.1% | 68.2% | 60.0%",
+        is_table=True,
+        before="(In millions)",
+    ),
+    "Q27": Place(
+        " | Second Quarter |  | First Half | \n | 2026 | 2025 | 2026 | 2025\n"
+        "Revenue | $5,000 | $3,000 | $9,000 | $6,000",
+        is_table=True,
+        before="(In millions)",
+    ),
+    "Q28": Place(
+        " | Q2 2026 | Q1 2026 | Q2 2025\nRevenue | $5,000 | $4,000 | $3,000",
+        is_table=True,
+        before="(In millions)",
+    ),
+    "A29": Place(
+        "Sales in China were 31% of our revenue in 2025. One-third of our staff works there."
+    ),
+    "Q30": Place(
+        "Revenue for the quarter was $3.2 billion, up 12% from the prior quarter and up 40% from a "
+        "year ago."
+    ),
+    "A31": Place(
+        " | 2025 | 2024 | 2025 vs. 2024 | \n |  |  | $ Change | % Change\n"
+        "Compute | $500 | $400 | $100 | 25%",
+        is_table=True,
+        before="($ in millions)",
+    ),
     "A12": Place("In 2019 net sales were $9 billion."),
 }
 
@@ -221,6 +256,21 @@ def problem(text: str, *passages: str) -> str | None:
          ["A23"]),
         ("The company pays a dividend on its shares.", ["A1"]),
         ("Its shares are listed in New York.", ["A1"]),
+        ("Its debt was $6.0 billion as of June 30, 2026, up from $5.0 billion as of March 31, "
+         "2026.", ["Q25"]),
+        ("Its debt was $6.0 billion at the end of June 2026.", ["Q25"]),
+        ("It paid $3.0 billion for Beta in August 2025.", ["Q25"]),
+        ("It paid $3.0 billion for Beta in 2025.", ["Q25"]),
+        ("Revenue was $5,000 million in the three months ended June 28, 2026, compared with "
+         "$3,000 million in the three months ended June 29, 2025.", ["Q26"]),
+        ("Revenue was $9,000 million in the first half of 2026.", ["Q27"]),
+        ("Revenue was $5,000 million in the second quarter of 2026.", ["Q27"]),
+        ("Revenue was $5,000 million in the second quarter of 2026.", ["Q28"]),
+        ("A third of its staff works in China.", ["A29"]),
+        ("Revenue rose 40% from a year ago.", ["Q30"]),
+        ("Compute revenue rose by $100 million, or 25%, in 2025.", ["A31"]),
+        ("Sales were {F1}, up from {F2}, which the company says came from new shops.", ["A1"]),
+        ("The company's annual sales were {F1}, compared with {F2} the year before.", []),
         ("Selling expenses were $3,975 million in the quarter ended October 2, 2026, up from "
          "$3,618 million.", ["Q14"]),
         ("The price of the shares has been volatile and may continue to be so.", ["A1"]),
@@ -341,6 +391,48 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
          "projects in Chile.", ["A24"], "wrong_period"),
         ("Net cash from operations was $12,471 million in the quarter ended October 2, 2026.",
          ["Q15"], "wrong_period"),
+        # A figure of ours proves only itself
+        ("Sales were {F1}, mainly because of a lawsuit in Brazil.", [], "no_source"),
+        ("Sales were {F1}, and the company makes rockets.", [], "no_source"),
+        ("Sales were {F1}, while the company closed all its shops.", [], "no_source"),
+        ("Sales were {F1}, a record.", [], "no_source"),
+        ("Monthly sales were {F1}.", [], "wrong_name"),
+        ("Quarterly sales were {F1}.", [], "wrong_period"),
+        # A direction in a word that nobody listed
+        ("Sales collapsed to {F1} from {F2}.", ["A1"], "wrong_way"),
+        ("Sales tumbled to {F1} from {F2}.", [], "no_source"),
+        ("Sales sank from {F2} to {F1}.", [], "no_source"),
+        ("Sales were {F2} and then dipped to {F1}.", ["A1"], "wrong_way"),
+        ("Sales were flat at {F1}, compared with {F2}.", [], "no_source"),
+        ("Sales nosedived to {F1}.", ["A1"], "wrong_way"),
+        ("Net sales tumbled 8% in 2025.", ["A1"], "wrong_way"),
+        # Months, days and quarters
+        ("Its debt was $6.0 billion as of March 31, 2026.", ["Q25"], "wrong_period"),
+        ("Its debt was $5.0 billion at the end of June 2026.", ["Q25"], "wrong_period"),
+        ("Its debt was $5.0 billion in 2026.", ["Q25"], "wrong_period"),
+        ("It paid $3.0 billion for Beta in March 2025.", ["Q25"], "wrong_period"),
+        ("It paid $3.0 billion for Beta in December 2025.", ["Q25"], "wrong_period"),
+        ("A court fined it $7 million in August 2025.", ["Q25"], "wrong_period"),
+        ("Net sales were $12.5 billion in December 2025.", ["A1"], "wrong_period"),
+        ("Net sales were $12.5 billion in the summer of 2025.", ["A1"], "wrong_period"),
+        ("Net sales were $12.5 billion a month in 2025.", ["A1"], "wrong_period"),
+        ("Revenue was $4,000 million in the three months ended June 28, 2026.", ["Q26"],
+         "wrong_period"),
+        ("Gross margin was 70.1% in the three months ended March 29, 2026.", ["Q26"],
+         "wrong_period"),
+        ("Revenue was $4,000 million in 2026.", ["Q26"], "wrong_period"),
+        ("Revenue was $9,000 million in the second quarter of 2026.", ["Q27"], "wrong_period"),
+        ("Revenue was $5,000 million in the first half of 2026.", ["Q27"], "wrong_period"),
+        ("Revenue was $4,000 million in the second quarter of 2026.", ["Q28"], "wrong_period"),
+        ("Revenue was $5,000 million in the first quarter of 2026.", ["Q28"], "wrong_period"),
+        ("Revenue was up 40% from the prior quarter.", ["Q30"], "wrong_period"),
+        ("Compute revenue was $100 million in 2025.", ["A31"], "wrong_name"),
+        # Sizes in words
+        ("A third of its revenue comes from China.", ["A1"], "wrong_number"),
+        ("A quarter of its revenue comes from China.", ["A29"], "wrong_number"),
+        ("Two-thirds of its staff works in China.", ["A29"], "wrong_number"),
+        ("It has a million customers.", ["A29"], "wrong_number"),
+        ("Its sales in China grew tenfold.", ["A29"], "wrong_number"),
         ("Revenue rose to $588 million in 2025 from $642 million.", ["A24"], "wrong_period"),
         ("Net sales fell to $16.2 billion in fiscal 2025 from $15.0 billion in fiscal 2024.",
          ["A10"], "wrong_way"),

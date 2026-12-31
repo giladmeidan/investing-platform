@@ -78,11 +78,32 @@ BASE = re.compile(
     r"(?: (?:that|those|the|in|of|for|fiscal|full|year|prior|level))*\s*$",
     re.IGNORECASE,
 )
+# A month, with its day or without. "May" and "March" only as names.
+MOMENT = re.compile(
+    r"\b(?:(\d{1,2}) )?(Jan(?:uary)?|Feb(?:ruary)?|Mar(?:ch)?|Apr(?:il)?|May|June?|July?"
+    r"|Aug(?:ust)?|Sept?(?:ember)?|Oct(?:ober)?|Nov(?:ember)?|Dec(?:ember)?)\b\.?"
+    r"(?: (\d{1,2})(?![\d%.,]*\d|%))?"
+)
+SEASON = re.compile(r"\b(?:summer|winter|autumn|spring|fall) of\b", re.IGNORECASE)
+POINT = re.compile(r"\b(?:as of|at|until|on)\W+(?:the end of )?$", re.IGNORECASE)
+# Parts of a whole, and other sizes in words that WORD does not know.
+FRACTION = re.compile(
+    r"\b(an?|one|two|three|four|five|six|seven|eight|nine)[ -]"
+    r"(third|fifth|sixth|seventh|eighth|ninth|tenth|hundredth"
+    r"|quarter(?=s?[ -](?:of (?!(?:19|20)\d\d|fiscal|the year)))"
+    r"|hundred|thousand|million|billion|trillion)s?\b"
+    r"|\b(\w+fold)\b",
+    re.IGNORECASE,
+)
+LAST_QUARTER = re.compile(
+    r"\b(?:prior|previous|preceding|last)[ -]quarter\b|\bsequential|\bquarter[- ](?:over|on)[- ]q",
+    re.IGNORECASE,
+)
 REASON = re.compile(r"\b(?:because|due|since|which|where|driven|resulting|caused|began)\b", re.I)
 # "Fab 5": the number is a name.
 NAMED = re.compile(r"\b[A-Z][A-Za-z]+ $")
 COMPARED = re.compile(r"\b(?:compared|versus|vs|against|from)\b", re.IGNORECASE)
-FROM = re.compile(r"\s*,?\s*from\s*(?:[A-Z]{0,3}[$€£₪¥]?\s*)$")
+FROM = re.compile(r"\s*,?\s*\bfrom\s*(?:[A-Z]{0,3}[$€£₪¥]?\s*)$")
 RANGE = re.compile(r"\s*(?:through|to|until|[-\u2013])\s*", re.IGNORECASE)
 UP = re.compile(
     r"\b(?:up|rose|risen|rises?|rising|grew|grown|grows?|growing|growth|increas\w+|higher"
@@ -102,6 +123,7 @@ MOVED = re.compile(
     r"(?: (?:by|of|about|approximately|nearly|over))*[\s$€£₪]*(?:(?!to\b)\w+ )?$",
     re.IGNORECASE,
 )
+CHANGED = re.compile(r"\bchang\w+", re.IGNORECASE)
 OR = re.compile(r"\W*(?:\w+illion|percent)?\W*or\W*")
 LOSS = re.compile(r"\b(?:loss|losses|lost)\b", re.IGNORECASE)
 PROFIT = re.compile(r"\b(?:profits?|income|earn\w*|gains?)\b", re.IGNORECASE)
@@ -228,6 +250,9 @@ def spans_in(text: str) -> set[str]:
     return found
 
 
+type Moment = tuple[str, str]  # "Jun" and "30", or "" for no day
+
+
 @dataclass(frozen=True)
 class Said:
     """A number, and what the words around it say about it."""
@@ -237,6 +262,7 @@ class Said:
     span: str | None  # "third quarter", when that is clear
     before: str  # all of the sentence before it
     after: str  # up to the next number
+    moments: frozenset[Moment]  # the months and days that it can be of
     near: str  # the words between the number before it and this one, and those right after it
 
     @property
@@ -247,6 +273,11 @@ class Said:
     def is_change(self) -> bool:
         """ "It rose by $1 billion" says nothing about how much it is."""
         return MOVED.search(self.before) is not None
+
+    @property
+    def basis(self) -> str | None:
+        """What a change is against: the quarter before, or the year before."""
+        return one_of(self.after, quarter=LAST_QUARTER, year=YEAR_BEFORE)
 
     @property
     def result(self) -> str | None:
@@ -289,6 +320,7 @@ def said_in(text: str) -> list[Said]:
             span_of(one, numbers, text),
             text[: one.start],
             words_after(at, numbers, text),
+            moments_of(one, numbers, text),
             words_near(at, numbers, text),
         )
         for at, one in enumerate(numbers)
@@ -338,7 +370,9 @@ def years_of(number: Number, numbers: Sequence[Number], text: str) -> set[str]:
     if after and OR.fullmatch(text[number.end : after[0].start]):
         after = after[1:]  # "$5 million, or 2% of sales, in 2025": two words for one amount
     next_one = next((one.start for one in after), len(text))
-    if YEAR_BEFORE.search(text[number.end : next_one]):
+    # "Up 66% from a year ago" is of this year, and "up from $4 a year ago" is not.
+    grew = MOVED.search(text[: number.start]) and not FROM.search(text[: number.start])
+    if YEAR_BEFORE.search(text[number.end : next_one]) and not grew:
         return {str(int(main_year(numbers, text) or 1) - 1)}
     compared = None
     if after and after[0].is_year:
@@ -409,6 +443,74 @@ def span_of(number: Number, numbers: Sequence[Number], text: str) -> str | None:
         return next(iter(behind))
     before = [text[one.start() : one.end() + 6] for one in SPAN.finditer(text[: number.start])]
     return next(iter(spans_in(before[-1])), None) if before and not behind else None
+
+
+def moments_in(text: str) -> list[tuple[int, Moment]]:
+    return [
+        (one.start(), (one[2][:3], (one[1] or one[3] or "").lstrip("0")))
+        for one in MOMENT.finditer(text)
+    ]
+
+
+def moments_of(number: Number, numbers: Sequence[Number], text: str) -> frozenset[Moment]:
+    """The month or day that stands nearest: up to the next amount, or before it. More than one
+    when it is not clear."""
+    found = moments_in(text)
+    if len(names := list(dict.fromkeys(one for _, one in found))) < 2:
+        aside = found and found[0][0] > number.end
+        if aside and REASON.search(text[number.end : found[0][0]]):
+            return frozenset()  # the time of a reason
+        # "$5 in the quarter ended October 2, up from $4": the $4 is of another time.
+        old = found and COMPARED.search(text[found[0][0] : number.start])
+        return frozenset() if old and found[0][0] < number.start else frozenset(names)
+    amounts = [one for one in numbers if not one.is_year]
+    if turn := re.search(r"\brespectively\b", text, re.IGNORECASE):
+        peers = [one for one in amounts if one.start < turn.start() and one.kind == number.kind]
+        if number in peers and len(peers) % len(names) == 0:
+            return frozenset({names[peers.index(number) % len(names)]})
+        return frozenset(names)
+    after = next((one.start for one in amounts if one.start > number.start), len(text))
+    behind = [one for at, one in found if number.end <= at < after]
+    if behind and not REASON.search(text[number.end : after]):
+        return frozenset(behind[:1])
+    before = [one for at, one in found if at < number.start]
+    # "$5 in June, compared to $4 in May, an increase of 25%" is of June.
+    last = max((at for at, _ in found if at < number.start), default=0)
+    since = text[last : number.start]
+    if (UP.search(since) or DOWN.search(since)) and COMPARED.search(text[:last]):
+        return frozenset(before)
+    return frozenset(before[-1:] or behind[:1] or names)
+
+
+def same_moment(one: Moment, other: Moment) -> bool:
+    return one[0] == other[0] and (one[1] == other[1] or not one[1] or not other[1])
+
+
+RATES = {
+    "quarter": (
+        r"\bquarterly\b|\b(?:per|a|each|every|the|this) quarter\b(?! of)",
+        r"quarter|three months",
+    ),
+    "month": (r"\bmonthly\b|\b(?:per|a|each|every) month\b", r"month"),
+    "week": (r"\bweekly\b|\b(?:per|a|each|every) week\b", r"week"),
+    "day": (r"\bdaily\b|\b(?:per|a|each|every) day\b", r"day|daily"),
+}
+
+
+def has_strange_rate(sentence: str, around: str) -> bool:
+    """ "A month" or "quarterly", when the source speaks of neither."""
+    return any(
+        re.search(said, sentence, re.I) and not re.search(rf"\b(?:{there})", around, re.I)
+        for said, there in RATES.values()
+    )
+
+
+def fractions_in(text: str) -> set[tuple[str, str]]:
+    """ "A third" and "one-third" are the same."""
+    return {
+        ("one" if count.lower() in ("a", "an") else count.lower(), (size or fold).lower())
+        for count, size, fold in FRACTION.findall(text)
+    }
 
 
 def sentences_of(text: str) -> list[tuple[int, int]]:
