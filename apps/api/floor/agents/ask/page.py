@@ -214,14 +214,15 @@ def sources_of(
     for one in sentence.sources:
         if one.held:
             part = session.get_one(ReportPart, one.held.part_id)
-            form = session.get_one(ReportText, one.held.text_id).report.form
-            which: Which = "quarterly" if family_of(form) == "10-Q" else "annual"
+            report = session.get_one(ReportText, one.held.text_id).report
+            which: Which = "quarterly" if family_of(report.form) == "10-Q" else "annual"
             found.append(
                 PassageSource(
                     name=f"{LETTERS[which]}{one.held.number}",
                     which=which,
                     part=part.name,  # type: ignore[arg-type]  # checked by the database
                     number=one.held.number,
+                    period_end=report.period_end,
                     passage_kind=one.held.kind,  # type: ignore[arg-type]
                     text=one.held.text,
                     url=one.url or "",

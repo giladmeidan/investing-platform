@@ -1033,6 +1033,8 @@ export interface components {
       part: "business" | "risks" | "management";
       /** Number */
       number: number;
+      /** Period End */
+      period_end?: string | null;
       /**
        * Passage Kind
        * @enum {string}

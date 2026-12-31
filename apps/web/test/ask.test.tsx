@@ -3,6 +3,7 @@ import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { Ask, type Pressed, pressedOf } from "../components/ask";
 import { type AskPage, ending, progress, type Question } from "../lib/ask";
+import { sourceName } from "../lib/file";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), redirect: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -98,6 +99,22 @@ test("a sentence opens its announcement, here and in the original", () => {
   expect(shown).toContain('href="/companies/LAMP/announcements/0000000001-26-000777"');
   expect(shown).toContain('href="https://www.sec.gov/a.htm#p4"');
   expect(words({})).toContain("Source: announcement of 2 Dec 2026, 4");
+});
+
+test("the line of a source says of when its report is", () => {
+  const report = {
+    kind: "passage" as const,
+    name: "A2",
+    which: "annual" as const,
+    part: "risks" as const,
+    number: 2,
+    period_end: "2025-12-31",
+    passage_kind: "text" as const,
+    text: "The court has not decided.",
+    url: "https://www.sec.gov/b.htm",
+  };
+  expect(sourceName(report)).toBe("annual report to 31 Dec 2025, 2");
+  expect(sourceName({ ...report, period_end: null })).toBe("annual report 2");
 });
 
 test("what the floor cannot see is said before all else", () => {

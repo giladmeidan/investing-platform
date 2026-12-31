@@ -255,6 +255,7 @@ def test_an_answer_with_its_sources(filled: TestClient, player: Player) -> None:
     ]
     [source] = shops["sources"]
     assert (source["kind"], source["name"], source["part"]) == ("passage", "A2", "business")
+    assert source["period_end"] == str(YEAR.period_end)
     assert source["url"].startswith(f"{YEAR.url}#i2:~:text=It%20makes")
     [source] = chief["sources"]
     assert (source["kind"], source["number"], source["passage"]) == ("announcement", NUMBER, 4)
