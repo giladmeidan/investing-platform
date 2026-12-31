@@ -117,6 +117,14 @@ GIVEN = {
         "billion. In March 2025 we paid $2.0 billion for Acme. In August 2025 we paid $3.0 billion "
         "for Beta. In May 2025 a court fined us $7 million."
     ),
+    "Q32": Place(
+        "During the three months ended December 31, 2025 we saw slower growth. We recorded a "
+        "charge of $960 million. As of October 2, 2026 the brand is worth $2 billion."
+    ),
+    "A33": Place(
+        "During 2026 we bought back $85.8 billion of our stock. In April 2026 we announced a "
+        "program of up to $100 billion. In May 2026 we raised the dividend."
+    ),
     "Q26": Place(
         " | Three Months Ended |  | \n | Jun 28, 2026 | Mar 29, 2026 | Jun 29, 2025\n"
         "Revenue | $5,000 | $4,000 | $3,000\nGross margin | 70.1% | 68.2% | 60.0%",
@@ -259,6 +267,14 @@ def problem(text: str, *passages: str) -> str | None:
         ("Its debt was $6.0 billion as of June 30, 2026, up from $5.0 billion as of March 31, "
          "2026.", ["Q25"]),
         ("Its debt was $6.0 billion at the end of June 2026.", ["Q25"]),
+        ("In the three months ended December 31, 2025 it recorded a charge of $960 million.",
+         ["Q32"]),
+        ("During 2026 the company bought back $85.8 billion of its stock, and in April 2026 it "
+         "announced a program of up to $100 billion.", ["A33"]),
+        ("In the latest full year, sales were {F1}, up from {F2}.", []),
+        ("Over the last full year reported, sales growth was {F4}.", []),
+        ("For the full year, net profit was {F3}, driven by higher telephone sales.", ["A1"]),
+        ("Sales were {F1}, after {F2}.", []),
         ("It paid $3.0 billion for Beta in August 2025.", ["Q25"]),
         ("It paid $3.0 billion for Beta in 2025.", ["Q25"]),
         ("Revenue was $5,000 million in the three months ended June 28, 2026, compared with "
@@ -410,6 +426,15 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("Its debt was $6.0 billion as of March 31, 2026.", ["Q25"], "wrong_period"),
         ("Its debt was $5.0 billion at the end of June 2026.", ["Q25"], "wrong_period"),
         ("Its debt was $5.0 billion in 2026.", ["Q25"], "wrong_period"),
+        ("In the three months ended October 2, 2026 it recorded a charge of $960 million.",
+         ["Q32"], "wrong_period"),
+        ("In April 2026 the company bought back $85.8 billion of its stock.", ["A33"],
+         "wrong_period"),
+        ("In the latest year, sales were {F2}.", [], "wrong_period"),
+        ("In the latest quarter, sales were {F1}.", [], "wrong_period"),
+        ("In the quarter, sales were {F1}.", ["A1"], "wrong_period"),
+        ("Sales were {F2}, after {F1}.", [], "wrong_period"),
+        ("Sales were over {F1}.", [], "no_source"),
         ("It paid $3.0 billion for Beta in March 2025.", ["Q25"], "wrong_period"),
         ("It paid $3.0 billion for Beta in December 2025.", ["Q25"], "wrong_period"),
         ("A court fined it $7 million in August 2025.", ["Q25"], "wrong_period"),
@@ -520,3 +545,20 @@ def test_two_passages_in_one_string_are_two() -> None:
 )
 def test_advice_in_other_words_goes_too(text: str) -> None:
     assert problem(text, "A1") == "advice"
+
+
+def test_the_latest_quarter_must_be_the_latest() -> None:
+    figures = {
+        "F1": figure("sales", "USD 13,380 million (Q3 FY 2026)", "13380000000", "2026-10-02"),
+        "F2": figure("sales", "USD 12,455 million (Q3 FY 2025)", "12455000000", "2025-09-26"),
+        "F3": figure("sales", "USD 47,000 million (FY 2025)", "47000000000", "2025-12-31"),
+    }
+
+    def why(text: str) -> str | None:
+        return problem_with(text, [], {}, figures)
+
+    assert why("In the latest quarter, sales were {F1}, compared with {F2} a year earlier.") is None
+    assert why("In the quarter, sales were {F1}, up from {F2}.") is None
+    assert why("In the latest quarter, sales were {F2}.") == "wrong_period"
+    assert why("In the full year, sales were {F1}.") == "wrong_period"
+    assert why("In the last quarter, sales were {F3}.") == "wrong_period"

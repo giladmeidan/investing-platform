@@ -61,6 +61,14 @@ KNOWN = set(
     " made reported total overall group company company's year years quarter quarters earlier"
     " before prior previous same period then against compared comparison versus vs s".split()
 )
+# Words of time that code can compare with the figure beside them.
+LATEST = re.compile(r"\b(?:latest|last|most recent)\b", re.IGNORECASE)
+A_QUARTER = re.compile(r"\bthe (?:(?:latest|last|most recent) )?quarter\b", re.IGNORECASE)
+A_YEAR = re.compile(r"\b(?:full|latest|last|most recent)[ -](?:full )?year\b", re.IGNORECASE)
+TIMES = re.compile(
+    rf"{LATEST.pattern}|\bfull(?=[ -]year)|\bover(?= the\b)|\bafter\b", re.IGNORECASE
+)
+AFTER = re.compile(r"\{(\w+)\}[^{}]*\bafter\b[^{}]*\{(\w+)\}", re.IGNORECASE)
 SLOWER = re.compile(r"\b(?:slow|accelerat|quicken|eas)\w*\b", re.IGNORECASE)
 
 # The floor never says what to do with a share, whoever says so in a report (product plan).
@@ -153,11 +161,12 @@ def problem_with(
     if is_advice(text):
         return "advice"
     if handles and (
-        problem := problem_with_figures(
-            text, plain, [figures[one] for one in handles], bool(passages)
-        )
+        problem := time_problem(text, figures)
+        or problem_with_figures(text, plain, [figures[one] for one in handles], bool(passages))
     ):
         return problem
+    if handles:
+        plain = A_QUARTER.sub(" ", plain)  # compared with the figures already
     if problem := problem_with_numbers(plain, [given[one] for one in passages]):
         return problem
     # Without a passage only the figures are a source, so nothing else may be said at all.
@@ -201,11 +210,31 @@ def problem_with_figures(
 
 
 def is_known(text: str) -> bool:
-    rest = plain_of(text)
+    rest = TIMES.sub(" ", plain_of(text))
     for words in (*NAMES.values(), *CALCULATED.values(), UP.pattern, DOWN.pattern):
         rest = re.sub(words, " ", rest, flags=re.IGNORECASE)
     rest = re.sub(r"\b(?:quarterly|annual|yearly|growth)\b", " ", rest, flags=re.IGNORECASE)
     return set(re.findall(r"[a-z]+(?:'s)?", rest.lower().replace("\u2019", "'"))) <= KNOWN
+
+
+def time_problem(text: str, figures: Mapping[str, Figure]) -> Problem | None:
+    """ "The latest quarter", "the full year", "{F1}, after {F2}": the figures must be of that."""
+    for first, second in AFTER.findall(text):
+        if figures[first].end <= figures[second].end:
+            return "wrong_period"
+    used = [figures[one] for one in HANDLE.findall(text)]
+    # What a sentence compares with is not the latest.
+    now = used[0]
+    if A_QUARTER.search(text) and kind_of(now) == "FY":
+        return "wrong_period"
+    if A_YEAR.search(text) and kind_of(now) != "FY":
+        return "wrong_period"
+    same_kind = [
+        one for one in figures.values() if (kind_of(one) == "FY") == (kind_of(now) == "FY")
+    ]
+    if LATEST.search(text) and any(one.end > now.end for one in same_kind):
+        return "wrong_period"
+    return None
 
 
 def used_in(part: str, text: str, used: Sequence[Figure]) -> list[Figure]:

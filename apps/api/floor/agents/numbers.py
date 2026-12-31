@@ -460,6 +460,10 @@ def moments_of(number: Number, numbers: Sequence[Number], text: str) -> frozense
         aside = found and found[0][0] > number.end
         if aside and REASON.search(text[number.end : found[0][0]]):
             return frozenset()  # the time of a reason
+        # "During 2026 it spent $5, and in April 2026 it said ...": April is of something else.
+        if aside and re.search(r"\band\b|;", text[number.end : found[0][0]]):
+            if any(one.is_year and one.start < number.start for one in numbers):
+                return frozenset()
         # "$5 in the quarter ended October 2, up from $4": the $4 is of another time.
         old = found and COMPARED.search(text[found[0][0] : number.start])
         return frozenset() if old and found[0][0] < number.start else frozenset(names)

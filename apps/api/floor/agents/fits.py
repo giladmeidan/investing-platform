@@ -89,7 +89,7 @@ def stands_in(said: Said, sentence: str, place: Place) -> NumberProblem | None:
     else:
         found = [
             text_problem(said, held, years_around(place.text, start))
-            or moment_problem(said, held, place.text)
+            or moment_problem(said, held, place.text, start)
             for start, end in sentences_of(place.text)
             for held in said_in(place.text[start:end])
             if held.number.digits == said.number.digits
@@ -103,11 +103,14 @@ def seasons_in(text: str) -> set[str]:
     return {one.lower() for one in SEASON.findall(text)}
 
 
-def moment_problem(said: Said, held: Said, text: str) -> NumberProblem | None:
+def moment_problem(said: Said, held: Said, text: str, start: int) -> NumberProblem | None:
     """June's debt is not March's."""
-    everywhere = {one for _, one in moments_in(text)}
-    # A sentence without a month speaks of the only one that its passage names.
-    there = held.moments or (everywhere if len(everywhere) == 1 else frozenset())
+    there = held.moments
+    if not there and not held.years:
+        # It names no time of its own, so it is of the one named last, or later the only one.
+        before = [one for at, one in moments_in(text) if at < start]
+        everywhere = {one for _, one in moments_in(text)}
+        there = frozenset(before[-1:] or (everywhere if len(everywhere) == 1 else ()))
     if said.moments:
         fits = any(same_moment(one, other) for one in said.moments for other in there)
         return None if fits else "wrong_period"
