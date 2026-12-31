@@ -110,7 +110,8 @@ AC6: met (B). Fake set to 403, the SEC's "Rate Threshold" page, no answer, then 
 `{"problem":"refused","read":0,"left":3} requests 1` · `{"problem":"unreachable",...} 5.0s requests 1`
 Screen: "The announcements refresh of 31 Dec 2026, 14:33 UTC failed. The SEC refused the request. ... What you see is from 31 Dec 2026, 14:33 UTC."
 403 on pages only: `{"problem":"refused","read":0,"left":28} requests 2`. See note on the "Rate Threshold" page below.
-AC7: met (A). Page of BEZQ.TA: "Limited. Bezeq files no reports with the SEC ... and no announcements: those stand at the Tel Aviv exchange, which this app does not read." POST refresh: `[409]`.
+AC7: met (A). Page of BEZQ.TA, and POST refresh for it.
+"Limited. Bezeq files no reports with the SEC ... and no announcements: those stand at the Tel Aviv exchange, which this app does not read." POST refresh: `[409]`.
 AC8: unverified. It needs a separate reader and at least 100 real announcements on the owner's Mac; `www.sec.gov` needs a contact that may not be used here.
 
 Daily run (B): `POST /floor/automatic?on=true`; Floor activity: "New announcements: KO."
