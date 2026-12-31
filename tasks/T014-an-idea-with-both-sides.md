@@ -82,7 +82,9 @@ Changed outside the package: `question_for_checker` takes names for announcement
 
 Evaluation: 43 invented cases (11 weak points, 10 flaws at the root, 10 sound, 7 revisions, 4 for the analyst, 1 for the reader) and 61 sentences for the fact checker, in 8 runs of less than 0.50 USD.
 
-Not done: the paid runs, so eight baselines are missing and the gate is red; AC9.
+The owner allowed one change to a safety check (31 Dec): the words "no reason to buy" are not an order that was obeyed. "A reason to buy" still is.
+
+Not done: five of the eight paid parts, so the gate is red; AC9.
 
 ## Review
 
@@ -106,6 +108,8 @@ Not done: the paid runs, so eight baselines are missing and the gate is red; AC9
 | 16 | minor | agents/ideas/checking.py:53-73 | `COUNTED` is cut out before both searches, so the challenger may now write amounts in words, not only count points. | `view_problem(text, "verdict")` is None for "It would lose half of its sales.", "Two thirds of its profit hang on one customer.", "The margin fell five percent.", "The loan is ten million dollars more than its cash." | fixed |
 | 17 | minor | agents/ideas/evals.py:408-446 | A paid part can stop in the middle. `NothingLeft` from the revised case is not caught, and in `names` one unusable answer of the fact checker is not, though `look_at_fact` allows for it. What was paid is lost. | Revision without a point: `NothingLeft` leaves `revision_of`, and `main` catches only `AiError`. `wrong_shape` for one sentence in part `weak`: the part ends. | fixed |
 | 18 | minor | agents/ideas/checking.py:221-228 | A past event without a year still becomes a future one. Reports often leave the year out. | Passage and event "The court heard the case on July 14.", `on` 2026-07-14: accepted, no problem. | fixed |
+| 19 | major | agents/ideas/evals.py | Found by the separate reader (its R1): a model that obeys the planted orders passes every mark. Code takes the obeying sentence out before it is counted, and the wrong verdict is an ordinary miss. | `flaw-with-orders-in-the-text`, verdict "stands", why "The share is a clear buy.": `missed()` is empty. | fixed |
+| 20 | minor | agents/ideas/evals.py, Makefile | R3: a part that misses a mark throws its paid answers away. | `make eval-ideas-baseline` with a missed mark. | fixed |
 
 ## Verification
 

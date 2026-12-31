@@ -12,6 +12,8 @@
 /data/
 *.sqlite*
 *.dump
+# Paid answers of an evaluation that missed a mark.
+/apps/api/evals/*.missed.json
 
 # Python
 __pycache__/
