@@ -217,13 +217,17 @@ def document_of(
     if not page.whole and not enveloped:
         raise SourceError("odd", f"{listed.name}: the page has no end")
     blocks = page.blocks
-    if sum(len(block.text) for block in blocks) < (least if pictures else 1):
+    size = sum(len(block.text) for block in blocks)
+    if size < (least if pictures else 1):
         return Document(listed.kind, listed.description, url, "no_text", pictures=pictures)
     is_main = not PRESS_RELEASE.fullmatch(listed.kind)
     return Document(
         *(listed.kind, listed.description, url, None),
         title=title_of(blocks, listed.kind if is_main else None),
         pictures=pictures,
+        # Slides are often pictures, with their words beside them in white or without a size. Those
+        # words stay out, as nobody sees them, but they tell how much the pictures say.
+        in_pictures=pictures > 0 and page.unseen > size,
         passages=tuple(
             Passage(number, block.kind, block.text, block.anchor)
             for number, block in enumerate(blocks, start=first)
@@ -259,7 +263,7 @@ A_TICKER = re.compile(r"[(\[][^)\]]*\b(nasdaq|nyse|tase|amex|otc\w*|tsx|lse)\b[^
 A_NAME = re.compile(
     r".*\b(ltd|limited|inc|incorporated|corp|corporation|company|co|plc|llc|lp|n\.?v|s\.?a|a\.?g|se"
     r"|group|holdings?|trust|bancorp|bank|industries|partners|technologies)\b\W*"
-    r"((and|&) (its )?subsidiar\w+\W*)?",
+    r"((and|&) (its )?subsidiar\w+\W*)?([-\u2013\u2014]\W*\w+\W*)?",
     re.I,
 )
 # A name says nothing that happened. "To" and most verbs of headlines do.
@@ -269,12 +273,15 @@ SAYS_SOMETHING = re.compile(
     r"|files?|invests?|takes?|gets?|makes?|raises?|expands?|selects?|awards?|notice|results?)\b",
     re.I,
 )
+NO_START = re.compile(r"\W*[a-z]{2}|.*(https?:|www\.)", re.S)  # the rest of a line, or an address
 A_POST = re.compile(r".*\b(officer|president|secretary|counsel|director|chairman)\b\W*", re.I)
 THE_END = re.compile(r"\W*(signatures?\W*$|pursuant to the requirements of)", re.I)
 # A headline of two lines is often two headings. Only when the words say so are they one.
 GOES_ON = re.compile(r".*(,|-|\b(a|an|and|as|at|by|for|from|in|its|of|on|or|the|to|with))", re.I)
 GOES_BEFORE = re.compile(r"(and|as|at|by|for|from|in|of|on|or|to|with)\b|[a-z]{3}")
 ONE_SENTENCE = re.compile(r"on .{5,20}, the registrant\b", re.I)
+FOR_RELEASE = re.compile(r"\W*for immediate release\W*", re.I)
+BY_REFERENCE = re.compile(r"\W*incorporat\w* by reference", re.I)
 A_PARAGRAPH = 300  # signs. The headline stands before the first one.
 LOOK_FOR_TITLE = 40  # blocks from the start; further down it is the name of a chapter
 LONGEST_TITLE = 500  # signs. More is no headline, and slow to compare with the patterns above.
@@ -284,7 +291,12 @@ LEAST_WORDS = 4  # with fewer it is a name or a label
 def is_headline(text: str) -> bool:
     if len(text) > LONGEST_TITLE:
         return False
-    if NO_TITLE.match(text) or A_DATE.fullmatch(text) or AN_ADDRESS.fullmatch(text):
+    if (
+        NO_START.match(text)
+        or NO_TITLE.match(text)
+        or A_DATE.fullmatch(text)
+        or AN_ADDRESS.fullmatch(text)
+    ):
         return False
     said = A_TICKER.sub(" ", text)
     if len(re.findall(r"[^\W\d_]+", said)) < LEAST_WORDS:
@@ -311,11 +323,23 @@ def title_of(blocks: Iterable[Block], main: str | None) -> str:
 
 
 def headline_in(blocks: list[Block]) -> str:
+    """Before the first paragraph. The letterhead above "for immediate release" is none, and
+    neither is what stands under "incorporation by reference"."""
+    for at, block in enumerate(blocks[:LOOK_FOR_TITLE]):
+        if FOR_RELEASE.fullmatch(block.text[:LONGEST_TITLE]):
+            blocks = blocks[at + 1 :]
+            break
+    by_reference = False
     for at, block in enumerate(blocks[:LOOK_FOR_TITLE]):
         if block.kind == "heading":
+            by_reference = bool(BY_REFERENCE.match(block.text))
             if is_headline(block.text):
                 return with_next_lines(block.text, blocks[at + 1 : at + 4])
-        elif len(block.text) >= A_PARAGRAPH and not NO_TITLE.match(block.text[:LONGEST_TITLE]):
+        elif (
+            len(block.text) >= A_PARAGRAPH
+            and not by_reference
+            and not NO_TITLE.match(block.text[:LONGEST_TITLE])
+        ):
             break
     return ""
 

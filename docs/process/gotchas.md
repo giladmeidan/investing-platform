@@ -30,6 +30,7 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 - **`www.sec.gov` holds the reports themselves** and refuses a request without a contact address. So real reports are read on the owner's Mac.
 - **An announcement has no title and no word for its kind in the SEC's list,** only the numbers of its items for an 8-K (9.01 just says that exhibits are there) and nothing for a 6-K. The title we show is the first real heading of the press release, which in a 6-K often stands below the signature. The size in the list is that of the whole filing, not of its page.
 - **Which file is the press release** stands only on the filing's index page (`...-index.htm`), as its type `EX-99.1`. File names say nothing.
+- **Slides in a 6-K are often pictures,** with their words beside them in white type of 1 px or 0.1 pt. Those words are left out like all hidden text, and `in_pictures` says that the page was not really read.
 - **An announcement is read once.** A change to the rules in `filings.py` or `report_page.py` does not change the ones already stored.
 
 - **Yahoo's news feed answers for an unknown ticker too,** with a title that names none. A known one without stories keeps its name in the title.

@@ -101,6 +101,7 @@ const document: AnnouncementDocument = {
   url: "https://www.sec.gov/main.htm",
   why_not: null,
   pictures: 2,
+  in_pictures: false,
   passages: 1,
 };
 const text = (some: Partial<AnnouncementPage>) =>
@@ -131,6 +132,9 @@ test("a page that cannot be read says why, and pictures are counted", () => {
     ["broken", "damaged"],
   ] as const)
     expect(text({ documents: [{ ...document, why_not: why }] })).toContain(said);
+  const slides = text({ documents: [{ ...document, in_pictures: true }] });
+  expect(slides).toContain("partly read");
+  expect(slides).toContain("Most of this page is not read: its words are in pictures.");
   const waiting = { documents: [], document: null, read_at: null };
   expect(text(waiting)).toContain("Its text is not read yet.");
 });

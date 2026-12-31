@@ -184,7 +184,11 @@ export function AnnouncementText(props: {
               className="rounded-sm border border-line px-3 py-1 hover:border-dim aria-[current=true]:border-accent aria-[current=true]:bg-raised"
             >
               {nameOf(one)}
-              {one.why_not && <span className="ml-2 text-xs text-dim">not readable</span>}
+              {(one.why_not || one.in_pictures) && (
+                <span className="ml-2 text-xs text-dim">
+                  {one.why_not ? "not readable" : "partly read"}
+                </span>
+              )}
             </Link>
           ))}
         </nav>
@@ -208,7 +212,7 @@ export function AnnouncementText(props: {
 }
 
 function Head({ document }: { document: AnnouncementDocument }) {
-  const { why_not: whyNot, pictures, url } = document;
+  const { why_not: whyNot, pictures, in_pictures: inPictures, url } = document;
   if (whyNot) {
     return (
       <Note>
@@ -223,6 +227,17 @@ function Head({ document }: { document: AnnouncementDocument }) {
   }
   return (
     <Note>
+      {inPictures && (
+        <>
+          <strong className="font-semibold text-ink">
+            Most of this page is not read: its words are in pictures.
+          </strong>{" "}
+          <a href={url} target="_blank" rel="noreferrer" className={LINK}>
+            Look in the original
+          </a>
+          .{" "}
+        </>
+      )}
       The number beside each passage opens it in the original.
       {pictures > 0 &&
         ` ${pictures === 1 ? "1 picture" : `${pictures} pictures`} on this page ${pictures === 1 ? "is" : "are"} not read.`}

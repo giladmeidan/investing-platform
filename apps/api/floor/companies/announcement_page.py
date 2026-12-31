@@ -60,6 +60,7 @@ class ShownDocument(BaseModel):
     url: str
     why_not: WhyNot | None
     pictures: int  # on the page, and not read
+    in_pictures: bool  # most of its words are, so only the lesser part was read
     passages: int
 
 
@@ -124,7 +125,8 @@ def state_of(row: Announcement, settings: Settings) -> State:
     good = sum(one.why_not is None for one in row.documents)
     if good == 0:
         return "unreadable"
-    return "read" if good == len(row.documents) else "partly"
+    is_whole = good == len(row.documents) and not any(one.in_pictures for one in row.documents)
+    return "read" if is_whole else "partly"
 
 
 def announcement_page_of(
@@ -165,6 +167,7 @@ def announcement_page_of(
                 url=one.url,
                 why_not=one.why_not,  # type: ignore[arg-type]  # checked by the database
                 pictures=one.pictures,
+                in_pictures=one.in_pictures,
                 passages=counts.get(one.id, 0),
             )
             for one in row.documents

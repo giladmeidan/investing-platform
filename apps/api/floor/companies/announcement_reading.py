@@ -232,6 +232,7 @@ def save_text(
             why_not=document.why_not,
             title=document.title,
             pictures=document.pictures,
+            in_pictures=document.in_pictures,
         )
         session.add(held)
         session.flush()

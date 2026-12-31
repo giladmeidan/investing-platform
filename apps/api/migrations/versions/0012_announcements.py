@@ -44,6 +44,7 @@ def upgrade() -> None:
         sa.Column("why_not", sa.Text),
         sa.Column("title", sa.Text, nullable=False),
         sa.Column("pictures", sa.Integer, nullable=False),
+        sa.Column("in_pictures", sa.Boolean, nullable=False),
         sa.CheckConstraint(
             "why_not IN ('format', 'large', 'no_text', 'broken')", name="announcement_documents_why"
         ),

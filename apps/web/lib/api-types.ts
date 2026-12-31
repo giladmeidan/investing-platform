@@ -1064,6 +1064,8 @@ export interface components {
       why_not: ("format" | "large" | "no_text" | "broken") | null;
       /** Pictures */
       pictures: number;
+      /** In Pictures */
+      in_pictures: boolean;
       /** Passages */
       passages: number;
     };

@@ -310,6 +310,7 @@ class AnnouncementDocument(Base):
     why_not: Mapped[str | None] = mapped_column(Text)  # why its text is not here; empty: it is
     title: Mapped[str] = mapped_column(Text)
     pictures: Mapped[int]  # on the page, and not read
+    in_pictures: Mapped[bool]  # most of its words are, so only the lesser part was read
 
 
 class AnnouncementPassage(Base):

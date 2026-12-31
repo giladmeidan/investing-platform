@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
@@ -39,7 +40,7 @@ def filing(day: date, *items: str, form: str = "8-K") -> Filing:
 def page(kind: str, first: int, *texts: str, title: str = "") -> Document:
     return Document(
         *(kind, "", f"https://www.sec.gov/{kind}.htm", None, title, 0),
-        tuple(Passage(at, "text", one, "a") for at, one in enumerate(texts, start=first)),
+        passages=tuple(Passage(at, "text", one, "a") for at, one in enumerate(texts, first)),
     )
 
 
@@ -221,6 +222,14 @@ def test_what_the_page_of_one_shows(client: TestClient, engine: Engine, wire: Wi
     assert ask(client, "GET", f"{path}?document=3")["passages"] == []
     assert ask(client, "GET", f"{path}?document=9")["document"] == 2
     assert client.get("/companies/AAPL/announcements/none").status_code == 404
+
+
+def test_slides_in_pictures_are_partly_read(client: TestClient, engine: Engine, wire: Wire) -> None:
+    wire.pages[NEW.number] = (replace(MAIN, pictures=9, in_pictures=True),)
+    refresh(engine, wire)
+    assert states(client)[NEW.number] == "partly"
+    page = ask(client, "GET", f"/companies/AAPL/announcements/{NEW.number}")
+    assert page["documents"][0]["in_pictures"] is True
 
 
 def test_one_without_any_text_is_listed(client: TestClient, engine: Engine, wire: Wire) -> None:

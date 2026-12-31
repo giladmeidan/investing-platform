@@ -187,6 +187,23 @@ def test_the_envelope_of_the_sec_is_no_text(body: bytes) -> None:
     assert [one.text for one in found.passages] == [WORDS.strip()]
 
 
+WHITE = "<p style='font-size: 1px; color: White'>{}</p>"
+SMALL = "<p style='color: White; font: 0.1pt/107% Calibri, Helvetica'>{}</p>"
+
+
+@pytest.mark.parametrize("beside", [WHITE, SMALL])
+def test_slides_that_are_pictures_are_not_called_read(beside: str) -> None:
+    words = beside.format(WORDS * 3)
+    slides = read(f"<p>{WORDS}</p><img src=1.jpg>{words}<img src=2.jpg>")
+    assert (slides.why_not, slides.in_pictures, len(slides.passages)) == (None, True, 1)
+    # A logo beside much text, a few white words, and hidden words without a picture.
+    assert not read(f"<img src=1.jpg><p>{WORDS}</p>").in_pictures
+    assert not read(f"<img src=1.jpg><p>{WORDS * 4}</p>{words}").in_pictures
+    assert not read(f"<p>{WORDS}</p>{words}").in_pictures
+    code = f"<style>{'a {color: red} ' * 200}</style><p style='display:none'>{WORDS * 3}</p>"
+    assert not read(f"<img src=1.jpg>{code}<p>{WORDS}</p>").in_pictures
+
+
 def test_plain_text_in_the_envelope_of_the_sec_is_read() -> None:
     body = f"<DOCUMENT><TYPE>EX-99.1<TEXT><PRE>{WORDS}</PRE></TEXT></DOCUMENT>".encode()
     found = document_of(NEWS, "u", body, 1, 10, 200)
@@ -267,6 +284,9 @@ def heading(text: str) -> Block:
         "(Exact name of registrant as specified in its charter)",
         "Condensed Consolidated Statements of Income",
         "INDEX TO UNAUDITED CONDENSED INTERIM",
+        "EJEMPLO BRASILEIRO S.A\u2013EXEMPLO",
+        "after tax increased by $1bn or 3%",
+        "Webcast: https://www.example.com/a and more",
         "EXAMPLE SEMICONDUCTOR LTD. AND SUBSIDIARIES",
     ],
 )
@@ -316,6 +336,14 @@ def test_a_headline_of_two_lines_is_one_and_a_second_headline_is_not(
     lines: list[str], count: int
 ) -> None:
     assert title_of([heading(line) for line in lines], None) == " ".join(lines[:count])
+
+
+def test_a_letterhead_and_words_by_reference_are_no_first_paragraph() -> None:
+    long, said = Block("text", WORDS), heading("The company sells a factory")
+    letterhead = [long, Block("text", "FOR IMMEDIATE RELEASE")]
+    assert title_of([*letterhead, said, heading("in Haifa"), long], None) == f"{said.text} in Haifa"
+    reference = [heading("INCORPORATION BY REFERENCE"), long, heading("1. Q3 2026 Results")]
+    assert title_of([*reference, said], None) == said.text
 
 
 def test_a_heading_below_the_text_is_no_title() -> None:

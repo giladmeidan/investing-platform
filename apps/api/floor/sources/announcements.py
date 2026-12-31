@@ -36,6 +36,7 @@ class Document:
     why_not: WhyNot | None  # empty: its text was read
     title: str = ""  # its first real heading; empty: none was found
     pictures: int = 0  # on the page, and not read
+    in_pictures: bool = False  # most of its words are, so what was read is the lesser part
     passages: tuple[Passage, ...] = ()  # numbered through the whole announcement
 
 

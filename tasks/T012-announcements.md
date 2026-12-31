@@ -61,7 +61,7 @@ Built 31 December 2026, without AI and without cost.
 - A refusal by the SEC or no connection ends the reading of that company. A page that keeps being refused is given up like an odd one, and asked for once more each week.
 - The title is the first real heading of the press release, above its first paragraph. When in doubt there is none, and the kind stands there.
 - An announcement filed on the day of the last report counts as "since".
-- Pictures on a page are counted, and the page says that they are not read.
+- Pictures on a page are counted, and the page says that they are not read. Slides often have their words beside the picture in white: these stay out, but when they are more than what is seen, the announcement counts as "partly" read.
 - Both SEC addresses share the pace that T007 set, at most 4 requests a second.
 
 **Different from the brief.** Nothing left out. "Not stated" is the kind of a 6-K.
@@ -86,6 +86,11 @@ Built 31 December 2026, without AI and without cost.
 | 9 | minor | `apps/api/floor/sources/filings.py:173` | As far as I know, the SEC serves most exhibits inside an envelope (`<DOCUMENT><TYPE>EX-99.1<SEQUENCE>2<FILENAME>...`). Its lines become the first passage. No sample has it, so confirm it on the Mac. | That envelope around a page: passage 1 is "EX-99.1 2 d1.htm EX-99.1". | fixed |
 | 10 | minor | `apps/api/floor/daily/work.py:237` | When one announcement is odd, Floor activity does not name the company among those with new ones, although others were read. | `Wire` with one good and one odd announcement: the good one is stored, the step says "the SEC's answer could not be used", `announced` is empty. | fixed |
 | 11 | minor | `apps/web/lib/announcements.ts:24` | Item 3.01 is a notice that the share may be, or is, taken off the exchange. "Stock exchange listing" sounds like the opposite. | `kindOf` with items 3.01. | fixed |
+| R1 | major | `filings.py`, ENVELOPE and ITS_END | Separate reader: a page with a long run of blanks holds the whole API for seconds, before any time limit. | 40,000 blanks take 3 s, and it grows with the square. | fixed |
+| R2 | minor | `filings.py`, `document_of` | A text without html or body tag is called a PDF. | PRE text inside the SEC's envelope. | fixed |
+| R3 | major | `filings.py`, `document_of` | Criterion 3: a page of slides that are pictures counts as read, though only its cover was. | 6 of 174 real announcements, such as 0001178913-26-005387. | fixed |
+| R4 | minor | `filings.py`, titles | A company name with a dash, the rest of a wrapped line and a line with a web address became titles. | 0001292814-26-005346 and others. | fixed |
+| R5 | minor | `filings.py`, titles | A long letterhead, or words under "incorporation by reference", end the search for a title. | 17 of 18 announcements of two companies had none. | fixed |
 
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
