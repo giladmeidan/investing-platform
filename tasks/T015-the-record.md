@@ -64,7 +64,7 @@ Changed outside the package: `GET /ideas` became `GET /record`, which holds the 
 
 For whoever merges later: PR 22 also replaces the two rules about steps and sorts the steps into stages. The later migration must allow both `note` and `record`, and its `down_revision` must name the one before it.
 
-Not done: real prices and reports. The reasons are only counted; T016 is their first user. When a ticker changes, the old one gets no more prices and its idea stays open until the owner ends it. Should PostgreSQL refuse a feedback row, its own log would hold it; no input that the API lets through does that.
+The reasons are only counted; T016 is their first user. When a ticker changes, the old one gets no more prices and its idea stays open until the owner ends it. Should PostgreSQL refuse a feedback row, its own log would hold it; no input that the API lets through does that.
 
 ## Review
 One reviewer, on a47c9c8, 31 Dec 2026.
@@ -90,7 +90,7 @@ The separate reader, on d1d89b6 with real prices and reports, 31 Dec 2026: 54 of
 | 10 | minor | 4.479 below 4.48 was shown as 4.48. | fixed |
 | 11 | minor | A single look long after the end can miss a quarter. Now all 12 quarters that are stored count, not only the 8 shown. | `LATER.md` |
 
-Each fix has a test with invented figures. The reader checks them again with the real ones.
+Each fix has a test with invented figures. The reader checked them on 5844e96 with the real ones: 43,226 looks up to two years late, at 40 companies, all gave the day and the value of the period's own report, and 54 of 54 ideas were right again. No open finding.
 
 ## Verification
 
@@ -117,7 +117,7 @@ AC6: met. Three answers through the web page, the last one pressed twice.
 AC7: met. With the log level DEBUG, notes and a reason sent through the page, and a company file written after that.
 `log lines with notes: 0 (api, web, db)` / `record modules loaded by agents+llm: []`
 
-Not tried: real prices and real reports. The reader has to do that (`testing.md`).
+The verifier did not try real prices and reports; the separate reader did (see Review). Not tried by anyone: a price that was really logged earlier, and a real split after a real logging.
 
 ## Outcome
 The Ideas screen shows how each idea did beside its index, ends it on the right day, and takes the owner's feedback. No AI, no cost. Two rare cases are in `LATER.md`. Learned: a price belongs to the shares of the day it was read, not of its own day.
