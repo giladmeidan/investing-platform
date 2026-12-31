@@ -62,6 +62,20 @@ GIVEN = {
         "Net loss was $(5.2) million in 2025, against net income of $3.1 million in 2024."
     ),
     "A13": Place("Costs rose in 2025 compared to 2024. This was due to $3 million for new shops."),
+    "Q14": Place(
+        "During the three months ended October 2, 2026, selling expenses were $3,975 million, "
+        "compared to $3,618 million during the three months ended September 26, 2025, an increase "
+        "of $357 million, or 10%."
+    ),
+    "Q15": Place(
+        "Net cash provided by operating activities during the nine months ended October 2, 2026 "
+        "and September 26, 2025 was $12,471 million and $3,652 million, respectively."
+    ),
+    "A16": Place(
+        "The tax office seeks to increase our income for tax years 2007 through 2009 by an amount "
+        "that creates an additional tax of approximately $3.3 billion for that period. In 2020 a "
+        "court agreed."
+    ),
     "A12": Place("In 2019 net sales were $9 billion."),
 }
 
@@ -113,6 +127,11 @@ def problem(text: str, *passages: str) -> str | None:
          ["A10"]),
         ("Net sales were $16.2 billion in 2025, up from $15.0 billion a year earlier.", ["A10"]),
         ("New shops cost $3 million in 2025.", ["A13"]),
+        ("The company sued a supplier, and the two are in talks.", ["A13"]),
+        ("Selling expenses rose 10% in the three months ended October 2, 2026.", ["Q14"]),
+        ("Operating cash flow was $12,471 million for the nine months ended October 2, 2026, "
+         "against $3,652 million in the year-earlier period.", ["Q15"]),
+        ("The tax office also seeks about $3.3 billion for 2007 through 2009.", ["A16"]),
         ("Costs were $6 billion in 2025, against $5 billion in 2024.", ["A10"]),
         ("Net loss was $5.2 million in 2025.", ["A11"]),
         ("Net loss was $5.2 million in 2025.", ["A7"]),
@@ -184,6 +203,11 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("Net sales were $15.0 billion in fiscal 2025.", ["A10"], "wrong_period"),
         ("Costs were $5 billion in 2025.", ["A10"], "wrong_period"),
         ("New shops cost $3 million in 2024.", ["A13"], "wrong_period"),
+        ("Selling expenses rose 10% in the three months ended September 26, 2025.", ["Q14"],
+         "wrong_period"),
+        ("Selling expenses were $3,618 million in the three months ended October 2, 2026.",
+         ["Q14"], "wrong_period"),
+        ("The tax office seeks $3.3 billion for 2020.", ["A16"], "wrong_period"),
         ("Net sales were $15.0 billion in 2025, down from $16.2 billion a year earlier.",
          ["A10"], "wrong_period"),
         ("Net sales were $9 billion.", ["A12"], "wrong_period"),

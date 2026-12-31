@@ -13,6 +13,7 @@ from collections.abc import Sequence
 from floor.agents.numbers import (
     ORDER,
     SPAN,
+    THE_TWO,
     WORD,
     WORDS,
     NumberProblem,
@@ -51,7 +52,7 @@ def problem_with_numbers(sentence: str, places: Sequence[Place]) -> NumberProble
             return max((why for why in said if why), key=ORDER.index, default="wrong_number")
     if not (spans_in(sentence) <= spans_in(around) and dates_in(sentence) <= dates_in(around)):
         return "wrong_period"
-    for word in WORD.findall(SPAN.sub(" ", sentence)):
+    for word in WORD.findall(SPAN.sub(" ", THE_TWO.sub(" ", sentence))):
         if word.lower() not in words and WORDS.get(word.lower()) not in held:
             return "wrong_number"
     return None

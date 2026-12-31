@@ -58,6 +58,10 @@ WORD = re.compile(
     r"|tripl(?:ed|ing|e)|quadrupled|twofold|threefold)\b",
     re.IGNORECASE,
 )
+# "The two are in mediation" counts nothing.
+THE_TWO = re.compile(
+    r"\bthe two(?= (?:are|were|have|had|compan|sides|parties|agree|disagree|sign|settle))", re.I
+)
 SPAN = re.compile(
     r"\b(?:(first|second|third|fourth) quarter|(three|six|nine|twelve)[ -]months?"
     r"|Q([1-4])(?!\d)|(first|second) half)\b",
@@ -73,6 +77,8 @@ BASE = re.compile(
     r"(?: (?:that|those|the|in|of|for|fiscal|full|year|prior|level))*\s*$",
     re.IGNORECASE,
 )
+COMPARED = re.compile(r"\b(?:compared|versus|vs|against|from)\b", re.IGNORECASE)
+RANGE = re.compile(r"\s*(?:through|to|until|[-\u2013])\s*", re.IGNORECASE)
 UP = re.compile(
     r"\b(?:up|rose|risen|rises?|rising|grew|grown|grows?|growing|growth|increas\w+|higher"
     r"|improv\w+|climb\w*|gain(?:ed|s)?|above|exceed\w*|more than|jump\w*|expand\w*|surg\w+"
@@ -101,7 +107,8 @@ LESS = re.compile(
 )
 # "43% a year earlier", "$5 million in the prior year"
 YEAR_BEFORE = re.compile(
-    r"\b(?:(?:a|one|the) year (?:earlier|before|ago)|(?:prior|previous|preceding|last)[ -]year)\b",
+    r"\b(?:(?:a|one|the) year (?:earlier|before|ago)|year[- ](?:earlier|ago)"
+    r"|(?:prior|previous|preceding|last)[ -]year)\b",
     re.IGNORECASE,
 )
 UNCLEAR = {"?"}  # no year fits it
@@ -275,8 +282,19 @@ def years_of(number: Number, numbers: Sequence[Number], text: str) -> set[str]:
             return {after[0].digits}
         compared = after[0].digits
     if earlier := [one for one in before if one.is_year]:
-        listed = len(before) > 1 and before[-1].is_year and before[-2].is_year
-        return set(UNCLEAR) if listed else {earlier[-1].digits}
+        last = earlier[-1]
+        if len(earlier) > 1 and before[before.index(last) - 1] == earlier[-2]:
+            between = text[earlier[-2].end : last.start]
+            if RANGE.fullmatch(between):  # "2007 through 2009" is one time
+                return {earlier[-2].digits, last.digits}
+            if before[-1] == last:
+                return set(UNCLEAR)
+        # "$5 in 2025, compared to $4 in 2024, an increase of 25%" is of 2025.
+        since = text[last.end : number.start]
+        moved = UP.search(since) or DOWN.search(since)
+        if moved and COMPARED.search(text[: last.start]) and (about := main_year(numbers, text)):
+            return {about}
+        return {last.digits}
     later = [one.digits for one in after if one.is_year and one.digits != compared]
     return {later[0]} if later else set(UNCLEAR) if number.is_amount else set()
 
