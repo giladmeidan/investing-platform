@@ -1011,3 +1011,17 @@ def test_one_page_that_is_refused_stops_no_other_company(client: TestClient, wor
     run = page(client)["runs"][0]
     assert said(run, "KO", "announcements") == ("failed", "one could not be read: the SEC refused")
     assert run["announced"] == []
+
+
+# --- 8. The ideas
+
+
+def test_the_ideas_are_looked_at_after_the_prices_and_before_the_files(
+    client: TestClient, world: World
+) -> None:
+    world.wake()
+    [run] = page(client)["runs"]
+    whats = [step["what"] for step in run["steps"]]
+    assert max(whats.index("prices"), whats.index("news")) < whats.index("record")
+    assert whats.index("record") < whats.index("file")
+    assert said(run, None, "record") == ("done", "looked at, and none ended")

@@ -260,10 +260,40 @@ for (const width of [1280, 390]) {
     await expect(pro.getByText("Everybody likes the company.")).toHaveCount(0);
     await fits();
 
+    // What the owner thinks of it, twice: the first answer is kept.
+    const said = main.getByRole("region", { name: "What you think of it" });
+    await said.getByRole("radio", { name: "Useful", exact: true }).check();
+    await said.getByRole("textbox").fill("An invented note");
+    await said.getByRole("button", { name: "Store" }).click();
+    await expect(said.getByText(/^Stored on /)).toBeVisible();
+    await said.getByRole("radio", { name: "Not useful" }).check();
+    await said.getByRole("combobox").selectOption("The case was weak");
+    await said.getByRole("button", { name: "Store" }).click();
+    await said.getByText("What you said before").click();
+    await expect(said.getByRole("listitem")).toHaveText(/: Useful\s*An invented note$/);
+    await expect(said.getByRole("radio", { name: "Not useful" })).toBeChecked();
+    const since = main.getByRole("region", { name: "Since it was logged" });
+    await expect(since.getByText("It is open.")).toBeVisible();
+    await expect(main.getByText(/Not so far\./).first()).toBeVisible();
+    await fits();
+
+    if (width === 1280) {
+      await main.getByText("End this idea yourself").click();
+      const ending = main.getByRole("region", { name: "End it yourself" });
+      await ending.getByRole("textbox").fill("An invented reason");
+      await ending.getByRole("button", { name: "End the idea" }).click();
+      await expect(since.getByText(/^You ended it on /)).toBeVisible();
+      await expect(since.getByText("An invented reason")).toBeVisible();
+      await expect(ending).toHaveCount(0);
+    }
+
     await main.getByRole("link", { name: "All ideas" }).click();
     await heading(page, "Ideas");
-    const all = main.getByRole("list", { name: "All ideas" });
-    await expect(all.getByRole("listitem")).toHaveCount(width === 1280 ? 1 : 2);
+    const list = (name: string) =>
+      main.getByRole("region", { name, exact: true }).getByRole("listitem");
+    await expect(list("Ended")).toHaveCount(1);
+    await expect(list("Open")).toHaveCount(width === 1280 ? 0 : 1);
+    await expect(main.getByText(/^Too early to judge: 1 ended/)).toBeVisible();
     await fits();
 
     await page.goto("/activity");

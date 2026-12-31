@@ -140,6 +140,15 @@ class Settings(BaseSettings):
     # A report is there so many days after its period at the latest.
     idea_report_days: int = Field(default=120, gt=0)
 
+    # The record of ideas (T015). The source's price of the logged day may differ by this part.
+    record_price_close: Decimal = Field(default=Decimal("0.005"), ge=0, lt=1)
+    # With fewer ended ideas than this it is too early to judge.
+    record_least_ended: int = Field(default=20, gt=0)
+    # So many days before an idea's time is up, the owner is asked for what only they can check.
+    record_remind_days: int = Field(default=14, ge=0)
+    # The owner's note, or the reason for ending an idea, may be so long.
+    record_note_characters: int = Field(default=1000, gt=0)
+
     # The daily run is due at this hour, in UTC. At 4 the SEC has closed for the day, all year.
     daily_hour_utc: int = Field(default=4, ge=0, le=23)
     # Automatic runs, until the owner first uses the switch on Floor activity.

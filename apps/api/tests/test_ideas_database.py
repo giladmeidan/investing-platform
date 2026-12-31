@@ -316,8 +316,8 @@ def test_an_idea_from_the_button_to_the_card(ready: TestClient, floor: Floor) ->
     assert (shown["revised"], shown["taken_out"], shown["left_out"]) == (False, [], 0)
     assert (shown["prompts"], shown["challenger"]) == (VERSION, "claude-sonnet-5-6")
     assert any("risks of its quarterly report" in one for one in shown["unseen"])
-    [row] = ask(ready, "GET", "/ideas")
-    assert row == shown["idea"]
+    [row] = ask(ready, "GET", "/record")["rows"]
+    assert row["idea"] == shown["idea"]
     assert Decimal(shown["cost"]) == Decimal(panel(ready)["run"]["cost"]) > 0
 
 
@@ -483,7 +483,7 @@ def test_no_card_before_the_challenger_and_the_checker_finished(
         if after["run"]["state"] == "done":
             break
         assert (after["run"]["state"], after["run"]["goes_on"]) == ("interrupted", True)
-        assert after["ideas"] == [] == ask(ready, "GET", "/ideas")
+        assert after["ideas"] == [] == ask(ready, "GET", "/record")["rows"]
         # The call in whose middle it stopped is asked again. So the next stop is two further.
         floor.network.asked = [
             one for one in floor.network.asked if json.loads(one.content) in floor.network.paid[:-1]

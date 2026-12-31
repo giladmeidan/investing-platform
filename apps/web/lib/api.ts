@@ -143,6 +143,29 @@ export function readIdea(
   return ask("GET", `/ideas/${number}`, timeoutMs());
 }
 
+/** How an idea did, and what the owner said. A look that found no idea has none. */
+export function readRecord(
+  number: number,
+): Promise<Result<Answer<"/ideas/{number}/record", "get">, Problem | "not_found">> {
+  return ask("GET", `/ideas/${number}/record`, timeoutMs());
+}
+
+type Said = components["schemas"]["Said"];
+type Kept = Promise<Result<components["schemas"]["Kept"]>>;
+
+export function sayAboutIdea(number: number, said: Said): Kept {
+  return known(ask("POST", `/ideas/${number}/feedback`, timeoutMs(), said));
+}
+
+/** Whether something happened that only the owner can check. */
+export function checkIdea(number: number, happened: boolean): Kept {
+  return known(ask("POST", `/ideas/${number}/check`, timeoutMs(), { happened }));
+}
+
+export function endIdea(number: number, reason: string): Kept {
+  return known(ask("POST", `/ideas/${number}/end`, timeoutMs(), { reason }));
+}
+
 /** Turns the daily runs on or off. */
 export function setAutomatic(
   on: boolean,
@@ -197,11 +220,20 @@ async function ask<Body>(
   method: string,
   path: string,
   waitMs: number,
+  sent?: unknown,
 ): Promise<Result<Body, Problem | "not_found">> {
   try {
     const response = await fetch(
       `${process.env.API_URL ?? "http://127.0.0.1:8100"}${path}`,
-      { method, cache: "no-store", signal: AbortSignal.timeout(waitMs) },
+      {
+        method,
+        cache: "no-store",
+        signal: AbortSignal.timeout(waitMs),
+        ...(sent !== undefined && {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(sent),
+        }),
+      },
     );
     const body: unknown = await response.json();
     if (response.ok) return { ok: true, data: body as Body };

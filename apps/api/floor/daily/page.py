@@ -25,7 +25,7 @@ from floor.llm.ledger import limits_of, spent_in_month
 from floor.llm.models import AiCall
 from floor.llm.problems import SAID
 
-What = Literal["dollar", "indexes", "reports", "announcements", "prices", "news", "file"]
+What = Literal["dollar", "indexes", "reports", "announcements", "prices", "news", "record", "file"]
 StepState = Literal["open", "done", "failed", "put_off", "dropped"]
 
 GOOD = {
@@ -39,6 +39,8 @@ GOOD = {
     "no_file": "none yet, and a first one is written only when you ask for it",
     "no_text": "none, because no report's text could be read yet",
     "no_parts": "not written, because no main part was found in the new report",
+    "ideas_checked": "looked at, and none ended",
+    "ideas_ended": "looked at, and at least one ended; the Ideas screen says which",
     "failed_today": "it failed not long ago; the next daily run tries it again",
     "gave_up": "not tried again for these reports; the button on the company's page still works",
 }
@@ -61,7 +63,7 @@ OF_YAHOO = {
 
 
 class ShownStep(BaseModel):
-    ticker: str | None  # empty: the dollar rate or the indexes
+    ticker: str | None  # empty: the dollar rate, the indexes or the ideas
     what: What
     state: StepState
     said: str  # how it ended, in words; empty while it is open

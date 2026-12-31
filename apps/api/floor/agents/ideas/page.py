@@ -199,11 +199,6 @@ def run_of(
     )
 
 
-def ideas_of(session: Session) -> list[IdeaRow]:
-    """All that were ever logged, newest first, also those that were rejected."""
-    return [row_of(one) for one in session.scalars(select(Idea).order_by(Idea.id.desc()))]
-
-
 def row_of(idea: Idea) -> IdeaRow:
     return IdeaRow(
         id=idea.id,

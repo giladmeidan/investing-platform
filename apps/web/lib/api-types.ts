@@ -344,23 +344,6 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
-  "/ideas": {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    /** Ideas */
-    get: operations["ideas_ideas_get"];
-    put?: never;
-    post?: never;
-    delete?: never;
-    options?: never;
-    head?: never;
-    patch?: never;
-    trace?: never;
-  };
   "/ideas/{number}": {
     parameters: {
       query?: never;
@@ -393,6 +376,100 @@ export interface paths {
      * @description Starts a look and answers at once. It costs money, inside the limits of the ledger.
      */
     post: operations["look_for_an_idea_companies__ticker__idea_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/record": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Record */
+    get: operations["record_record_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ideas/{number}/record": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Record Of An Idea */
+    get: operations["record_of_an_idea_ideas__number__record_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ideas/{number}/end": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * End An Idea
+     * @description The owner ends it. When it had ended by itself already, that stays its end.
+     */
+    post: operations["end_an_idea_ideas__number__end_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ideas/{number}/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Check An Idea
+     * @description The owner looked at what only they can check. If it happened, the idea has ended.
+     */
+    post: operations["check_an_idea_ideas__number__check_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ideas/{number}/feedback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say About An Idea
+     * @description A new row each time. The same words twice are one.
+     */
+    post: operations["say_about_an_idea_ideas__number__feedback_post"];
     delete?: never;
     options?: never;
     head?: never;
@@ -708,6 +785,11 @@ export interface components {
       /** Since */
       since: string | null;
     };
+    /** Checked */
+    Checked: {
+      /** Happened */
+      happened: boolean;
+    };
     /** CompanyPage */
     CompanyPage: {
       /** Ticker */
@@ -752,6 +834,32 @@ export interface components {
       reports: "domestic" | "foreign" | "none";
       price?: components["schemas"]["RowPrice"] | null;
     };
+    /** End */
+    End: {
+      /**
+       * How
+       * @enum {string}
+       */
+      how: "wrong_if" | "time_up" | "you_saw" | "you";
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Decided */
+      decided: string;
+      /** Url */
+      url: string | null;
+      /** Reason */
+      reason: string;
+      /** Noted */
+      noted: boolean;
+    };
+    /** Ending */
+    Ending: {
+      /** Reason */
+      reason: string;
+    };
     /** ErrorAnswer */
     ErrorAnswer: {
       error: components["schemas"]["ErrorDetail"];
@@ -764,6 +872,33 @@ export interface components {
       message: string;
       /** Request Id */
       request_id: string | null;
+    };
+    /** Feedback */
+    Feedback: {
+      /**
+       * Opinion
+       * @enum {string}
+       */
+      opinion: "useful" | "not_useful" | "knew_it";
+      /** Reason */
+      reason:
+        | (
+            | "new_to_me"
+            | "both_sides"
+            | "good_timing"
+            | "weak_case"
+            | "too_risky"
+            | "wrong_time_frame"
+            | "not_my_kind"
+          )
+        | null;
+      /** Note */
+      note: string;
+      /**
+       * Made At
+       * Format: date-time
+       */
+      made_at: string;
     };
     /** FigureSource */
     FigureSource: {
@@ -937,6 +1072,23 @@ export interface components {
       answer: string;
     };
     /**
+     * IdeaRecord
+     * @description Beside one card.
+     */
+    IdeaRecord: {
+      row: components["schemas"]["RecordRow"];
+      /** Tests */
+      tests: (("met" | "waiting" | "held" | "unknown") | null)[];
+      /** Checked At */
+      checked_at: string | null;
+      /** Happened */
+      happened: boolean | null;
+      /** Feedback */
+      feedback: components["schemas"]["Feedback"][];
+      /** Note Characters */
+      note_characters: number;
+    };
+    /**
      * IdeaRow
      * @description For the lists.
      */
@@ -988,6 +1140,11 @@ export interface components {
       started_at: string;
       /** Cost */
       cost: string;
+    };
+    /** Kept */
+    Kept: {
+      /** Why Not */
+      why_not: string | null;
     };
     /** LastNewsReading */
     LastNewsReading: {
@@ -1289,6 +1446,24 @@ export interface components {
       /** Why */
       why: ("missing" | "not_meaningful" | "not_comparable") | null;
     };
+    /** RecordPage */
+    RecordPage: {
+      summary: components["schemas"]["Summary"];
+      /** Rows */
+      rows: components["schemas"]["RecordRow"][];
+      /** None */
+      none: components["schemas"]["IdeaRow"][];
+    };
+    /** RecordRow */
+    RecordRow: {
+      idea: components["schemas"]["IdeaRow"];
+      end: components["schemas"]["End"] | null;
+      result: components["schemas"]["Result"];
+      /** You Check */
+      you_check: boolean;
+      /** Opinion */
+      opinion: ("useful" | "not_useful" | "knew_it") | null;
+    };
     /** Refreshed */
     Refreshed: {
       /** Problem */
@@ -1331,6 +1506,31 @@ export interface components {
       report: components["schemas"]["ReportLink"];
       /** Missing */
       missing: ("business" | "risks" | "management")[];
+    };
+    /**
+     * Result
+     * @description Since the idea was logged. Changes are parts: 0.1 is 10% more. No dividends.
+     */
+    Result: {
+      /** Why */
+      why: ("no_prices" | "not_comparable") | ("no_close_yet" | "no_new_close") | null;
+      /** Change */
+      change: number | null;
+      /** Until */
+      until: string | null;
+      /** Old */
+      old: boolean;
+      /** Times */
+      times: number | null;
+      /**
+       * Index
+       * @enum {string}
+       */
+      index: "S&P 500" | "TA-125";
+      /** Index Change */
+      index_change: number | null;
+      /** Final */
+      final: boolean;
     };
     /**
      * RowPrice
@@ -1384,6 +1584,31 @@ export interface components {
       ended_at: string | null;
       /** Cost */
       cost: string;
+    };
+    /** Said */
+    Said: {
+      /**
+       * Opinion
+       * @enum {string}
+       */
+      opinion: "useful" | "not_useful" | "knew_it";
+      /** Reason */
+      reason?:
+        | (
+            | "new_to_me"
+            | "both_sides"
+            | "good_timing"
+            | "weak_case"
+            | "too_risky"
+            | "wrong_time_frame"
+            | "not_my_kind"
+          )
+        | null;
+      /**
+       * Note
+       * @default
+       */
+      note: string;
     };
     /** ShownDocument */
     ShownDocument: {
@@ -1595,7 +1820,14 @@ export interface components {
        * @enum {string}
        */
       what:
-        "dollar" | "indexes" | "reports" | "announcements" | "prices" | "news" | "file";
+        | "dollar"
+        | "indexes"
+        | "reports"
+        | "announcements"
+        | "prices"
+        | "news"
+        | "record"
+        | "file";
       /**
        * State
        * @enum {string}
@@ -1641,6 +1873,21 @@ export interface components {
       started: boolean;
       /** Why Not */
       why_not: string | null;
+    };
+    /** Summary */
+    Summary: {
+      kept: components["schemas"]["Tally"];
+      rejected: components["schemas"]["Tally"];
+      /** Least Ended */
+      least_ended: number;
+      /** Opinions */
+      opinions: {
+        [key: string]: number;
+      };
+      /** Reasons */
+      reasons: {
+        [key: string]: number;
+      };
     };
     /**
      * TakenOut
@@ -1696,6 +1943,28 @@ export interface components {
         | components["schemas"]["FigureSource"]
         | components["schemas"]["AnnouncementSource"]
       )[];
+    };
+    /**
+     * Tally
+     * @description Of the ideas that the challenger let through, or of those that it rejected.
+     */
+    Tally: {
+      /** Logged */
+      logged: number;
+      /** Open */
+      open: number;
+      /** Ended */
+      ended: number;
+      /** How */
+      how: {
+        [key: string]: number;
+      };
+      /** With Result */
+      with_result: number;
+      /** Above Index */
+      above_index: number;
+      /** Too Early */
+      too_early: boolean;
     };
     /** TextPage */
     TextPage: {
@@ -2716,35 +2985,6 @@ export interface operations {
       };
     };
   };
-  ideas_ideas_get: {
-    parameters: {
-      query?: never;
-      header?: never;
-      path?: never;
-      cookie?: never;
-    };
-    requestBody?: never;
-    responses: {
-      /** @description Successful Response */
-      200: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["IdeaRow"][];
-        };
-      };
-      /** @description Service Unavailable */
-      503: {
-        headers: {
-          [name: string]: unknown;
-        };
-        content: {
-          "application/json": components["schemas"]["ErrorAnswer"];
-        };
-      };
-    };
-  };
   idea_card_ideas__number__get: {
     parameters: {
       query?: never;
@@ -2861,6 +3101,252 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Started"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  record_record_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RecordPage"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  record_of_an_idea_ideas__number__record_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IdeaRecord"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  end_an_idea_ideas__number__end_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Ending"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kept"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  check_an_idea_ideas__number__check_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Checked"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kept"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  say_about_an_idea_ideas__number__feedback_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Said"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kept"];
         };
       };
       /** @description Not Found */

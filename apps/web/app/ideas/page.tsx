@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { IdeaList } from "../../components/ideas";
+import { Ideas } from "../../components/record";
 import { Retry } from "../../components/retry";
 import { Reading, Screen } from "../../components/screen";
 import { read } from "../../lib/api";
@@ -8,7 +8,7 @@ import { statusEveryMs } from "../../lib/settings";
 export const metadata = { title: "Ideas" };
 
 export default async function Page() {
-  const ideas = await read("/ideas");
+  const ideas = await read("/record");
   if (!ideas.ok) {
     return (
       <Screen title="Ideas">
@@ -24,7 +24,7 @@ export default async function Page() {
       </Screen>
     );
   }
-  const { length } = ideas.data;
+  const length = ideas.data.rows.length + ideas.data.none.length;
   return (
     <Screen title="Ideas" fact={length > 0 ? `${length} logged` : undefined}>
       {length === 0 ? (
@@ -42,7 +42,7 @@ export default async function Page() {
           </p>
         </Reading>
       ) : (
-        <IdeaList ideas={ideas.data} />
+        <Ideas page={ideas.data} />
       )}
     </Screen>
   );

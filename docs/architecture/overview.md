@@ -18,6 +18,7 @@ A small system on one computer. Two apps and one database, not microservices.
 | `sources` | One interface per outside source, its real reader and its fake | `core` |
 | `calculations` | Pure functions: growth, margins, returns, the price against the profit | `core` |
 | `agents` | The research runs. The analyst writes a company file, the fact checker reads each sentence of it, and in `agents/ideas` a challenger argues against each idea ([ADR-002](../decisions/ADR-002-langgraph.md)) | `core`, `companies`, `calculations`, `llm`, and types of `sources` |
+| `record` | What happens after an idea was logged: how its share did beside the index, what ended it, and what the owner thinks of it. It holds the owner's own words, so nothing in `agents` or `llm` may import it | `core`, `companies`, `calculations`, and the stored ideas of `agents/ideas` |
 | `daily` | The runs by themselves: when one is due, its steps, the switch, and the files that the owner asks for ([ADR-007](../decisions/ADR-007-daily-runs.md)) | all of the above and `llm` |
 | `llm` | The only place that calls a model; checks the limit first and keeps the cost of each call ([ADR-006](../decisions/ADR-006-spending-limit.md)) | `core` |
 
@@ -57,10 +58,19 @@ A small system on one computer. Two apps and one database, not microservices.
 - An idea is stored in one transaction. After that the database refuses each UPDATE, DELETE and late INSERT on it (migration 0014).
 - One idea at a time. A run that stopped goes on after its last saved step, as with a file.
 
+## What happens to an idea later
+
+- The logged price is never touched. Later prices are brought back into the shares of the logged day (`calculations/record.py`). When today's reading of that day does not fit the logged price, there is no number.
+- The change of the price stands beside that of the S&P 500 or the TA-125 in the same days. Dividends are in neither.
+- An idea ends once: a test of its "wrong if" was met, its time was up, the owner saw what only they can check, or they ended it. `record/look.py` goes over all closes and reports since the logging, so it finds the right day also after days without a run.
+- Nothing ends without a known price. An idea whose time is up waits for the close of its last day, and for a reading of the reports when one of them could still prove it wrong.
+- Its result is stored once the share and the index are known up to the end. Like the ideas, these rows never change (migration 0017). Feedback is a new row each time, and the newest counts.
+- Of the owner's words only the reasons from the list may guide the search for ideas, as counts (`reasons_of`). The free note goes nowhere.
+
 ## How a daily run goes
 
 - A thread of the API looks each minute. When the last due hour has no run, it makes one, with all its steps.
-- First what is free: the dollar rate, then reports, announcements, prices and news of each company. Then the files, one at a time.
+- First what is free: the dollar rate, then reports, announcements, prices and news of each company. Then it looks whether an idea has ended. Then the files, one at a time.
 - A file is written when a report is there that the last file was not made from. New reading rules or new questions are no reason. A company's first file waits for the owner's "Write the files".
 - A step ends as done, failed or put off. Put off means a reason that is not the company's, such as the month's limit, and counts as no try.
 
@@ -88,6 +98,7 @@ Breaking one of these blocks a merge.
 | Company file | The analyst's sourced write-up of one company |
 | Idea | A card with a case for, a case against, a time frame and a "wrong if". "No idea" is stored too |
 | Verdict | What the challenger makes of an idea: stands, with doubts, or rejected |
+| Record | How an idea did since it was logged, how it ended, and the owner's feedback |
 | View | What a writer makes of its facts. It holds no number and no new fact |
 | Years of profit | The price divided by the diluted profit of one share of a financial year, both in today's shares (P/E). No number when a split or the kind of share is not certain |
 | Announcement | What a company told the SEC between its reports: form 8-K, or 6-K for a foreign company. Its text is read once and never changed |

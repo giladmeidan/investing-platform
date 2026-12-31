@@ -22,6 +22,7 @@ from floor.core.settings import get_settings
 from floor.daily import work
 from floor.daily.routes import router as daily
 from floor.llm.routes import router as llm
+from floor.record.routes import router as record
 
 
 class Health(BaseModel):
@@ -52,6 +53,7 @@ def create_app(by_itself: bool = False) -> FastAPI:
     app.include_router(llm)
     app.include_router(agents)
     app.include_router(ideas)
+    app.include_router(record)
     app.include_router(daily)
 
     @app.get("/health", responses={503: {"model": ErrorAnswer}})

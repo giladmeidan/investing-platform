@@ -9,22 +9,16 @@ from sqlalchemy.orm import Session
 
 from floor.agents.ideas import runs
 from floor.agents.ideas.models import Idea
-from floor.agents.ideas.page import IdeaCard, IdeaPanel, IdeaRow, card_of, ideas_of, panel_of
+from floor.agents.ideas.page import IdeaCard, IdeaPanel, card_of, panel_of
 from floor.agents.routes import Started, get_asker, get_start
 from floor.agents.runs import Start
 from floor.companies.models import Company
 from floor.companies.routes import ERRORS, get_today, listed
 from floor.core.database import get_engine, get_session
-from floor.core.errors import ErrorAnswer
 from floor.core.settings import Settings, get_settings
 from floor.llm.ask import Asker
 
 router = APIRouter()
-
-
-@router.get("/ideas", responses={503: {"model": ErrorAnswer}})
-def ideas(session: Annotated[Session, Depends(get_session)]) -> list[IdeaRow]:
-    return ideas_of(session)
 
 
 @router.get("/ideas/{number}", responses=ERRORS)

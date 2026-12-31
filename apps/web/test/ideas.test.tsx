@@ -1,7 +1,7 @@
 // The idea cards, as the server writes them.
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
-import { Card, IdeaList, IdeasPanel } from "../components/ideas";
+import { Card, IdeasPanel } from "../components/ideas";
 import {
   type IdeaCard,
   type IdeaLine,
@@ -141,7 +141,7 @@ test("the card shows both sides, the answers, and what would prove it wrong", ()
 });
 
 test("what models and outsiders wrote is only text", () => {
-  const shown = html(<Card card={card} />) + html(<IdeaList ideas={[idea]} />);
+  const shown = html(<Card card={card} />);
   expect(shown).not.toMatch(/<script|<b>|<i>/);
   expect(shown).toContain("8-K of 20 May 2026, 2</summary>");
   expect(shown).toContain('href="https://www.sec.gov/a.htm#p2"');
@@ -158,16 +158,6 @@ test("no idea shows its reason and no empty sides", () => {
   expect(shown).not.toContain("The case against");
   expect(shown).not.toContain("wrong if");
   expect(shown).not.toContain("revised");
-});
-
-test("the list keeps what was rejected", () => {
-  const rejected = { ...idea, id: 4, outcome: "rejected" as const };
-  const none = { ...idea, id: 5, outcome: "none" as const, title: "", frame: null };
-  const shown = html(<IdeaList ideas={[none, rejected, idea]} />);
-  for (const id of [3, 4, 5]) expect(shown).toContain(`href="/ideas/${id}"`);
-  expect(words(<IdeaList ideas={[none, rejected]} />)).toMatch(
-    /found no reason.*Rejected/,
-  );
 });
 
 test("the button says what it costs, and why it is not there", () => {

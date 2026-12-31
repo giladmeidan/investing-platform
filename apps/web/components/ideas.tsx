@@ -19,6 +19,7 @@ import {
   progress,
 } from "../lib/ideas";
 import { money } from "../lib/prices";
+import { type IdeaRecord, TEST } from "../lib/record";
 import { statusEveryMs } from "../lib/settings";
 import { callCost, dollars } from "../lib/spending";
 import { SubmitButton } from "./refresh";
@@ -26,7 +27,8 @@ import { Retry } from "./retry";
 import { Sources } from "./sources";
 import { Time } from "./time";
 
-const LINK = "underline decoration-faint underline-offset-4 hover:decoration-accent";
+export const LINK =
+  "underline decoration-faint underline-offset-4 hover:decoration-accent";
 const COLOUR: Record<IdeaRow["outcome"], string> = {
   stands: "border-good/50 text-good",
   doubts: "border-accent/50 text-accent",
@@ -35,7 +37,7 @@ const COLOUR: Record<IdeaRow["outcome"], string> = {
 };
 const companyOf = (ticker: string) => `/companies/${encodeURIComponent(ticker)}`;
 
-function Outcome({ outcome }: { outcome: IdeaRow["outcome"] }) {
+export function Outcome({ outcome }: { outcome: IdeaRow["outcome"] }) {
   return (
     <span
       className={`rounded-sm border px-1.5 py-px text-xs whitespace-nowrap ${COLOUR[outcome]}`}
@@ -45,7 +47,7 @@ function Outcome({ outcome }: { outcome: IdeaRow["outcome"] }) {
   );
 }
 
-const titleOf = (idea: IdeaRow) =>
+export const titleOf = (idea: IdeaRow) =>
   idea.outcome === "none" ? "Looked, and found no reason to buy" : idea.title;
 
 // --- On the company's page
@@ -143,49 +145,22 @@ function Ended({ run }: { run: IdeaRun }) {
   );
 }
 
-// --- The list
-
-/** All that were ever logged, also what was rejected. */
-export function IdeaList({ ideas }: { ideas: IdeaRow[] }) {
-  return (
-    <ul aria-label="All ideas">
-      {ideas.map((idea) => (
-        <li
-          key={idea.id}
-          className="relative border-b border-line px-4 py-3 hover:bg-raised sm:px-6"
-        >
-          <div className="flex flex-wrap items-baseline gap-x-3 gap-y-1">
-            <span className="font-mono text-sm font-medium text-accent">
-              {idea.ticker}
-            </span>
-            <Link
-              href={`/ideas/${idea.id}`}
-              className={`max-w-[72ch] after:absolute after:inset-0 ${LINK} ${idea.outcome === "none" || idea.outcome === "rejected" ? "text-dim" : ""}`}
-            >
-              <bdi>{titleOf(idea) || "An idea without a title"}</bdi>
-            </Link>
-            <Outcome outcome={idea.outcome} />
-          </div>
-          <p className="mt-0.5 text-xs text-dim">
-            {idea.name}, <Time at={idea.made_at} />
-            {idea.frame && `. ${FRAME[idea.frame]}`}
-          </p>
-        </li>
-      ))}
-    </ul>
-  );
-}
-
 // --- The card
 
-/** The card. Its sentences are models', and their sources are outside text. */
-export function Card({ card }: { card: IdeaCard }) {
+/** The card, and what was recorded since between its terms and its two sides. Its sentences are models', and their sources are outside text. */
+export function Card(props: {
+  card: IdeaCard;
+  record?: IdeaRecord;
+  children?: React.ReactNode;
+}) {
+  const { card, record, children } = props;
   const { idea } = card;
   const none = idea.outcome === "none";
   return (
     <>
       <Verdict card={card} />
       <Terms card={card} />
+      {children}
       {none ? (
         <Box title="Why there is no idea">
           <Points points={card.reason} />
@@ -209,7 +184,7 @@ export function Card({ card }: { card: IdeaCard }) {
               <Points points={card.movers} challenged />
             </Box>
           )}
-          <WrongIf card={card} />
+          <WrongIf card={card} states={record?.tests} />
         </>
       )}
       <Box title="What the floor has not seen">
@@ -388,7 +363,8 @@ function Answer({ point }: { point: IdeaPoint }) {
   );
 }
 
-function WrongIf({ card }: { card: IdeaCard }) {
+function WrongIf(props: { card: IdeaCard; states?: IdeaRecord["tests"] }) {
+  const { card, states = [] } = props;
   return (
     <Box
       title="The idea is wrong if"
@@ -401,9 +377,20 @@ function WrongIf({ card }: { card: IdeaCard }) {
         <div hidden={card.tests.length === 0}>
           <h3 className="mb-1 text-dim">One of these happens, which the app can check</h3>
           <ul className="max-w-[72ch] list-disc space-y-1 pl-4">
-            {card.tests.map((test) => (
-              <li key={test.words}>{test.words}</li>
-            ))}
+            {card.tests.map((test, at) => {
+              const state = states[at];
+              return (
+                <li key={test.words}>
+                  {test.words}
+                  {state && (
+                    <span className={state === "met" ? "text-bad" : "text-dim"}>
+                      {" "}
+                      {TEST[state]}
+                    </span>
+                  )}
+                </li>
+              );
+            })}
           </ul>
         </div>
         {card.watch.length > 0 && (

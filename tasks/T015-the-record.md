@@ -4,7 +4,7 @@ title: See how each idea did since it was logged, and say if it was useful
 phase: 3
 track: full
 depends: T014
-status: todo
+status: review
 branch: task/T015-the-record
 pr:
 done:
@@ -42,7 +42,26 @@ Whether the owner bought, amounts, charts of the record, learning from results b
 7. No test, log or question to a model holds the free note.
 
 ## Build log
-Written by `builder`, 30 lines at most: what was built, choices, differences from the brief, commands and results, what is not done.
+Built on the branch of T014 (PR 21), in `floor/record` (new, Guarded in `land_check.py`), `calculations/record.py`, migration 0017 and a step "Ideas" in the daily run, after all reading and before the files. No AI, no cost.
+
+Choices:
+
+- A result needs today's reading of the logged day to fit the logged price within 0.5%, splits worked in. So a split that the source names before its prices show it gives no number, and ends nothing.
+- "The same days": the index at the logged day and at the day of the share's close, or the last day before each with one. As long as the index is not read up to there, only the share's change is shown.
+- Time is up only when a close of that day or later is there, so a holiday is told from a missing price. With a "wrong if" on a figure, the reports must have been read after the last day too.
+- A report counts when it was filed in time and is about a later period than the newest one at the logging.
+- The result of an ended idea is stored once, because Yahoo's prices go back six years only.
+- The page works an end out by itself. Before the daily run stored it, it says so.
+- "You check": a reminder on the day of the event, and 14 days before the time is up. It stays until answered, also after the time was up. "One happened" ends the idea.
+- An owner's end takes the close of that day, so its result comes a day later.
+- The note and the reason for ending are cleaned, limited to 1,000 characters, and in no log: the engine hides the values in its errors now (`hide_parameters`).
+- The short list of reasons is mine: 3 for good, 4 for bad.
+
+Changed outside the package: `GET /ideas` became `GET /record`, which holds the same rows with their record. `api.ts` can send a body, in the same words as in PR 20.
+
+For whoever merges later: PR 22 also replaces the two rules about steps and sorts the steps into stages. The later migration must allow both `note` and `record`, and its `down_revision` must name the one before it.
+
+Not done: real prices and reports. The reasons are only counted; T016 is their first user.
 
 ## Review
 Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.
