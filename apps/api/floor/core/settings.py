@@ -113,6 +113,18 @@ class Settings(BaseSettings):
     # tokens. Over 100,000 tokens a question would cost five times as much.
     file_piece_characters: int = Field(default=120_000, ge=1000, le=250_000)
 
+    # The most that one question to the floor may cost, below the limit of any run.
+    ask_one_question_usd: Decimal = Field(default=Decimal("0.15"), ge=0)
+    # A question of the owner has at most so many characters, and an answer so many sentences.
+    ask_question_characters: int = Field(default=500, gt=0)
+    ask_sentences: int = Field(default=10, gt=0)
+    # So many characters of what the search found go to the writer, shared by the companies.
+    ask_characters: int = Field(default=40_000, ge=1000, le=100_000)
+    # Asked for news of a company, so many of its newest announcements are read from their start.
+    ask_newest: int = Field(default=3, gt=0)
+    # The Ask screen shows so many of the last questions.
+    ask_shown: int = Field(default=20, gt=0)
+
     # The daily run is due at this hour, in UTC. At 4 the SEC has closed for the day, all year.
     daily_hour_utc: int = Field(default=4, ge=0, le=23)
     # Automatic runs, until the owner first uses the switch on Floor activity.

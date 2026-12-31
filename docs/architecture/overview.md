@@ -40,6 +40,22 @@ A small system on one computer. Two apps and one database, not microservices.
 - A file is stored only after the checker's last answer. Files from before T009 have no `checker`, and the page says that nobody checked them.
 - The questions are in `agents/prompts.py`, with one version number that each file shows.
 
+## How a question to the floor is answered
+
+```
+ understand ──► look up ──► write ──► check by code ──► check the facts ──► store
+ Haiku: which    code: search by   Sonnet: at most       as in a file     Haiku: one sentence   what fails is
+ companies and   words in          10 sentences, or                       and its passages      taken out
+ what words      PostgreSQL        "nothing"
+```
+
+- The code is in `agents/ask`. It looks in the newest reports, the announcements of a year and our figures. A company's file leads to passages, and is never a source itself.
+- A word that few passages have counts for more. What fits much worse than the best passage is left out (`search.py`).
+- Each sentence is about one company, and code refuses a passage or a figure of another one. So two companies stand side by side, and no model compares them.
+- What the floor cannot see is said by code, in fixed words. The writer may only name what is missing, without a number and without advice.
+- When nothing is found, no second model is asked. One question has a lower limit than other runs, `ask_one_question_usd`.
+- Nothing is corrected, unlike in a file, and a question that stopped does not go on.
+
 ## How a daily run goes
 
 - A thread of the API looks each minute. When the last due hour has no run, it makes one, with all its steps.
@@ -71,5 +87,6 @@ Breaking one of these blocks a merge.
 | Company file | The analyst's sourced write-up of one company |
 | Idea | A card with a case for, a case against, a time frame and a "wrong if" |
 | Announcement | What a company told the SEC between its reports: form 8-K, or 6-K for a foreign company. Its text is read once and never changed |
+| Question | What the owner asked on the Ask screen, with its answer. Hidden at most, never deleted |
 | Limited | A company without SEC reports: prices and news only |
 | Run | One pass over the companies, daily or for the files that the owner asked for, with its steps and cost. Inside it, each file has a run of the analyst |

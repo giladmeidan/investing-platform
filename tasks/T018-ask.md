@@ -3,8 +3,8 @@ id: T018
 title: Ask the floor and get an answer with sources, or that it cannot see it
 phase: 3
 track: full
-depends: T017
-status: todo
+depends: T012
+status: building
 branch: task/T018-ask
 pr:
 done:
@@ -27,6 +27,13 @@ The owner can ask "What did this company say about China?" and get a short answe
 - The highest cost is shown before the first question of a day. Questions and answers are kept and can be hidden.
 - What it cannot see is said by name: news, companies not on the list, prices of the day, forecasts of others.
 - "Should I buy?" gets both sides from the card or the file, and no advice.
+
+### Changed on 31 December 2026
+The owner asked to go faster, so this task was brought forward, before T014 to T017.
+- Ideas and their record do not exist yet. An answer says that it cannot see them, and the follow-up is in `LATER.md`.
+- "Should I buy?" gets both sides from the company's file and reports. A company without a file gets them from the reports alone.
+- Share prices and price against profit are on the company's page and not for Ask, as the brief says of prices.
+- The highest cost stands beside the button for every question, not only for the first of a day.
 
 ### Out of scope
 The web, a conversation with memory, search by meaning (`LATER.md`), adding a company from here.
