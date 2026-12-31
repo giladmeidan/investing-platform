@@ -45,6 +45,11 @@ GIVEN = {
         "In 2025, 40% of sales were in Spain and 30% in Italy. In 2024, 35% were in Spain and "
         "25% in Italy."
     ),
+    "A93": Place(
+        "In 2025, 12% of sales was generated from QXR, 37% of sales was derived from six more "
+        "buyers, each of which made up between 3% to 8%, and the other 51% of sales was derived "
+        "from small buyers. In 2024, 15% was generated from QXR and 28% from six more buyers."
+    ),
     "A91": Place("In 2025 sales were $5 million at Lamp and $4 million at Acme."),
     "A92": Place("Its debt was $5 million in 2025 and $4 million in June 2025."),
     "A1": Place(
@@ -255,6 +260,8 @@ def problem(text: str, *passages: str) -> str | None:
         ("The operating margin went from {F7} to {F5}.", []),
         # "From" a place says where, not what it is compared with
         ("40% of 2025 sales came from Spain, 30% from Italy.", ["A90"]),
+        ("In 2025, QXR generated 12% of sales, and six more buyers together generated 37%.",
+         ["A93"]),
         ("40% of 2025 sales came from customers in Spain, and 30% from Italy.", ["A90"]),
         ("Sales growth was {F4}, as 40 shops opened.", ["A1"]),
         ("The operating margin was {F5}.", []),
@@ -345,6 +352,9 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         # Periods
         ("Net sales were $12.5 billion in 2023.", ["A1"], "wrong_period"),
         ("40% of 2025 sales came from Spain, 25% from Italy.", ["A90"], "wrong_period"),
+        ("In 2025, QXR generated 12% of sales, and six more buyers together generated 28%.",
+         ["A93"], "wrong_period"),
+        ("Sales were $5 million in 2025, from USD 4 million at Acme.", ["A91"], "wrong_period"),
         ("Sales were $5 million in 2025, up from Acme's $4 million.", ["A91"], "wrong_period"),
         ("Sales were $5 million in 2025, up from Acme, with $4 million.", ["A91"], "wrong_period"),
         ("Its debt was $5 million in 2025, from June's $4 million.", ["A92"], "wrong_period"),

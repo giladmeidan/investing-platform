@@ -105,8 +105,10 @@ NAMED = re.compile(r"\b[A-Z][A-Za-z]+ $")
 COMPARED = re.compile(r"\b(?:compared|versus|vs|against|from)\b", re.IGNORECASE)
 # "39% from Asia", "came from customers in Spain": where from, and no comparison.
 ORIGIN = re.compile(
-    r"(?<=came )from (?!\W*\d|\W*[$€£₪¥])"
-    rf"|from (?!{MONTH}(?![a-z]))(?:the )?[A-Z][a-z]+(?: [A-Z][a-z]+)*(?!['\u2019\w])"
+    r"(?:(?<=came )|(?<=derived )|(?<=generated ))from (?!\W*[\d$€£₪¥])"
+    # A name, also "QXR", but not "FY 2024" or the currency in "USD 4".
+    rf"|from (?!{MONTH}(?![a-z]))(?:the )?[A-Z][A-Za-z]+(?: [A-Z][A-Za-z]+)*"
+    r"(?!['\u2019\w]| ?(?:[(\d$€£₪¥]|$))"
 )
 FROM = re.compile(r"\s*,?\s*\bfrom\s*(?:[A-Z]{0,3}[$€£₪¥]?\s*)$")
 RANGE = re.compile(r"\s*(?:through|to|until|[-\u2013])\s*", re.IGNORECASE)
