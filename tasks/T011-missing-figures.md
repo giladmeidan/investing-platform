@@ -127,7 +127,7 @@ grocer: Q2 and Q3 of 2026 and 2025 (978, 1311, 970, 1539)    waste firm: the sam
 meat producer: Q3 2026 and 2025 (640, 774)                    drug maker: Q3 2026 (5035, release says 5.0 billion)
 
 Also tried: API stopped, the company page says the figures "cannot be read, because the app's API is not answering". Not tried: the loading state.
-CI: no pull request yet, so unverified here.
+CI: there was no pull request at this point. The `verify` check on pull request 14 is the evidence (line changed by the building session).
 
 ## Outcome
 - Second and third quarters have a cash flow, and a company that names no operating profit has one where its own costs prove it. Both are marked "calculated" and open to their two parts.
