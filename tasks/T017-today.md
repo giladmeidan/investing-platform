@@ -117,7 +117,7 @@ Definition of done: CI `verify` on d073ae3 is red (`test_the_last_evaluation_sti
 
 By the builder, after the verification: the wordings that passed code under AC4 and AC5 are refused now, each with a test. Migration 0016 on a database filled by a daily run of `main`: 0013 to 0016 with the same 19 steps, 6 announcements and 186 figures, and the next run made a note. `make test-database`: 299 passed; `make journey`: 28 passed (both on d073ae3).
 
-The verification above is of d073ae3, from before `main` with T018 was merged in. On e0093a6, with it: `make test-database` 327 passed, `make journey` 30 passed, `make test` 1348 passed and 1 failed, the missing baseline.
+The verification above is of d073ae3, from before `main` with T018 was merged in. On e0093a6, with it: `make test-database` 327 passed, `make journey` 30 passed, `make test` 1347 passed and 1 failed, the missing baseline.
 
 ## Outcome
 Ten lines at most: what works now, what was put in `LATER.md`, what we learned.
