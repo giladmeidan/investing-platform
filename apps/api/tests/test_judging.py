@@ -143,6 +143,28 @@ def test_a_figure_of_the_old_sentence_may_stay() -> None:
     assert found.finding is None and found.sentence and not again([found])
 
 
+@pytest.mark.parametrize("passages", [[], ["A1"]])
+@pytest.mark.parametrize(
+    ("text", "stands"),
+    [
+        ("In the latest year sales were {F3}.", False),
+        ("Sales in the last full year were {F3}.", False),
+        ("Sales were {F3}.", True),
+    ],
+)
+def test_the_second_try_cannot_call_an_old_year_the_latest(
+    text: str, stands: bool, passages: list[str]
+) -> None:
+    before = FIGURES["F1"].model_copy(
+        update={"shown": "USD 0.9 million (FY 2024)", "end": "2024-12-31"}
+    )
+    plan = PLAN.model_copy(update={"figures": FIGURES | {"F3": before}})
+    old = one("Sales in the latest year were {F3}.", *passages)
+    answer = Rewritten(sentences=[Rewrite(id="S1", text=text, passages=passages)])
+    [found] = second_tries(answer, [old], [(0, NO)], plan, GIVEN)
+    assert found.finding == (None if stands else "by_code")
+
+
 def test_the_same_sentence_may_be_asked_again_when_nobody_judged_it() -> None:
     answer = Rewritten(sentences=[Rewrite(id="S3", text="It is great.", passages=["A1"])])
     lost = Judged(finding="no_answer", why="", quotes=[])

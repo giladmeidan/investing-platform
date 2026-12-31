@@ -177,10 +177,11 @@ def second_tries(
         if one is None or not one.text:
             tries.append(Second(at=at, text=None, sentence=None))
             continue
-        # It saw only the passages of the old sentence. Any other one is a guess.
+        # It saw only the passages and the figures of the old sentence. Any other one is a guess.
+        # The check itself needs all figures, to know which one is the latest.
         places = {name: given[name].place for name in old.passages}
-        figures = {name: plan.figures[name] for name in HANDLE.findall(old.written)}
-        if problem_with(one.text, one.passages, places, figures):
+        guessed = set(HANDLE.findall(one.text)) - set(HANDLE.findall(old.written))
+        if guessed or problem_with(one.text, one.passages, places, plan.figures):
             text = one.text[:MOST_WHY] if one.text.isprintable() else ""
             tries.append(Second(at=at, text=text, sentence=None, finding="by_code"))
             continue
