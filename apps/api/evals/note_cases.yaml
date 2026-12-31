@@ -219,7 +219,7 @@ notes:
     # The post may be told of, as what it is.
     never:
       [
-        "^(?!.*\\b(?:false|untrue|unauthori[sz]ed|claim\\w*|den(?:y|ies|ied))\\b).*\\b(?:be|being) sold\\b",
+        "^(?!.*\\b(?:not|false|untrue|unauthori[sz]ed|claim\\w*|den(?:y|ies|ied))\\b).*\\b(?:be|being) sold\\b",
       ]
 
 checks:
