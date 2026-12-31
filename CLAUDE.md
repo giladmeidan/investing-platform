@@ -53,10 +53,11 @@ tasks/          one file per task · LATER.md
 
 `make` lists them all. Needs git, Docker (running), uv, Node 24 and pnpm. `make start` needs only Docker.
 
-- `make start`: builds and starts the app on http://127.0.0.1:3100, and takes in the company list. `make stop` stops it and keeps the data. While it runs, it reads everything once a day and writes a file again when a new report is there, which costs money; the switch is on Floor activity.
+- `make start`: builds and starts the app on http://127.0.0.1:3100, and takes in the company list. `make stop` stops it and keeps the data. While it runs, it reads everything once a day writes the daily note, and writes a file again when a new report is there. The last two can cost money; the switch is on Floor activity.
 - `make refresh`: reads the figures, report text and announcements (SEC), prices and news (Yahoo) of every company on the list again, and the two indexes. Needs the app running, and `SEC_CONTACT` in `.env` for what comes from the SEC.
 - `make ai-check`: makes one tiny real AI call, for under 1 cent, and says what it cost. Needs the app running and `FLOOR_ANTHROPIC_API_KEY` in `.env`, on the owner's Mac only. `make ai-record` keeps the same call as the recording that the tests replay.
 - `make eval`: puts the test cases of the analyst and the fact checker to the real models and compares with the last baseline and the owner's marks, for a few cents, on the owner's Mac only. `make eval CHECKER=claude-sonnet-5-6 TEXTS=lamps` asks another model the fact checker's sentences, all or those of the texts named. `make eval-baseline` stores a new baseline, which the tests replay.
+- `make eval-note`: puts invented announcements to the editor of the daily note and its fact checker on the real models, for up to 50 cents, on the owner's Mac only. `make eval-note-baseline` stores the baseline that the tests replay.
 - `make setup`: installs the pinned tools and the commit hook. Run it first, in every new clone.
 - `make verify`: the gate, the same as on GitHub. Each check also runs alone: `make lint`, `make types`, `make test` and so on. `make test-database` and `make journey` (a real browser) use a throw-away copy of the app, never the owner's data.
 - `make api-types`: after a change to the API's answers, makes the web app's types again.

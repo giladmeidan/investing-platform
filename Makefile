@@ -7,9 +7,10 @@ WITHOUT_PROXY := env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u 
 
 RECORDING := apps/api/tests/recordings/ai-check.json
 BASELINE := apps/api/evals/baseline.json
+NOTE_BASELINE := apps/api/evals/note_baseline.json
 
 .DEFAULT_GOAL := help
-.PHONY: help setup start stop refresh ai-check ai-record eval eval-baseline verify format format-check lint types test tasks private secrets board
+.PHONY: help setup start stop refresh ai-check ai-record eval eval-baseline eval-note eval-note-baseline verify format format-check lint types test tasks private secrets board
 .PHONY: api-types api-types-check test-database build journey
 
 help: ## Show this list
@@ -41,6 +42,13 @@ eval: ## Try our questions on the real models against the baseline; costs a few 
 eval-baseline: ## The same, kept as the new baseline with the answers that the tests replay
 	@docker compose exec -T api python -m floor.evals --record > $(BASELINE).new \
 		&& mv $(BASELINE).new $(BASELINE) || { rm -f $(BASELINE).new; exit 1; }
+
+eval-note: ## Try the editor of the daily note on the real models; costs up to 50 cents
+	@docker compose exec -T api python -m floor.agents.note.evals
+
+eval-note-baseline: ## The same, kept as the baseline that the tests replay
+	@docker compose exec -T api python -m floor.agents.note.evals --record > $(NOTE_BASELINE).new \
+		&& mv $(NOTE_BASELINE).new $(NOTE_BASELINE) || { rm -f $(NOTE_BASELINE).new; exit 1; }
 
 verify: ## Run every check, stop at the first failure
 	@bash scripts/verify.sh

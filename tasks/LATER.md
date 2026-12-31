@@ -11,6 +11,8 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Hooks that refuse risky commands.** When sessions often run on the owner's Mac.
 - **Splitting CI into parallel parts.** When the gate takes longer than 10 minutes.
 - **Traces and dashboards for agent runs (OpenTelemetry, Grafana).** When Floor activity does not show why a run was slow or failed.
+- **A second try for the daily note's text.** When the AI did not answer, that note keeps only its list. When it happens more than once a month.
+- **Announcements whose text is read after their note.** The note names them, and no later one sums them up. When the owner misses one.
 - **Search by meaning (pgvector).** When Ask cannot find what is in the files.
 - **Sign-in and cloud hosting.** When the owner wants to use it away from the Mac.
 - **More news for Tel Aviv companies, from Google News.** Its feed had far more on Bezeq than Yahoo's, but it is for personal feed readers only and searches by name. When the owner misses news on one of them.

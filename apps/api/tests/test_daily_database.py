@@ -45,7 +45,7 @@ from floor.sources.company_reports import Reading, ReportText, SourceError
 from floor.sources.news import NewsError, Story
 from floor.sources.news_readers import news_reader
 from floor.sources.prices import History, Index, PriceError, PriceProblem
-from floor.sources.yahoo import prices as prices_of
+from floor.sources.yahoo import InventedPrices
 from tests.llm_answers import claude
 from tests.test_announcements_database import Wire, filing
 from tests.test_company_file_database import (
@@ -106,10 +106,10 @@ class Market:
 
     source = "invented"
 
-    def __init__(self) -> None:
+    def __init__(self, now: Callable[[], datetime]) -> None:
         self.problems: dict[str, PriceProblem] = {}
         self.asked: list[str] = []
-        self._prices = prices_of(Settings(prices_invented=True))
+        self._prices = InventedPrices(Settings(), now)
         self._news = news_reader(Settings(news_invented=True))
 
     def share(self, ticker: str) -> History:
@@ -143,7 +143,8 @@ class World:
     def __init__(self, engine: Engine) -> None:
         self.engine = engine
         self.now = START
-        self.reports, self.player, self.market = Sources(), Player(), Market()
+        self.reports, self.player = Sources(), Player()
+        self.market = Market(lambda: self.now)
         self.wire = Wire()
         self.wire.filings = ()
         self.limits = Limits({"run": Decimal(7), "test": Decimal(3)}, Decimal("0.50"))
@@ -170,7 +171,7 @@ class World:
         """A new one each time, as after a start of the app."""
         return Floor(
             *(self.engine, self.settings, self.reports, self.wire, self.market, self.market),
-            *(self.asker, self.tick, self.wait),
+            *(self.asker, self.tick, self.wait, self.asker),
         )
 
     def wake(self, days: int = 0) -> None:

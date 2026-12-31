@@ -55,8 +55,9 @@ Approved 31 December 2026. The rules, the checked facts, the marks and the cost 
 | T014 An idea with both sides | Press "Look for an idea" on a company, and get a card or "no idea here" | Full |
 | T015 The record and feedback | See how each idea did against its market, rejected ones too, and say if it was useful | Full |
 | T016 The floor brings ideas | Find on Saturday what the floor looked at and chose without being asked | Full |
-| T017 Today | Read the daily note and the Saturday meeting | Full |
+| T017 The daily note | Read each trading day what is new about the companies | Full |
 | T018 Ask the floor | Ask a question and get an answer with sources, or that the floor cannot see it | Full |
+| T022 The Saturday meeting | Read the week on Saturday, and what happened to the ideas in the daily note. Split from T017 | Full |
 
 **Exit criteria**
 1. An idea card shows the case for, the case against, what would prove it wrong, its time frame, and the price that day. Every fact on it opens its source.

@@ -516,6 +516,27 @@ test("turn on the automatic runs, have the files written, and turn them off", as
   );
   await fits();
 
+  // The same run made the daily note. Nothing new was filed since the day before, so no AI.
+  await expect(daily.getByRole("row", { name: /^All/ })).toContainText(
+    "Daily note: made",
+  );
+  await page
+    .getByRole("navigation", { name: "Screens" })
+    .getByRole("link", { name: "Today", exact: true })
+    .click();
+  await expect(main.getByRole("heading", { name: /^Note for \d/ })).toBeVisible();
+  await expect(main.getByRole("region", { name: "Markets" })).toContainText(
+    /S&P 500.*since.*TA-125.*since.*One US dollar.*since/,
+  );
+  await expect(
+    main.getByRole("region", { name: "Largest moves" }).locator("tbody tr"),
+  ).toHaveCount(4);
+  await expect(main.getByText(/No AI was asked for it\. It cost \$0/)).toBeVisible();
+  await fits();
+  await main.getByRole("link", { name: "BEZQ.TA" }).click();
+  await heading(page, "Bezeq");
+  await page.goto("/activity");
+
   const files = main.getByRole("region", { name: "Files to write" });
   await expect(files.getByText(/^It costs \$\d\.\d\d at most$/)).toBeVisible();
   await expect(files.getByText(/KO/)).toBeVisible();
@@ -558,6 +579,7 @@ test("without the database the screens say so, and recover by themselves", async
   compose("stop --timeout 5 db");
   try {
     await expect(banner).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText("The daily note cannot be read")).toBeVisible();
     await page.getByRole("link", { name: "Companies" }).click();
     await expect(page.getByText("The company list cannot be read")).toBeVisible();
   } finally {

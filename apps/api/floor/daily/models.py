@@ -5,6 +5,7 @@ from datetime import datetime
 from sqlalchemy import CheckConstraint, DateTime, ForeignKey, Index, Text, text
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
+from floor.agents.note import models as notes  # noqa: F401  (`note_id` points there)
 from floor.companies.models import Company
 from floor.core.database import Base
 
@@ -43,11 +44,13 @@ class FloorStep(Base):
     __tablename__ = "floor_steps"
     __table_args__ = (
         CheckConstraint(
-            "what IN ('dollar', 'reports', 'prices', 'news', 'file', 'announcements', 'indexes')",
+            "what IN ('dollar', 'reports', 'prices', 'news', 'file', 'announcements', 'indexes',"
+            " 'note')",
             name="floor_steps_what",
         ),
         CheckConstraint(
-            "(what IN ('dollar', 'indexes')) = (company_id IS NULL)", name="floor_steps_company"
+            "(what IN ('dollar', 'indexes', 'note')) = (company_id IS NULL)",
+            name="floor_steps_company",
         ),
         # open: not finished. put_off: not tried, for a reason that is not the company's.
         # dropped: the run ended before it.
@@ -69,6 +72,7 @@ class FloorStep(Base):
     # Of a file: the reports that asked for it, to count the tries for them.
     reports: Mapped[str | None] = mapped_column(Text)
     file_run_id: Mapped[str | None] = mapped_column(ForeignKey("file_runs.id"))
+    note_id: Mapped[int | None] = mapped_column(ForeignKey("daily_notes.id"))
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

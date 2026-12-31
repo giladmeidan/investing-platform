@@ -344,6 +344,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/today": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Today Page
+     * @description The newest daily note, or the one about this trading day. Nothing here makes one.
+     */
+    get: operations["today_page_today_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/floor": {
     parameters: {
       query?: never;
@@ -497,6 +517,39 @@ export interface components {
       problem:
         ("no_contact" | "unreachable" | "refused" | "unknown_company" | "odd") | null;
     };
+    /** AnnouncementSource */
+    AnnouncementSource: {
+      /**
+       * Kind
+       * @default announcement
+       * @constant
+       */
+      kind: "announcement";
+      /** Name */
+      name: string;
+      /** Ticker */
+      ticker: string;
+      /** Number */
+      number: string;
+      /** Form */
+      form: string;
+      /**
+       * Filed On
+       * Format: date
+       */
+      filed_on: string;
+      /** Passage */
+      passage: number;
+      /**
+       * Passage Kind
+       * @enum {string}
+       */
+      passage_kind: "heading" | "text" | "table";
+      /** Text */
+      text: string;
+      /** Url */
+      url: string;
+    };
     /** AnnouncementsRead */
     AnnouncementsRead: {
       /** Read At */
@@ -618,6 +671,33 @@ export interface components {
       value: number | null;
       /** Since */
       since: string | null;
+    };
+    /**
+     * Close
+     * @description Calculated by us from the two closes. `state`: see `note_lines`.
+     */
+    Close: {
+      /** Name */
+      name: string;
+      /** Ticker */
+      ticker: string | null;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "new" | "same" | "missing";
+      /** Value */
+      value: string | null;
+      /** Currency */
+      currency: ("USD" | "ILS") | null;
+      /** Day */
+      day: string | null;
+      /** Change */
+      change: number | null;
+      /** Since */
+      since: string | null;
+      /** Source */
+      source: string | null;
     };
     /** CompanyPage */
     CompanyPage: {
@@ -805,6 +885,22 @@ export interface components {
       problem:
         ("no_contact" | "unreachable" | "refused" | "unknown_company" | "odd") | null;
     };
+    /** NewAnnouncement */
+    NewAnnouncement: {
+      announcement: components["schemas"]["AnnouncementRow"];
+      /** Ticker */
+      ticker: string;
+      /** Name */
+      name: string;
+    };
+    /** NewReport */
+    NewReport: {
+      report: components["schemas"]["ReportLink"];
+      /** Ticker */
+      ticker: string;
+      /** Name */
+      name: string;
+    };
     /** NewsItem */
     NewsItem: {
       /** Headline */
@@ -831,6 +927,36 @@ export interface components {
     NewsRefreshed: {
       /** Problem */
       problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
+    };
+    /** NoteText */
+    NoteText: {
+      /** Text */
+      text: string;
+      /** Ticker */
+      ticker: string;
+      /** Company */
+      company: string;
+      /** Finding */
+      finding:
+        | (
+            | "supported"
+            | "partly"
+            | "not_supported"
+            | "advice"
+            | "no_quote"
+            | "no_answer"
+            | "by_code"
+          )
+        | null;
+      /** Why */
+      why: string;
+      /** Quotes */
+      quotes: string[];
+      /** Sources */
+      sources: (
+        | components["schemas"]["AnnouncementSource"]
+        | components["schemas"]["FigureSource"]
+      )[];
     };
     /**
      * Offer
@@ -1229,6 +1355,68 @@ export interface components {
       /** Sources */
       sources: components["schemas"]["PassageSource"][];
     };
+    /** ShownNote */
+    ShownNote: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /**
+       * Since
+       * Format: date
+       */
+      since: string;
+      /**
+       * Made At
+       * Format: date-time
+       */
+      made_at: string;
+      /** Late */
+      late: boolean;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "quiet" | "writing" | "written" | "failed";
+      /** Why */
+      why: string | null;
+      /** Sentences */
+      sentences: components["schemas"]["NoteText"][];
+      /** Refused */
+      refused: components["schemas"]["NoteText"][];
+      /** Indexes */
+      indexes: components["schemas"]["Close"][];
+      dollar: components["schemas"]["Close"] | null;
+      /** Moves */
+      moves: components["schemas"]["Close"][];
+      /** More Moves */
+      more_moves: number;
+      /** Without Close */
+      without_close: string[];
+      /** Unpriced */
+      unpriced: string[];
+      /** Reports */
+      reports: components["schemas"]["NewReport"][];
+      /** Announcements */
+      announcements: components["schemas"]["NewAnnouncement"][];
+      /** Unread */
+      unread: string[];
+      /** Withheld */
+      withheld: number;
+      /** Cut */
+      cut: boolean;
+      /** Cost */
+      cost: string;
+      /** Prompts */
+      prompts: number | null;
+      /** Answered By */
+      answered_by: string | null;
+      /** Writer */
+      writer: string | null;
+      /** Checker */
+      checker: string | null;
+    };
     /** ShownPart */
     ShownPart: {
       /**
@@ -1336,7 +1524,14 @@ export interface components {
        * @enum {string}
        */
       what:
-        "dollar" | "indexes" | "reports" | "announcements" | "prices" | "news" | "file";
+        | "dollar"
+        | "indexes"
+        | "reports"
+        | "announcements"
+        | "prices"
+        | "news"
+        | "note"
+        | "file";
       /**
        * State
        * @enum {string}
@@ -1401,6 +1596,18 @@ export interface components {
       /** Read At */
       read_at: string | null;
       last_try: components["schemas"]["LastTry"] | null;
+    };
+    /** TodayPage */
+    TodayPage: {
+      note: components["schemas"]["ShownNote"] | null;
+      /** Newest */
+      newest: string | null;
+      /** Old */
+      old: boolean;
+      /** Days */
+      days: string[];
+      /** More */
+      more: number;
     };
     /** ValidationError */
     ValidationError: {
@@ -2358,6 +2565,55 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Started"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  today_page_today_get: {
+    parameters: {
+      query?: {
+        day?: string | null;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TodayPage"];
         };
       };
       /** @description Not Found */

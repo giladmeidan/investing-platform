@@ -12,7 +12,9 @@ T011 fills two gaps in the figures: the cash flow of second and third quarters, 
 
 T012 began phase 3: a company's page lists what it announced to the SEC since its last report (forms 8-K and 6-K), and opens the text. No AI reads it yet.
 
-T013: a company's page says how many years of profit its price is, today and at the end of each of the last five years. No AI. The S&P 500 and the TA-125 are read with the prices, for T015; no screen shows them. An app from before T013 needs one refresh.
+T013: a company's page says how many years of profit its price is, today and at the end of each of the last five years. No AI. The S&P 500 and the TA-125 are read with the prices, for T015 and Today. An app from before T013 needs one refresh.
+
+T017: Today shows a daily note, made by the daily run after each trading day: both indexes, the dollar, the largest moves, new reports and announcements, and on top at most 6 sentences by an AI editor when something new was filed. The Saturday meeting and the ideas in the note are T022, after T016.
 
 ## What a new session would get wrong
 
@@ -22,7 +24,7 @@ T013: a company's page says how many years of profit its price is, today and at 
 - The company list in the repository is only an example. The owner's real list is `config/companies.local.yaml` on their Mac. It never goes into git, a task file, a screenshot or a pull request.
 - On a cloud machine, Docker builds need one command first: "Machine" in `docs/process/gotchas.md`.
 - The browser never talks to the API. The web app does, in `apps/web/lib/api.ts`.
-- **The app spends money by itself now:** a new report has its file written again. When and how often: ADR-007.
+- **The app spends money by itself now:** a new report has its file written again, and the daily note has its text written when something was filed. When and how often: ADR-007.
 - After a change to the API's answers, run `make api-types`.
 - Which SEC value becomes a year's figure is decided in `apps/api/floor/sources/sec_answers.py`. Read "Data sources" in `docs/process/gotchas.md` before touching it.
 - Where a part of a report begins and ends is decided in `apps/api/floor/sources/report_parts.py`. When it is not clear, the part is "not found"; nothing is guessed. A company file says which part it did without.
