@@ -54,6 +54,8 @@ The company file's costs are measured (T009). All others are assumed from its to
 | Fact checks, about 30 | Haiku | 0.01 |
 | **Together** | | **0.18 to 0.23, so 0.15 to 0.30 expected; stopped at 0.50** |
 
+Measured in T014 on real companies: about 0.05 for "no idea", and 0.39 for a card with one revision.
+
 | A normal month | USD |
 |---|---|
 | Two ideas a week worked out by the floor | 1.30 to 2.60 |
