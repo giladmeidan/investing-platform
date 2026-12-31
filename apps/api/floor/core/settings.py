@@ -41,6 +41,8 @@ class Settings(BaseSettings):
     announcement_seconds: float = Field(default=45, ge=0)
     # An announcement that cannot be used is asked for on so many days, then no more.
     announcement_tries: int = Field(default=3, gt=0)
+    # But when the source refused or did not answer, it is asked for once more after so many days.
+    announcement_again_days: int = Field(default=7, gt=0)
     # A folder with sample answers to read instead of the SEC. For tests only.
     sec_samples: str = ""
 

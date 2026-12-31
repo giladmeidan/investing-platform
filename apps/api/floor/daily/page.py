@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -161,8 +162,8 @@ def run_of(session: Session, run: FloorRun, working: bool) -> ShownRun:
         started_at=run.started_at,
         ended_at=run.ended_at,
         cost=sum((step.cost for step in steps), Decimal(0)),
-        new_reports=tickers_of(run, "reports", "new_report"),
-        announced=tickers_of(run, "announcements", "new_announcement"),
+        new_reports=tickers_of(run, "reports", "new_"),
+        announced=tickers_of(run, "announcements", "new_"),
         written=tickers_of(run, "file", "written"),
         failed=sum(step.state == "failed" for step in steps),
         put_off=sum(step.state == "put_off" and step.what == "file" for step in steps),
@@ -170,11 +171,11 @@ def run_of(session: Session, run: FloorRun, working: bool) -> ShownRun:
     )
 
 
-def tickers_of(run: FloorRun, what: What, note: str) -> list[str]:
+def tickers_of(run: FloorRun, what: What, begins: str) -> list[str]:
     return [
         step.company.ticker
         for step in run.steps
-        if step.company and (step.what, step.note) == (what, note)
+        if step.company and step.what == what and (step.note or "").startswith(begins)
     ]
 
 
@@ -202,9 +203,13 @@ def said_of(step: FloorStep) -> str:
         return busy if step.note == "busy" else OF_FILES[step.note]
     if step.what in ("reports", "announcements"):
         text = step.note.startswith("text_")
-        said = OF_THE_SEC[step.note.removeprefix("text_")]
+        new, page = step.note.startswith("new_"), "page_" in step.note
+        said = OF_THE_SEC[re.sub(r"^(text_|new_page_|page_)", "", step.note)]
         if step.state == "put_off":
             return f"not asked, because before that {said}"
+        if page:
+            begun = "new ones were read, but not all" if new else "one could not be read"
+            return f"{begun}: {said}"
         return f"the figures were read, but not the report's text: {said}" if text else said
     return OF_YAHOO[step.note]
 

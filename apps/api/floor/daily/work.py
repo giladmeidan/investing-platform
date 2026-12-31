@@ -231,13 +231,16 @@ class Floor:
                 session, company, self.announcements, self.settings, self.now
             )
             if outcome.problem in announcement_reading.SAME_FOR_ALL:
-                return "failed", outcome.problem
+                break
             if outcome.left == 0 or outcome.read == 0:
                 break
-        if outcome.problem:
-            return "failed", outcome.problem
         # Also what an earlier round of this run brought.
         is_new = announcement_reading.any_since(session, company, begun)
+        if outcome.problem:
+            # One page that is refused may be that page's fault. If it is not, the next company's
+            # first question meets the same, and ends it there.
+            what = "" if outcome.of_list else "page_"
+            return "failed", f"{'new_' if is_new and what else ''}{what}{outcome.problem}"
         return "done", "new_announcement" if is_new else "nothing_new"
 
     # --- Writing a file, which costs money

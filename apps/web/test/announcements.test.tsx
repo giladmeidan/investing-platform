@@ -61,7 +61,7 @@ test("one without its text says why, and opens only the original", () => {
   const said = {
     unreadable: "Text not readable.",
     waiting: "Text not read yet.",
-    failed: "the SEC's page of it could not be used",
+    failed: "the SEC did not give a page of it that could be used",
   };
   for (const [state, text] of Object.entries(said)) {
     const shown = markup({

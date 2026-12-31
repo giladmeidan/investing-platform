@@ -237,7 +237,7 @@ def test_after_a_problem_with_the_list_the_old_ones_stay(
     refresh(engine, wire)
     before = stored(engine)
     wire.problem = problem
-    assert refresh(engine, wire, days=2) == reading.Outcome(problem, 0, 0)
+    assert refresh(engine, wire, days=2) == reading.Outcome(problem, 0, 0, of_list=True)
     assert stored(engine) == before
     assert shown(client)["reading"] == {
         "read_at": "2025-06-01T09:00:00Z",
@@ -278,6 +278,29 @@ def test_one_odd_announcement_stops_no_other_and_is_given_up_after_three_days(
     asked = len(wire.asked)
     assert refresh(engine, wire, days=3) == reading.Outcome(None, 0, 0)
     assert len(wire.asked) == asked
+
+
+@pytest.mark.parametrize("problem", ["unreachable", "refused"])
+def test_pages_that_never_come_hold_up_nothing_and_are_asked_for_ever_less(
+    client: TestClient, engine: Engine, wire: Wire, problem: Problem
+) -> None:
+    wire.pages = {NEW.number: problem, SAME_DAY.number: problem}
+    refresh(engine, wire)
+    refresh(engine, wire)  # NEW and SAME_DAY went wrong once; EARLY is read
+    refresh(engine, wire)
+    del wire.pages[SAME_DAY.number]
+    refresh(engine, wire, days=1)
+    refresh(engine, wire, days=1)
+    assert states(client)[SAME_DAY.number] == "read"
+    for day in range(2, 6):
+        refresh(engine, wire, days=day)
+    assert states(client)[NEW.number] == "failed"
+    asked = len(wire.asked)
+    assert refresh(engine, wire, days=6) == reading.Outcome(None, 0, 0)
+    assert len(wire.asked) == asked
+    # The source may have been away for days. So it is asked once more, a week later.
+    del wire.pages[NEW.number]
+    assert refresh(engine, wire, days=20).read == 1
 
 
 def test_a_reading_ends_after_a_while_and_says_what_is_left(

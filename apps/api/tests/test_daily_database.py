@@ -990,3 +990,19 @@ def test_after_a_refusal_the_sec_is_asked_for_nothing_more(
         )
     assert said(run, "KO", "news")[0] == "done"
     assert len(world.wire.since) == 1
+
+
+def test_one_page_that_is_refused_stops_no_other_company(client: TestClient, world: World) -> None:
+    good, bad = filing(date(2026, 12, 2)), filing(date(2026, 12, 1))
+    world.wire.filings = (good, bad)
+    world.wire.pages[bad.number] = "refused"
+    world.wake()
+    run = page(client)["runs"][0]
+    told = ("failed", "new ones were read, but not all: the SEC refused")
+    assert said(run, "AAPL", "announcements") == said(run, "KO", "announcements") == told
+    assert said(run, "KO", "reports")[0] == "done"
+    assert run["announced"] == ["AAPL", "KO"]
+    world.wake(days=1)
+    run = page(client)["runs"][0]
+    assert said(run, "KO", "announcements") == ("failed", "one could not be read: the SEC refused")
+    assert run["announced"] == []

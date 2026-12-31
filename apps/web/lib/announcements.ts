@@ -21,7 +21,7 @@ const ITEMS: Record<string, string> = {
   "2.04": "Debt due early",
   "2.05": "Closures or job cuts",
   "2.06": "Write-down",
-  "3.01": "Stock exchange listing",
+  "3.01": "Listing at risk or moved",
   "3.02": "New shares sold privately",
   "3.03": "Shareholder rights",
   "4.01": "Change of auditor",
@@ -58,7 +58,7 @@ export const FAILED: Record<Problem, string> = {
 export const WHY_NOT: Record<NonNullable<AnnouncementDocument["why_not"]>, string> = {
   format: "It is a PDF or another kind of file that this app does not read.",
   large: "It is larger than this app takes in.",
-  no_text: "It holds pictures, or almost no text.",
+  no_text: "It holds pictures, or no text at all.",
   broken: "Its page is damaged or built in a way that this app cannot follow.",
 };
 

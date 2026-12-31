@@ -134,7 +134,7 @@ const STATE: Record<AnnouncementRow["state"], string> = {
   partly: "Some of its text is not readable here. ",
   unreadable: "Text not readable. ",
   waiting: "Text not read yet. ",
-  failed: "Text not readable: the SEC's page of it could not be used. ",
+  failed: "Text not readable: the SEC did not give a page of it that could be used. ",
 };
 
 /** The first headline in its text. Without one, what the form says that it is about. */
@@ -190,7 +190,7 @@ export function AnnouncementText(props: {
       ) : (
         <Note>
           {row.state === "failed"
-            ? "Text not readable: the SEC's page of it could not be used."
+            ? "Text not readable: the SEC did not give a page of it that could be used."
             : "Its text is not read yet. Refresh on the company's page reads it."}
         </Note>
       )}

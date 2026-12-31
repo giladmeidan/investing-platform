@@ -116,12 +116,28 @@ def test_the_main_page_and_the_press_releases_belong_to_an_announcement() -> Non
         "/Archives/edgar/data/5/000000000126000099/news.htm",  # another filing
         at("../../../x.htm"),
         at("news.htm?x=1"),
+        f"https://evil.example/ix?doc={at('news.htm')}",
         "",
     ],
 )
 def test_only_files_of_this_filing_are_ever_asked_for(link: str) -> None:
     page = index(("8-K", at("main.htm"), "1"), ("EX-99.1", link, "1"))
-    assert documents_in(page, NUMBER, "8-K")[1].name == ""
+    with pytest.raises(SourceError) as error:  # and nothing is said about it
+        documents_in(page, NUMBER, "8-K")
+    assert error.value.problem == "odd"
+
+
+@pytest.mark.parametrize(
+    "link",
+    [
+        f"https://www.sec.gov{at('main.htm')}",
+        f"/ixviewer/ix.html?doc={at('main.htm')}",
+        f"https://www.sec.gov/ix?doc={at('main.htm')}&x=1",
+        at("main.htm#top"),
+    ],
+)
+def test_the_forms_of_a_link_to_a_page(link: str) -> None:
+    assert documents_in(index(("8-K", link, "1")), NUMBER, "8-K")[0].name == "main.htm"
 
 
 @pytest.mark.parametrize("page", [b"", index(("EX-99.1", at("news.htm"), "1"))])
@@ -134,8 +150,44 @@ NEWS = Listed("EX-99.1", "", "news.htm", 5)
 WORDS = "Words of the company. " * 20
 
 
+def html(body: str) -> bytes:
+    return f"<html><body>{body}</body></html>".encode()
+
+
 def read(body: str, listed: Listed = NEWS) -> Document:
-    return document_of(listed, "u", body.encode(), 7, 10, 200)
+    return document_of(listed, "u", html(body), 7, 10, 200)
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        b"%PDF-1.4 " + WORDS.encode(),
+        b"\xff\xd8\xff\0" + html(WORDS),
+        b"begin 644 a.jpg\nM_]C_X  02D9)1@ ! 0$" + WORDS.encode(),
+        html(f"<p style='display:none'>SECRET</p>{WORDS}").decode().encode("utf-16"),
+        b"",
+    ],
+)
+def test_a_file_that_only_has_the_name_of_a_page_is_not_shown(body: bytes) -> None:
+    found = document_of(NEWS, "u", body, 1, 10, 200)
+    assert (found.why_not, found.passages) == ("format", ())
+
+
+def test_a_page_that_was_cut_off_is_not_kept() -> None:
+    with pytest.raises(SourceError) as error:
+        document_of(NEWS, "u", f"<html><p>{WORDS}</p><p>Loss was 5 mil".encode(), 1, 10, 200)
+    assert error.value.problem == "odd"
+
+
+@pytest.mark.parametrize("body", [html(f"<p>{WORDS}</p>"), f"<html><p>{WORDS}</p>".encode()])
+def test_the_envelope_of_the_sec_is_no_text(body: bytes) -> None:
+    around = b"<DOCUMENT>\n<TYPE>EX-99.1\n<FILENAME>d1.htm\n<TEXT>\n%b\n</TEXT>\n</DOCUMENT>\n"
+    found = document_of(NEWS, "u", around % body, 1, 10, 200)
+    assert [one.text for one in found.passages] == [WORDS.strip()]
+
+
+def test_a_short_text_without_a_picture_is_a_text() -> None:
+    assert [one.text for one in read("<p>The talks ended.</p>").passages] == ["The talks ended."]
 
 
 def test_a_page_becomes_numbered_passages_and_what_it_hides_stays_out() -> None:
@@ -180,12 +232,39 @@ def heading(text: str) -> Block:
         "Tel Aviv, Israel, December 1, 2026",
         "Example Company Ltd.",
         "Forward-Looking Statements in this text",
+        "Example Medical Devices Industries Ltd.",
+        "Example Bank of New York Corporation",
+        "EXAMPLE PHARMA INDUSTRIES LIMITED",
+        "EXAMPLE CO. (NASDAQ: EXM; TASE: EXM)",
+        "1 Example Street, Tel Aviv, Israel",
+        "May 5, 2026 08:00 ET",
+        "Press Release dated May 5, 2026",
+        "(Exact name of registrant as specified in its charter)",
+        "Condensed Consolidated Statements of Income",
     ],
 )
 def test_a_label_or_a_date_is_no_title(label: str) -> None:
-    blocks = [heading(label), Block("text", WORDS), heading("The company sells a factory")]
+    blocks = [heading(label), Block("text", "Today"), heading("The company sells a factory")]
     assert title_of(blocks, None) == "The company sells a factory"
     assert title_of(blocks[:2], None) == ""
+
+
+@pytest.mark.parametrize(
+    "said",
+    [
+        "Example Signs a Contract with Other Industries Ltd.",
+        "EXAMPLE TO ACQUIRE OTHER TECHNOLOGIES INC.",
+        "Example (NASDAQ: EXM) reports its third quarter",
+        "Example Files Its Annual Report on Form 20-F",
+        "3 directors leave the board",
+    ],
+)
+def test_a_headline_may_name_a_company_a_ticker_or_a_form(said: str) -> None:
+    assert title_of([heading(said)], None) == said
+
+
+def test_a_heading_below_the_text_is_no_title() -> None:
+    assert title_of([Block("text", WORDS), heading("The products of the company")], None) == ""
 
 
 def test_the_title_of_a_6_k_comes_after_its_cover_and_an_8_k_needs_none() -> None:
@@ -195,6 +274,14 @@ def test_the_title_of_a_6_k_comes_after_its_cover_and_an_8_k_needs_none() -> Non
     assert title_of(cover, "6-K") == ""
     assert title_of([said], "6-K") == ""  # no cover, so nothing says where it ends
     assert title_of([*cover, said], "8-K") == ""
+    # A later word about the form takes nothing away, and nobody's name below "signature" counts.
+    later = [
+        Block("text", "See our form 40-F."),
+        heading("SIGNATURES"),
+        heading("The man who signs"),
+    ]
+    assert title_of([*cover, said, *later], "6-K") == said.text
+    assert title_of([*cover, *later], "6-K") == ""
 
 
 # --- The reader, on files
@@ -213,7 +300,7 @@ class Played(SampleFiles):
 
 FILING = Filing(NUMBER, "8-K", date(2026, 5, 1), (), "u")
 INDEX = f"{NUMBER}-index.htm"
-MAIN = f"<p>{WORDS}</p>".encode()
+MAIN = html(f"<p>{WORDS}</p>")
 
 
 def test_numbers_go_on_from_page_to_page_and_files_that_are_no_page_are_not_asked_for() -> None:
@@ -232,17 +319,31 @@ def test_numbers_go_on_from_page_to_page_and_files_that_are_no_page_are_not_aske
     [
         {},
         {INDEX: index(("8-K", at("main.htm"), "9"))},  # the page itself is not there
-        {INDEX: b"<html><title>SEC.gov | Undeclared Automated Tool</title>"},
         {
             INDEX: index(("8-K", at("main.htm"), "9")),
             "main.htm": b"<title>SEC.gov | File Unavailable</title>" + MAIN,
         },
+        {INDEX: index(("8-K", at("main.htm"), "9")), "main.htm": MAIN[:-20]},
     ],
 )
 def test_what_is_missing_makes_the_whole_announcement_wait(pages: dict[str, bytes | None]) -> None:
     with pytest.raises(SourceError) as error:
         SecAnnouncements(Played(pages), Settings()).text(5, FILING)
     assert error.value.problem == "odd"
+
+
+@pytest.mark.parametrize("why", ["Request Rate Threshold Exceeded", "Undeclared Automated Tool"])
+def test_the_sec_can_refuse_with_a_page_that_says_so(why: str) -> None:
+    pages: dict[str, bytes | None] = {INDEX: f"<title>SEC.gov | {why}</title>".encode()}
+    with pytest.raises(SourceError) as error:
+        SecAnnouncements(Played(pages), Settings()).text(5, FILING)
+    assert error.value.problem == "refused"
+
+
+def test_a_page_that_is_larger_than_the_list_says_is_not_read() -> None:
+    files = Played({INDEX: index(("8-K", at("main.htm"), "")), "main.htm": MAIN})
+    found = SecAnnouncements(files, Settings(announcement_max_bytes=100)).text(5, FILING)
+    assert [one.why_not for one in found] == ["large"]
 
 
 @pytest.mark.parametrize("sec_id", [320193, 21344, 928876])

@@ -60,7 +60,7 @@ class SecAnnouncements:
         return filings_of(sec_id, submissions, since)
 
     def text(self, sec_id: int, filing: Filing) -> tuple[Document, ...]:
-        index = self.files.page(url_in(sec_id, filing.number, ""))
+        index = self.files.page(url_in(sec_id, filing.number))
         if index is None:
             raise SourceError("odd", f"{filing.number}: the list of its pages is not there")
         refuse_page_of_the_site(index, filing.number)
@@ -82,6 +82,8 @@ class SecAnnouncements:
         if body is None:
             raise SourceError("odd", f"{number}: {listed.name} is not there")
         refuse_page_of_the_site(body, number)
+        if len(body) > settings.announcement_max_bytes:  # the list said less, or nothing
+            return Document(listed.kind, listed.description, url, "large")
         return document_of(
             *(listed, url, body, first),
             settings.sec_report_read_seconds,

@@ -13,7 +13,7 @@ from collections.abc import Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, timedelta
 
-from sqlalchemy import select
+from sqlalchemy import and_, or_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
@@ -41,6 +41,7 @@ class Outcome:
     problem: Problem | None  # the first one; empty: all that was tried worked
     read: int  # announcements whose text is new here
     left: int  # those still without, that the next reading tries
+    of_list: bool = False  # the problem was with the list, so it is not about one announcement
 
 
 def real_now() -> datetime:
@@ -78,12 +79,13 @@ def refresh(
         failed(found, why)
         with session.begin():
             note_reading(session, company_id, sec_id, now(), problem=found)
-        return Outcome(found, 0, len(waiting(session, company_id, sec_id, settings)))
+        left = len(waiting(session, company_id, sec_id, settings, now()))
+        return Outcome(found, 0, left, of_list=True)
 
     problem: Problem | None = None
     read = 0
     for number, (announcement_id, filing) in enumerate(
-        waiting(session, company_id, sec_id, settings)
+        waiting(session, company_id, sec_id, settings, now())
     ):
         if number and clock() >= until:
             break
@@ -103,7 +105,7 @@ def refresh(
     if problem in SAME_FOR_ALL:
         with session.begin():
             note_reading(session, company_id, sec_id, now(), problem=problem)
-    return Outcome(problem, read, len(waiting(session, company_id, sec_id, settings)))
+    return Outcome(problem, read, len(waiting(session, company_id, sec_id, settings, now())))
 
 
 def problem_of(error: SourceError | DataError | IntegrityError) -> tuple[Problem, str]:
@@ -114,20 +116,26 @@ def problem_of(error: SourceError | DataError | IntegrityError) -> tuple[Problem
 
 
 def waiting(
-    session: Session, company_id: int, sec_id: int, settings: Settings
+    session: Session, company_id: int, sec_id: int, settings: Settings, now: datetime
 ) -> list[tuple[int, Filing]]:
-    """Those without a text, newest first. One that went wrong comes last, so that it never holds
-    up the others, and is given up after some days."""
+    """Those without a text, newest first. Those that went wrong come last, the one tried longest
+    ago before the others, so that none holds up another. Each is given up after some days, and
+    asked for again later if it was the source that did not answer."""
+    again = now - timedelta(days=settings.announcement_again_days)
     rows = session.scalars(
         select(Announcement)
         .where(
             Announcement.company_id == company_id,
             Announcement.sec_id == sec_id,
             Announcement.text_read_at.is_(None),
-            Announcement.tries < settings.announcement_tries,
+            or_(
+                Announcement.tries < settings.announcement_tries,
+                and_(Announcement.problem.in_(SAME_FOR_ALL), Announcement.tried_at <= again),
+            ),
         )
         .order_by(
             Announcement.problem.is_not(None),
+            Announcement.tried_at,
             Announcement.filed_on.desc(),
             Announcement.number.desc(),
         )
@@ -245,9 +253,9 @@ def note_problem(session: Session, announcement_id: int, problem: Problem, now: 
     row = held_for_update(session, announcement_id)
     if row.text_read_at is not None:
         return
-    # Asked twice on one day, the answer is the same. And a source that is away says nothing
-    # about this announcement.
-    if problem not in SAME_FOR_ALL and (
+    # Asked twice on one day, the answer is the same. A page that is refused on several days counts
+    # too: the list of the same source came each time.
+    if problem != "no_contact" and (
         row.tries == 0 or row.tried_at is None or row.tried_at.astimezone(UTC).date() < now.date()
     ):
         row.tries += 1
