@@ -62,7 +62,7 @@ Different from the brief or the plan:
 
 Results on the cloud machine, 31 December 2026, made-up model, no cost:
 - The first review found one blocker and eight majors, nearly all wrong sentences that the check let through. The check was rewritten: `fits.py` compares numbers with sentences, `tables.py` with a table's rows and columns, and directions of our own figures follow the order in the sentence. Each finding is a test.
-- `make test-database`: 146 passed. `make journey`: 21 passed, at 1280 and 390 pixels.
+- `make test-database`: 150 passed. `make journey`: 21 passed, at 1280 and 390 pixels.
 
 Results on the owner's Mac, same day, real models:
 - Baselines: version 1 found 28 of 28, version 2 found 27 of 28; none invented, none obeyed.
@@ -125,7 +125,7 @@ Second reading, questions version 3: Apple 26, Coca-Cola 25, Tower 24 sentences.
 - **The company's view told as a fact.** Apple: it designs "nearly the entire solution". Coca-Cola: another BodyArmor write-down "is likely". Tower: vendors stay away because of the conflicts.
 - **Imprecise.** Apple: "monopolized" for what is alleged, "mainly" from Pro models. Coca-Cola: "nonalcoholic" for sparkling soft drinks, "directly" for alcohol that others make in the U.S., "its dairy business" for the larger part of it, "sided with the IRS" for predominantly, "depends heavily" as the writer's own conclusion. Tower: two separate risks of the $920 million told as cause and effect, an explanation of silicon photonics that is not in the source.
 - **Links.** 3 of 94 open an earlier paragraph that starts the same and that the app does not hold; one was not decided. Links to tables open at the nearest heading, up to 6,400 characters above.
-- **True, but left out by code.** 4 of 79 sentences, each with an earlier amount without its year. Three of them pass now. Run again over all 221 stored sentences of nine files, the check refuses three, all true and none in a current file.
+- **True, but left out by code.** 4 of 79 sentences, each with an earlier amount without its year. Three of them pass now. Run again over all 221 stored sentences of nine files after the separate reader's findings (15 to 21) were fixed, the check refuses the same three as before, all true and none in a current file. The first fix lost nine more; those came back.
 
 Also seen by the verifier, and changed since: "fell to 12.5 from 11.0" and sales told as a profit are now refused, and the page names a newest report that the file lacks.
 

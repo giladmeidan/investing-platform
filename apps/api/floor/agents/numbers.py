@@ -458,6 +458,8 @@ def moments_of(number: Number, numbers: Sequence[Number], text: str) -> frozense
     found = moments_in(text)
     if len(names := list(dict.fromkeys(one for _, one in found))) < 2:
         aside = found and found[0][0] > number.end
+        if is_the_old_one(number, numbers[: numbers.index(number)], text):
+            return frozenset()  # "it rose to 5% from 4% in the quarter ended June 30"
         if aside and REASON.search(text[number.end : found[0][0]]):
             return frozenset()  # the time of a reason
         # "During 2026 it spent $5, and in April 2026 it said ...": April is of something else.

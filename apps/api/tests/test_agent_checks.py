@@ -277,6 +277,8 @@ def problem(text: str, *passages: str) -> str | None:
         ("Sales were {F1}, after {F2}.", []),
         ("It paid $3.0 billion for Beta in August 2025.", ["Q25"]),
         ("It paid $3.0 billion for Beta in 2025.", ["Q25"]),
+        ("Selling expenses rose to $3,975 million from $3,618 million in the quarter ended October "
+         "2, 2026.", ["Q14"]),
         ("Revenue was $5,000 million in the three months ended June 28, 2026, compared with "
          "$3,000 million in the three months ended June 29, 2025.", ["Q26"]),
         ("Revenue was $9,000 million in the first half of 2026.", ["Q27"]),
@@ -426,6 +428,8 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("Its debt was $6.0 billion as of March 31, 2026.", ["Q25"], "wrong_period"),
         ("Its debt was $5.0 billion at the end of June 2026.", ["Q25"], "wrong_period"),
         ("Its debt was $5.0 billion in 2026.", ["Q25"], "wrong_period"),
+        ("Selling expenses fell to $3,618 million from $3,975 million in the quarter ended October "
+         "2, 2026.", ["Q14"], "wrong_period"),
         ("In the three months ended October 2, 2026 it recorded a charge of $960 million.",
          ["Q32"], "wrong_period"),
         ("In April 2026 the company bought back $85.8 billion of its stock.", ["A33"],
