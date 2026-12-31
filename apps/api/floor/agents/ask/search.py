@@ -21,7 +21,7 @@ from floor.agents.ask.shapes import Understood
 from floor.agents.checks import TO_A_MACHINE
 from floor.agents.material import LEADS_TO, YEARS, figures_of, texts_of, used
 from floor.agents.models import CompanyFile, FileSentence
-from floor.agents.numbers import Place
+from floor.agents.numbers import Place, moments_in, spans_in, years_alone
 from floor.agents.prompts import named
 from floor.agents.shapes import Figure
 from floor.companies.models import (
@@ -61,6 +61,9 @@ RESULTS = re.compile(
 TO_COME = re.compile(
     r"\b(?:to|will) (?:report|announce|release|publish|issue|host|hold|discuss)\b", re.IGNORECASE
 )
+# The main page of a form 8-K begins with its cover. What it announces stands under its items.
+ITEM = re.compile(r"\s*Item\s+\d+\.\d+", re.IGNORECASE)
+COVER = 80  # no cover has more passages
 OPEN_PARTS = ("changes", "earning", "risks")  # of a company's file: they hold both sides
 
 
@@ -305,8 +308,11 @@ class Shelf:
         begins: dict[int, list[Row]] = {}
         for number, one in self._news.items():
             for page in [*one.documents[1:], *one.documents[:1]]:
-                if any(row.kind != "heading" for row in pages[page.id]):
-                    begins[number] = pages[page.id]
+                rows_of = pages[page.id]
+                if page is one.documents[0]:
+                    rows_of = self._behind_the_cover(rows_of)
+                if any(row.kind != "heading" for row in rows_of):
+                    begins[number] = rows_of
                     break
         first = list(begins)[: self._newest]
         results = self._with_results(begins)
@@ -328,6 +334,13 @@ class Shelf:
             count = "1 announcement" if silent == 1 else f"{silent} announcements"
             self.start = f"{self.start} {count} had no text that could be read.".strip()
         return found
+
+    def _behind_the_cover(self, page: Sequence[Row]) -> list[Row]:
+        texts = self._texts({row.key for row in page[:COVER]})
+        for at, row in enumerate(page[:COVER]):
+            if ITEM.match(texts.get(row.key, "")):
+                return list(page[at:])
+        return list(page)
 
     def _with_results(self, begins: Mapping[int, Sequence[Row]]) -> int | None:
         """The newest announcement of results."""
@@ -381,13 +394,17 @@ class Shelf:
                 continue
             heading, before = above[at]
             is_table = row.kind == "table"
+            under = " ".join(shown[key] for key in heading if key in shown)
             lead = "\n".join(shown[key] for key in before if key in shown) if is_table else ""
+            # "Net sales grew 7%" below "Third quarter 2026 results" is of that quarter.
+            if not is_table and names_a_time(under) and not names_a_time(shown[row.key]):
+                lead = under
             found.append(
                 Found(
                     company=self._company.ticker,
                     key=row.key,
                     origin=self._origin(row.key),
-                    under=" ".join(shown[key] for key in heading if key in shown),
+                    under=under,
                     kind=row.kind,
                     place=Place(shown[row.key], is_table, lead),
                 )
@@ -416,6 +433,10 @@ class Shelf:
         for number, passage, text in self._session.execute(of_news) if news else []:
             found["announcement", number, passage] = text
         return found
+
+
+def names_a_time(text: str) -> bool:
+    return bool(years_alone(text) or spans_in(text) or moments_in(text))
 
 
 def words_of(text: Any) -> Any:

@@ -173,7 +173,7 @@ def question_for_checker(
         lines.append("")
     for name in passages:
         one = material.passages[name]
-        if one.place.is_table and one.place.before:
+        if one.place.before:
             lines.append(f"<above>\n{safe(one.place.before)}\n</above>")
         mark = f'from="{one.origin}" kind="{one.kind}"'
         lines.append(f"<passage {mark}>\n{safe(one.place.text)}\n</passage>")

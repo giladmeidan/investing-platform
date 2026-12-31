@@ -17,7 +17,7 @@ from floor.agents.ask.search import Material
 from floor.agents.ask.shapes import Beyond, Said, Side
 from floor.agents.checks import CLAUSES, HANDLE, Problem, filled, is_advice, problem_with
 from floor.agents.judging import CODE_SAYS
-from floor.agents.numbers import DOWN, UP
+from floor.agents.numbers import DOWN, UP, Place
 from floor.agents.shapes import Figure, Finding
 
 REASONS: dict[str, str] = {
@@ -161,7 +161,7 @@ def problem_of(one: Said, material: Material) -> Problem | None:
     """Its sources must all be of the company it is about, so that no figure or passage of one
     company is told of another."""
     places = {
-        name: found.place
+        name: with_its_time(found.place)
         for name, found in material.passages.items()
         if found.company == one.company
     }
@@ -196,6 +196,14 @@ def problem_of(one: Said, material: Material) -> Problem | None:
     ):
         return "wrong_way"
     return None
+
+
+def with_its_time(place: Place) -> Place:
+    """A text gets the heading above it only when that alone names its time (`search.py`). To the
+    check it is then the first sentence."""
+    if place.is_table or not place.before:
+        return place
+    return Place(f"{place.before.rstrip(' .:;')}. {place.text}")
 
 
 def says(part: str) -> bool:

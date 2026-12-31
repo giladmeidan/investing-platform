@@ -407,6 +407,37 @@ def test_what_is_new_holds_the_newest_results_and_says_how_far_back_it_read(
     ) in said
 
 
+def test_a_line_below_a_title_is_of_the_time_that_the_title_names(
+    filled: TestClient, engine: Engine, player: Player
+) -> None:
+    lines = ["Net sales grew 7%;", "Lamp sales grew 5% in 2025;"]
+    title = "Apple reports third quarter 2026 results"
+    announce(engine, "0000000001-26-000903", 2, ["2.02"], [[title, *lines]])
+    player.looks_for(latest=True)
+    player.says(
+        ("Net sales grew", "In the third quarter of 2026 net sales grew 7%."),
+        ("Net sales grew", "In the second quarter of 2026 net sales grew 7%."),
+        ("Net sales grew", "In the third quarter of 2025 net sales grew 7%."),
+        ("Lamp sales", "In the third quarter of 2026 lamp sales grew 5%."),
+    )
+    shown = ask(filled)
+    assert texts(shown) == ["In the third quarter of 2026 net sales grew 7%."]
+    assert f"<above>\n{title}\n</above>" in player.asked("checker")[0]
+
+
+def test_what_is_new_leaves_out_the_cover_of_the_form(
+    filled: TestClient, engine: Engine, player: Player
+) -> None:
+    cover = [f"Cover line {at}." for at in range(9)]
+    page = ["Form 8-K", *cover, "Item 5.07 Votes", "The holders chose Dan Roe."]
+    announce(engine, "0000000001-26-000904", 2, ["5.07"], [page])
+    player.looks_for(latest=True)
+    player.says(("Dan Roe", "The holders chose Dan Roe."))
+    assert texts(ask(filled)) == ["The holders chose Dan Roe."]
+    given = [text for _, text in passages_in(player.asked("writer")[0])]
+    assert not any(one.startswith("Cover") for one in given)
+
+
 def test_what_is_new_goes_back_while_there_is_room(
     filled: TestClient, engine: Engine, player: Player
 ) -> None:
