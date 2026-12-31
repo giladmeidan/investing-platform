@@ -54,6 +54,27 @@ export function readNews(ticker: string): Promise<Result<Answer<NewsPath, "get">
   return known(ask("GET", path, timeoutMs()));
 }
 
+export type Which = "annual" | "quarterly";
+export type PartName = components["schemas"]["ShownPart"]["name"];
+
+export function readTexts(
+  ticker: string,
+): Promise<Result<Answer<"/companies/{ticker}/texts", "get">>> {
+  return known(ask("GET", `/companies/${encodeURIComponent(ticker)}/texts`, timeoutMs()));
+}
+
+export function readText(
+  ticker: string,
+  which: Which,
+  part: PartName | undefined,
+): Promise<
+  Result<Answer<"/companies/{ticker}/texts/{which}", "get">, Problem | "not_found">
+> {
+  const choice = part ? `?${new URLSearchParams({ part })}` : "";
+  const path = `/companies/${encodeURIComponent(ticker)}/texts/${which}${choice}`;
+  return ask("GET", path, timeoutMs());
+}
+
 /**
  * Waits for the outside sources, so it may take much longer than reading. A problem with one
  * source never stops the others. False: the API never said how one of them went.
@@ -61,11 +82,19 @@ export function readNews(ticker: string): Promise<Result<Answer<NewsPath, "get">
 export async function refreshCompany(ticker: string, reports: boolean): Promise<boolean> {
   const wait = Number(process.env.REFRESH_TIMEOUT_MS ?? 100000);
   const path = `/companies/${encodeURIComponent(ticker)}`;
-  const answers = await Promise.all(
-    [...(reports ? [path] : []), `${path}/prices`, "/dollar", `${path}/news`].map((one) =>
-      ask<Refreshed>("POST", `${one}/refresh`, wait),
-    ),
-  );
+  const refresh = (one: string) => ask<Refreshed>("POST", `${one}/refresh`, wait);
+  // The figures come first: with them comes the list of reports that have a text. After a
+  // refusal the SEC is not asked again.
+  const both = async () => {
+    const figures = await refresh(path);
+    if (figures.ok && figures.data.problem === "refused") return figures;
+    const texts = await refresh(`${path}/texts`);
+    return figures.ok ? texts : figures;
+  };
+  const answers = await Promise.all([
+    ...(reports ? [both()] : []),
+    ...[`${path}/prices`, "/dollar", `${path}/news`].map(refresh),
+  ]);
   return answers.every((answer) => answer.ok);
 }
 

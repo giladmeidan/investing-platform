@@ -5,6 +5,7 @@ import { FiguresChart } from "../../../components/figures-chart";
 import { News } from "../../../components/news";
 import { Prices } from "../../../components/prices";
 import { RefreshButton } from "../../../components/refresh";
+import { Reports } from "../../../components/reports";
 import { Retry } from "../../../components/retry";
 import { Reading, Screen } from "../../../components/screen";
 import { Time } from "../../../components/time";
@@ -13,6 +14,7 @@ import {
   readCompany,
   readNews,
   readPrices,
+  readTexts,
   refreshCompany,
   type Span,
 } from "../../../lib/api";
@@ -49,10 +51,11 @@ export default async function Page(props: Props) {
   const ticker = await tickerOf(props);
   const asked = await props.searchParams;
   const { span, currency } = choiceOf(asked);
-  const [company, prices, news] = await Promise.all([
+  const [company, prices, news, texts] = await Promise.all([
     readCompany(ticker),
     readPrices(ticker, span, currency),
     readNews(ticker),
+    readTexts(ticker),
   ]);
   if (!company.ok) {
     if (company.problem === "not_found") notFound();
@@ -91,7 +94,7 @@ export default async function Page(props: Props) {
         <p className="text-dim">
           {data.reports === "none"
             ? "Reads the prices and the news"
-            : "Reads the prices, the news and the company's reports"}
+            : "Reads the prices, the news and the company's reports. New reports can take a minute"}
         </p>
       </div>
       {asked.refresh === "failed" && (
@@ -117,7 +120,17 @@ export default async function Page(props: Props) {
           </p>
         </Reading>
       ) : (
-        <Figures company={data} />
+        <>
+          {texts.ok ? (
+            <Reports ticker={ticker} texts={texts.data} />
+          ) : (
+            <Note>
+              The text of the reports cannot be read right now. Open the page again in a
+              moment.
+            </Note>
+          )}
+          <Figures company={data} />
+        </>
       )}
       {news.ok ? (
         <News news={news.data} />

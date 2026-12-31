@@ -75,6 +75,7 @@ test("a refresh may take longer than reading, and its ticker stays in its place"
     "POST /companies/A%2F..%2FB/news/refresh",
     "POST /companies/A%2F..%2FB/prices/refresh",
     "POST /companies/A%2F..%2FB/refresh",
+    "POST /companies/A%2F..%2FB/texts/refresh",
     "POST /dollar/refresh",
   ]);
 });
@@ -91,7 +92,19 @@ test("one source that never answers does not stop the others", async () => {
   expect(answered.sort()).toEqual([
     "/companies/A/news/refresh",
     "/companies/A/prices/refresh",
+    "/companies/A/texts/refresh",
     "/dollar/refresh",
   ]);
   expect(await refreshCompany("A", false)).toBe(true);
+});
+
+test("after the SEC refused, it is not asked for the text of the reports", async () => {
+  const asked: string[] = [];
+  reply = (response, request) => {
+    asked.push(request.url ?? "");
+    const refused = request.url === "/companies/A/refresh";
+    response.end(JSON.stringify({ problem: refused ? "refused" : null }));
+  };
+  expect(await refreshCompany("A", true)).toBe(true);
+  expect(asked).not.toContain("/companies/A/texts/refresh");
 });

@@ -54,7 +54,7 @@ tasks/          one file per task · LATER.md
 `make` lists them all. Needs git, Docker (running), uv, Node 24 and pnpm. `make start` needs only Docker.
 
 - `make start`: builds and starts the app on http://127.0.0.1:3100, and takes in the company list. `make stop` stops it and keeps the data.
-- `make refresh`: reads the reports (SEC), prices and news (Yahoo) of every company on the list again. Needs the app running, and `SEC_CONTACT` in `.env` for the reports.
+- `make refresh`: reads the figures and report text (SEC), prices and news (Yahoo) of every company on the list again. Needs the app running, and `SEC_CONTACT` in `.env` for the reports.
 - `make ai-check`: makes one tiny real AI call, for under 1 cent, and says what it cost. Needs the app running and `FLOOR_ANTHROPIC_API_KEY` in `.env`, on the owner's Mac only. `make ai-record` keeps the same call as the recording that the tests replay.
 - `make setup`: installs the pinned tools and the commit hook. Run it first, in every new clone.
 - `make verify`: the gate, the same as on GitHub. Each check also runs alone: `make lint`, `make types`, `make test` and so on. `make test-database` and `make journey` (a real browser) use a throw-away copy of the app, never the owner's data.

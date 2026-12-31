@@ -12,7 +12,7 @@ from xml.etree import ElementTree
 from floor.core.settings import Settings
 from floor.sources.news import NewsError, Story
 from floor.sources.news_rules import Clock, clock, stories_of
-from floor.sources.web import Web, WebError
+from floor.sources.web import Pace, Web, WebError
 from floor.sources.yahoo import WHO
 
 FEED = "rss/2.0/headline?s={}&region=US&lang=en-US"
@@ -29,7 +29,7 @@ class YahooNews:
         self.now = now
         self.web = Web(
             settings.news_url,
-            settings.news_requests_per_second,
+            Pace(settings.news_requests_per_second),
             settings.news_timeout_seconds,
             settings.news_max_bytes,
         )

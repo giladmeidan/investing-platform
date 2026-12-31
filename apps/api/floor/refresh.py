@@ -71,6 +71,11 @@ def refresh_reports(ask: Ask, companies: list[Any]) -> bool:
             return False
         print(f"{ticker}: {SAID[problem]}{'' if problem is None else '; the last figures stay'}")
         good = good and problem is None
+        if problem != "refused":
+            problem = ask("POST", f"/companies/{quote(ticker, safe='')}/texts/refresh")["problem"]
+            stay = "" if problem is None else "; the last text stays"
+            print(f"{ticker} report text: {SAID[problem]}{stay}")
+            good = good and problem is None
         if problem == "refused":
             print("Stopped, so that the SEC is not asked again. Try later.")
             return False

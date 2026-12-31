@@ -14,6 +14,11 @@ Span = Literal["year", "quarter"]
 Coverage = Literal["figures", "unsupported", "none"]
 # no_contact: SEC_CONTACT is not set. unreachable: slow or away. refused: it said no.
 # unknown_company: it has no company with this number. odd: an answer we cannot trust.
+# The parts of a report's text that the floor reads.
+PartName = Literal["business", "risks", "management"]
+# elsewhere: the report has the part, but it only says where its text is.
+PartState = Literal["found", "elsewhere", "not_found"]
+PassageKind = Literal["heading", "text", "table"]
 Problem = Literal["no_contact", "unreachable", "refused", "unknown_company", "odd"]
 
 
@@ -50,6 +55,32 @@ class Reading:
     figures: tuple[Figure, ...]
 
 
+@dataclass(frozen=True)
+class Passage:
+    """A heading, a paragraph or a table. Its number never changes once it is stored."""
+
+    number: int  # within the report, from 1
+    kind: PassageKind
+    text: str  # a table has a line for each row, and " | " between its cells
+    anchor: str  # the nearest named place in the report's page, or empty
+
+
+@dataclass(frozen=True)
+class Part:
+    name: PartName
+    state: PartState
+    heading: str  # as the report has it
+    anchor: str
+    passages: tuple[Passage, ...]  # none when it was not found
+
+
+@dataclass(frozen=True)
+class ReportText:
+    rules: int  # the edition of our reading rules
+    characters: int  # of the whole report, as a reader sees it
+    parts: tuple[Part, ...]
+
+
 class SourceError(Exception):
     """Nothing usable was read. `detail` is for the log and never holds the contact address."""
 
@@ -63,4 +94,8 @@ class CompanyReports(Protocol):
 
     def read(self, sec_id: int) -> Reading:
         """Everything at once, or SourceError. Never a part."""
+        ...
+
+    def text(self, form: str, url: str) -> ReportText:
+        """The main parts of one report, or SourceError."""
         ...

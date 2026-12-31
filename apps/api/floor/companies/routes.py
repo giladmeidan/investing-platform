@@ -1,23 +1,25 @@
 from __future__ import annotations
 
 from datetime import UTC, date, datetime
-from functools import lru_cache
 from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from floor.companies import news_reading, price_reading, reading, store
+from floor.companies import news_reading, price_reading, reading, store, text_reading
 from floor.companies.models import Company
 from floor.companies.news_page import NewsPage, news_page_of
 from floor.companies.page import CompanyPage, page_of
 from floor.companies.price_page import PricePage, RowPrice, Span, price_page_of, row_price_of
+from floor.companies.text_page import TextPage, TextState, states_of, text_page_of
+from floor.companies.text_reading import Which
 from floor.core.database import get_session
 from floor.core.errors import ErrorAnswer
+from floor.core.once import once
 from floor.core.settings import get_settings
 from floor.sources import yahoo
-from floor.sources.company_reports import CompanyReports, Problem
+from floor.sources.company_reports import CompanyReports, PartName, Problem
 from floor.sources.news import News, NewsProblem
 from floor.sources.news_readers import news_reader
 from floor.sources.prices import Currency, PriceProblem, Prices
@@ -26,19 +28,19 @@ from floor.sources.sec import company_reports
 router = APIRouter()
 
 
-@lru_cache
+@once
 def get_company_reports() -> CompanyReports:
     """One for the whole API, because it keeps the pace of the requests."""
     return company_reports(get_settings())
 
 
-@lru_cache
+@once
 def get_prices() -> Prices:
     """One for the whole API, for the same reason."""
     return yahoo.prices(get_settings())
 
 
-@lru_cache
+@once
 def get_news() -> News:
     """One for the whole API, for the same reason."""
     return news_reader(get_settings())
@@ -107,6 +109,37 @@ def refresh_company(
     if company.sec_id is None:
         raise HTTPException(409, "This company files no reports with the SEC.")
     return Refreshed(problem=reading.refresh(session, company, source))
+
+
+@router.post("/companies/{ticker}/texts/refresh", responses=ERRORS)
+def refresh_texts(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+    source: Annotated[CompanyReports, Depends(get_company_reports)],
+) -> Refreshed:
+    """Reads the text of the newest reports that the last reading of the figures listed."""
+    if company.sec_id is None:
+        raise HTTPException(409, "This company files no reports with the SEC.")
+    return Refreshed(problem=text_reading.refresh(session, company, source))
+
+
+@router.get("/companies/{ticker}/texts", responses=ERRORS)
+def texts(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+) -> list[TextState]:
+    """The reports that can be read in the app. None is listed before the figures were read."""
+    return states_of(session, company)
+
+
+@router.get("/companies/{ticker}/texts/{which}", responses=ERRORS)
+def text_page(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+    which: Which,
+    part: PartName | None = None,
+) -> TextPage:
+    return text_page_of(session, company, which, part)
 
 
 @router.get("/companies/{ticker}/prices", responses=ERRORS)

@@ -27,6 +27,7 @@ from floor.sources.company_reports import (
     Measure,
     Reading,
     Report,
+    ReportText,
     SourceError,
 )
 from floor.sources.sec import SampleReports
@@ -48,6 +49,9 @@ class Fake:
         if isinstance(self.answer, SourceError):
             raise self.answer
         return self.answer
+
+    def text(self, form: str, url: str) -> ReportText:
+        return SAMPLES.text(form, url)
 
 
 def report(filed: int) -> Report:
@@ -323,7 +327,11 @@ def test_the_whole_list(client: TestClient, fake: Fake, capsys: pytest.CaptureFi
     fake.answer = SAMPLES.read(320193)
     good, said = run()
     assert good
-    assert said == "AAPL: updated\nBEZQ.TA: limited, it files no reports with the SEC\n"
+    assert said.splitlines() == [
+        "AAPL: updated",
+        "AAPL report text: updated",
+        "BEZQ.TA: limited, it files no reports with the SEC",
+    ]
     fake.answer = SourceError("unreachable", "")
     good, said = run()
     assert not good

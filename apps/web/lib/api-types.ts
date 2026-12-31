@@ -61,6 +61,63 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/companies/{ticker}/texts/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Refresh Texts
+     * @description Reads the text of the newest reports that the last reading of the figures listed.
+     */
+    post: operations["refresh_texts_companies__ticker__texts_refresh_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/companies/{ticker}/texts": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Texts
+     * @description The reports that can be read in the app. None is listed before the figures were read.
+     */
+    get: operations["texts_companies__ticker__texts_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/companies/{ticker}/texts/{which}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Text Page */
+    get: operations["text_page_companies__ticker__texts__which__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/companies/{ticker}/prices": {
     parameters: {
       query?: never;
@@ -389,6 +446,17 @@ export interface components {
       problem:
         ("no_contact" | "unreachable" | "refused" | "unknown_company" | "odd") | null;
     };
+    /** LastTry */
+    LastTry: {
+      /**
+       * Tried At
+       * Format: date-time
+       */
+      tried_at: string;
+      /** Problem */
+      problem:
+        ("no_contact" | "unreachable" | "refused" | "unknown_company" | "odd") | null;
+    };
     /** NewsItem */
     NewsItem: {
       /** Headline */
@@ -539,6 +607,71 @@ export interface components {
       /** Problem */
       problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
     };
+    /** ShownPart */
+    ShownPart: {
+      /**
+       * Name
+       * @enum {string}
+       */
+      name: "business" | "risks" | "management";
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "found" | "elsewhere" | "not_found";
+      /** Heading */
+      heading: string;
+      /** Url */
+      url: string;
+      /** Passages */
+      passages: number;
+    };
+    /** ShownPassage */
+    ShownPassage: {
+      /** Number */
+      number: number;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "heading" | "text" | "table";
+      /** Text */
+      text: string;
+      /** Url */
+      url: string;
+    };
+    /** TextPage */
+    TextPage: {
+      /** Ticker */
+      ticker: string;
+      /** Name */
+      name: string;
+      text: components["schemas"]["TextState"] | null;
+      /** Parts */
+      parts: components["schemas"]["ShownPart"][];
+      /** Part */
+      part: ("business" | "risks" | "management") | null;
+      /** Passages */
+      passages: components["schemas"]["ShownPassage"][];
+    };
+    /**
+     * TextState
+     * @description One of the two reports that can be read here.
+     */
+    TextState: {
+      /**
+       * Which
+       * @enum {string}
+       */
+      which: "annual" | "quarterly";
+      newest: components["schemas"]["ReportLink"];
+      /** Readable */
+      readable: boolean;
+      shown: components["schemas"]["ReportLink"] | null;
+      /** Read At */
+      read_at: string | null;
+      last_try: components["schemas"]["LastTry"] | null;
+    };
     /** ValidationError */
     ValidationError: {
       /** Location */
@@ -677,6 +810,156 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Refreshed"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  refresh_texts_companies__ticker__texts_refresh_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Refreshed"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  texts_companies__ticker__texts_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TextState"][];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  text_page_companies__ticker__texts__which__get: {
+    parameters: {
+      query?: {
+        part?: ("business" | "risks" | "management") | null;
+      };
+      header?: never;
+      path: {
+        which: "annual" | "quarterly";
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["TextPage"];
         };
       };
       /** @description Not Found */
