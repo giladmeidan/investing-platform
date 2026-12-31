@@ -51,6 +51,9 @@ class Settings(BaseSettings):
     prices_requests_per_second: float = Field(default=2, gt=0, le=4)
     prices_timeout_seconds: float = 20
     prices_max_bytes: int = 10_000_000
+    # Prices of so many days are read, six years. The page needs the ends of the last five
+    # financial years, and the report about the newest one can come many months after it.
+    prices_days: int = Field(default=2200, ge=2200, le=3650)
     # Made-up prices instead of Yahoo's. For tests only, and the page says so.
     prices_invented: bool = False
     # A day's price counts this long after the market closes. Before that it still moves.
@@ -142,6 +145,19 @@ class Settings(BaseSettings):
     daily_wait_minutes: float = Field(default=30, ge=0)
     # The Floor activity screen shows so many of the last runs.
     daily_runs_shown: int = Field(default=14, gt=0)
+
+    # The price against the profit. Under so much a share, the rounding of the profit alone moves
+    # the result by a tenth. Over so many years of profit, the profit is next to nothing.
+    profit_least: Decimal = Field(default=Decimal("0.05"), ge=Decimal("0.01"))
+    profit_least_years: Decimal = Field(default=Decimal("0.5"), gt=0)
+    profit_most_years: int = Field(default=200, gt=0)
+    # A year that ended longer ago says nothing about today's price. A report about the year
+    # after it can take 16 months.
+    profit_old_days: int = Field(default=550, gt=0)
+    # A report may have worked in a split that came less than so many days after it.
+    split_apart_days: int = Field(default=90, gt=0)
+    # With two kinds of shares: how far their number may be from the one behind the profit.
+    shares_close: Decimal = Field(default=Decimal("0.1"), gt=0, lt=1)
 
     # Shown on a company's page. One more year is read, so that the oldest one has a growth.
     years_shown: int = 5

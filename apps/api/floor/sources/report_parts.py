@@ -14,6 +14,7 @@ from collections.abc import Iterator
 from typing import NamedTuple
 
 from floor.sources.company_reports import Part, PartName, Passage, ReportText, SourceError
+from floor.sources.report_cover import cover_of
 from floor.sources.report_page import Link, Page, page_of
 from floor.sources.report_tables import Block
 
@@ -829,4 +830,4 @@ def text_of(form: str, body: bytes, seconds: float = 60) -> ReportText:
     if size < A_REPORT and all(part.state == "not_found" for part in parts.values()):
         # Such as a page that says why the site does not answer.
         raise SourceError("odd", "the page is too short for a report, and has none of its parts")
-    return ReportText(RULES, size, tuple(parts[n] for n in wanted))
+    return ReportText(RULES, size, tuple(parts[n] for n in wanted), cover_of(body))

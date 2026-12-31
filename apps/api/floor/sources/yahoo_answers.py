@@ -12,10 +12,10 @@ from datetime import date, datetime, timedelta
 from decimal import Decimal
 from zoneinfo import ZoneInfo
 
-from pydantic import BaseModel, ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
 from floor.core.settings import Settings
-from floor.sources.prices import Close, Currency, History, PriceError
+from floor.sources.prices import Close, Currency, History, PriceError, Split
 
 # What one unit of the answer is worth. ILA is an agora, a hundredth of a shekel.
 UNITS: dict[str, tuple[Currency, int]] = {"USD": ("USD", 0), "ILS": ("ILS", 0), "ILA": ("ILS", -2)}
@@ -48,14 +48,14 @@ class Indicators(BaseModel):
     quote: list[Quote]
 
 
-class Split(BaseModel):
+class SplitEvent(BaseModel):
     date: int
-    numerator: float
-    denominator: float
+    numerator: Decimal = Field(gt=0, allow_inf_nan=False)
+    denominator: Decimal = Field(gt=0, allow_inf_nan=False)
 
 
 class Events(BaseModel):
-    splits: dict[str, Split] = {}
+    splits: dict[str, SplitEvent] = {}
 
 
 class Result(BaseModel):
@@ -97,16 +97,20 @@ def history_of(
         zone = ZoneInfo(meta.exchangeTimezoneName)
         closes = closes_of(result, zone, now, timedelta(minutes=settings.price_settles_minutes))
         splits = {
-            datetime.fromtimestamp(one.date, zone).date(): one.numerator / one.denominator
+            (day := datetime.fromtimestamp(one.date, zone).date()): Split(
+                day, one.numerator, one.denominator
+            )
             for one in result.events.splits.values()
         }
+        if len(splits) != len(result.events.splits):
+            raise ValueError("two splits on one day")
     except (ValueError, KeyError, OSError, ArithmeticError) as error:
         raise PriceError("odd", f"{symbol}: {type(error).__name__}") from None
     days = with_sales(closes, settings) if traded else [(day, close) for day, close, _ in closes]
     if not days:
         raise PriceError("unknown_ticker", f"{symbol}: no prices")
 
-    start = last_break(days, splits, settings)
+    start = last_break(days, {day: one.times for day, one in splits.items()}, settings)
     if start and len(days) - start < settings.price_break_days:
         raise PriceError("odd", f"{symbol}: the prices changed their unit a few days ago")
     return History(
@@ -117,7 +121,7 @@ def history_of(
             Close(day, Decimal(f"{close:.7g}").scaleb(power))
             for day, close in days[start:]
         ),
-        splits=tuple(sorted(splits.items())),
+        splits=tuple(splits[day] for day in sorted(splits)),
         cut=start > 0,
     )
 

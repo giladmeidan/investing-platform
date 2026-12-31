@@ -16,7 +16,7 @@ A small system on one computer. Two apps and one database, not microservices.
 | `core` | Settings, database session, errors, logs | nothing else |
 | `companies` | The company list and what the app shows about a company | `core`, `sources` interfaces |
 | `sources` | One interface per outside source, its real reader and its fake | `core` |
-| `calculations` | Pure functions: growth, margins, returns | `core` |
+| `calculations` | Pure functions: growth, margins, returns, the price against the profit | `core` |
 | `agents` | The research runs. So far the analyst, who writes a company file, and the fact checker, who reads each sentence of it ([ADR-002](../decisions/ADR-002-langgraph.md)) | `core`, `companies`, `calculations`, `llm`, and types of `sources` |
 | `daily` | The runs by themselves: when one is due, its steps, the switch, and the files that the owner asks for ([ADR-007](../decisions/ADR-007-daily-runs.md)) | all of the above and `llm` |
 | `llm` | The only place that calls a model; checks the limit first and keeps the cost of each call ([ADR-006](../decisions/ADR-006-spending-limit.md)) | `core` |
@@ -86,6 +86,7 @@ Breaking one of these blocks a merge.
 | Figure | One reported number with its period, currency and source |
 | Company file | The analyst's sourced write-up of one company |
 | Idea | A card with a case for, a case against, a time frame and a "wrong if" |
+| Years of profit | The price divided by the diluted profit of one share of a financial year, both in today's shares (P/E). No number when a split or the kind of share is not certain |
 | Announcement | What a company told the SEC between its reports: form 8-K, or 6-K for a foreign company. Its text is read once and never changed |
 | Question | What the owner asked on the Ask screen, with its answer. Hidden at most, never deleted |
 | Limited | A company without SEC reports: prices and news only |

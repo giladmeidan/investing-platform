@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import re
 from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Any
@@ -11,7 +12,7 @@ from zoneinfo import ZoneInfo
 import pytest
 
 from floor.core.settings import Settings
-from floor.sources.prices import Close, History, PriceError
+from floor.sources.prices import INDEXES, Close, History, PriceError, Split
 from floor.sources.yahoo import InventedPrices, YahooPrices, rates_of
 from floor.sources.yahoo_answers import history_of
 
@@ -116,7 +117,7 @@ def test_a_summer_midnight_in_london_is_its_own_day() -> None:
 def test_a_split_that_is_worked_in_stays_whole() -> None:
     history = read(answer(10, 10.2, 10.1, 10.3, splits={2: (10, 1)}))
     assert (len(history.closes), history.cut) == (4, False)
-    assert history.splits == ((date(2026, 3, 4), 10),)
+    assert history.splits == (Split(date(2026, 3, 4), Decimal(10), Decimal(1)),)
 
 
 @pytest.mark.parametrize(("split", "fall"), [((3, 2), 0.81), ((2, 1), 0.7)])
@@ -203,8 +204,26 @@ def test_nobody_there_and_the_name_in_the_address() -> None:
         source.share("A/?B")
 
 
+def test_six_years_are_asked_for_and_an_index_has_its_own_name(
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    asked = []
+
+    def get(path: str, who: str) -> bytes:
+        asked.append(path)
+        return answer(5000, 5010, symbol="^GSPC", volumes=[0, 0])
+
+    source = YahooPrices(Settings(), lambda: LATER)
+    monkeypatch.setattr(source.web, "get", get)
+    assert values(source.index("S&P 500")) == ["5000", "5010"]
+    begin, end = (int(number) for number in re.findall(r"period.=(\d+)", asked[0]))
+    assert asked[0].startswith("v8/finance/chart/%5EGSPC?")
+    assert (end, (end - begin) / 86400) == (LATER.timestamp(), 2200)
+
+
 def test_the_invented_prices_hold_for_both_markets() -> None:
     source = InventedPrices(Settings())
+    assert all(len(source.index(name).closes) > 1000 for name in INDEXES)
     share, dollar = source.share("BEZQ.TA"), source.dollar()
     assert (share.currency, share.cut, dollar.currency) == ("ILS", False, "ILS")
     assert 4 < share.closes[-1].value < 10

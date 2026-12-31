@@ -54,7 +54,7 @@ tasks/          one file per task · LATER.md
 `make` lists them all. Needs git, Docker (running), uv, Node 24 and pnpm. `make start` needs only Docker.
 
 - `make start`: builds and starts the app on http://127.0.0.1:3100, and takes in the company list. `make stop` stops it and keeps the data. While it runs, it reads everything once a day and writes a file again when a new report is there, which costs money; the switch is on Floor activity.
-- `make refresh`: reads the figures, report text and announcements (SEC), prices and news (Yahoo) of every company on the list again. Needs the app running, and `SEC_CONTACT` in `.env` for what comes from the SEC.
+- `make refresh`: reads the figures, report text and announcements (SEC), prices and news (Yahoo) of every company on the list again, and the two indexes. Needs the app running, and `SEC_CONTACT` in `.env` for what comes from the SEC.
 - `make ai-check`: makes one tiny real AI call, for under 1 cent, and says what it cost. Needs the app running and `FLOOR_ANTHROPIC_API_KEY` in `.env`, on the owner's Mac only. `make ai-record` keeps the same call as the recording that the tests replay.
 - `make eval`: puts the test cases of the analyst and the fact checker to the real models and compares with the last baseline and the owner's marks, for a few cents, on the owner's Mac only. `make eval CHECKER=claude-sonnet-5-6 TEXTS=lamps` asks another model the fact checker's sentences, all or those of the texts named. `make eval-baseline` stores a new baseline, which the tests replay.
 - `make eval-ask`: puts 24 invented questions, half of them without an answer, to Ask on the real models, for up to 50 cents, on the owner's Mac only. `make eval-ask-baseline` stores the baseline that the tests replay.
