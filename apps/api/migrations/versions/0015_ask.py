@@ -4,7 +4,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0015"
-down_revision = "0013"  # 0013 and 0014 belong to tasks that are not merged yet
+down_revision = "0013"  # 0014 belongs to T014, which is not merged yet
 
 
 def moment(name: str, null: bool = False) -> sa.Column[object]:
