@@ -44,7 +44,8 @@ MOVES = (
     r"(?:rose|risen|rises?|rising|fell|fallen|falls?|falling|climb\w*|rall(?:y|ied|ies)|jump\w*"
     r"|surg\w+|soar\w*|slid|slides?|slump\w*|plung\w+|plummet\w*|tumbl\w+|sank|sinks?|drop\w*"
     r"|declin\w+|slipp?\w*|crash\w*|recover\w*|rebound\w*|react\w*|cheer\w*|welcom\w+"
-    r"|punish\w*|worr(?:y|ied)|nervous\w*|sold off|weaken\w*|strengthen\w*"
+    r"|punish\w*|worr(?:y|ied)|nervous\w*|sold off"
+    r"|tank\w*|dump\w*|flock\w*|fled|weaken\w*|strengthen\w*"
     r"|(?:increased|decreased|advanced|gained|lost)(?! (?:its|the|their|our)\b)"
     r"|(?:was|were|is|are|went|ended|closed|traded|finished|moved|opened) (?:\S+ )?"
     r"(?:up|down|higher|lower))"
@@ -60,8 +61,19 @@ BETWEEN = (
 OF_A_MARKET = re.compile(
     rf"\b{PRICE}\b{BETWEEN}\b{MOVES}\b"
     rf"|\b{MOVE} (?:in|of) (?:\w+ ){{0,4}}?{PRICE}\b"
-    r"|\b(?:sent|push\w+|lift\w+|drove|drives?|pull\w+|drag\w+|hurt|hit|boost\w*|mov\w+)"
-    rf" (?:[\w']+ ){{0,4}}?{PRICE}\b",
+    r"|\b(?:sent|push\w+|lift\w+|drove|drives?|pull\w+|drag\w+|hurt|hit|boost\w*|mov\w+"
+    r"|weigh\w* on)"
+    rf" (?:[\w']+ ){{0,4}}?{PRICE}\b"
+    r"|\btanked\b",
+    re.IGNORECASE,
+)
+# What a reader is told to do, beside the advice that no agent may give (`agents/checks.py`).
+TO_THE_READER = re.compile(
+    r"\b(?:owners?|holders?|investors?|shareholders?|readers?|you) (?:\w+ )?"
+    r"(?:should|must|ought|may want|might want|need to|can now)\b"
+    r"|\b(?:good|right|best|great|bad|wrong) (?:time|moment|chance|opportunity) (?:to|for)\b"
+    r"|\bnow is the (?:time|moment)\b"
+    r"|^(?-i:Watch|Buy|Sell|Hold|Consider|Avoid|Keep|Add|Wait|Take)\b",
     re.IGNORECASE,
 )
 # What may be left out of a company's name.
@@ -134,6 +146,8 @@ def problem_of(one: Said, material: Material) -> Problem | str | None:
         if ticker != one.company and calls(text, ticker, name):
             if HANDLE.search(text) or not calls(said, ticker, name):
                 return "wrong_name"
+    if TO_THE_READER.search(text):
+        return "advice"
     if OF_A_MARKET.search(text) and not OF_A_MARKET.search(said):
         return "market"
     if HANDLE.search(text):

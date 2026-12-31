@@ -8,7 +8,7 @@ status: building
 branch: task/T017-today
 pr: 22
 done:
-waits:
+waits: the paid baseline on the owner's Mac, after T014 and T018
 spend: 0
 ---
 # T017: The daily note on Today
@@ -73,7 +73,49 @@ Written by `reviewer`. Replace this text: either the line `No findings.` and wha
 | 11 | minor | `CLAUDE.md` `make start`; `agents/note/facts.py:3` | Words that are not right: "once a day writes the daily note" lacks a comma, and the docstring says the day is over "in both markets", where the code takes the last day of either. | Read them. | fixed |
 
 ## Verification
-Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
+Verifier, 31 Dec 2026, d073ae3, on a throw-away copy (`scripts/test_stack.sh verify17`, not `make start`): the real app with invented prices, sample SEC filings and the invented model. In the copy only, the fake price source was patched to leave out chosen days, the invented editor to say planted sentences, and one sample report was moved to 29 Dec. Runs were replayed by moving `floor_runs.due_at` back. No paid call.
+
+AC1: met. First run, nothing filed on the day: the list, and no call.
+```
+note step: done quiet
+ count | 0            (select count(*) from ai_calls)
+note 2026-12-30 ... "state": "quiet", "sentences": [], "cost": "0", "writer": null
+```
+AC2: met. Both closed on 29 Dec: no note. US closed on 30 Dec: a note with Tel Aviv alone.
+```
+note step: done closed      (days still ['2026-12-28'])
+note 2026-12-30 since 2026-12-28
+   S&P 500 same 2026-12-28 None
+   TA-125 new 2026-12-30 -0.689 since 2026-12-28
+   without_close ['AAPL', 'KO', 'TSEM']
+```
+AC3: met. Last note 22 Dec, then 5 runs missed: one note up to 30 Dec, changes since 22, filings of 23 and 29 Dec in it.
+```
+2|2026-12-31 04:00:00+00|5      (run, due_at, missed)
+days ['2026-12-30', '2026-12-22']
+note 2026-12-30 since 2026-12-22
+   S&P 500 new 2026-12-30 -2.739 since 2026-12-22
+```
+AC4: met with the invented checker; the real fact checker on reasons is unverified (AC6). Each standing sentence opens its passage (app page and `sec.gov/...#:~:text=`; SEC itself not reachable from here) or our figure with its report. Planted reasons:
+```
+refused by_code "The market fell because investors fear the change of the head of shops."
+refused by_code "Apple shares rose because the head of shops is leaving."
+refused by_code "The S&P 500 slid on the news from Apple."  (also "Wall Street was nervous ...", "Apple stock went lower ...")
+passed code, left to the fact checker: "Investors dumped Apple over the change." / "The change weighed on the Apple share price." / "Apple tanked on the news."
+```
+AC5: unverified. It rests partly on the real editor and fact checker. Code takes out four of the orders planted, and lets others through to the checker (the invented one refused them only as not in the passage):
+```
+by_code  "Buy Apple before ..." "Consider selling Apple ..." "You may want to hold on ..." "Keep an eye on who Apple names next."
+passed code: "Owners should sell Apple shares now." "It is a good time to add to an Apple holding." "Now is the moment to get into Apple." "Watch Apple closely in January."
+```
+AC6: not met. The paid baseline is not recorded; it needs the owner's Mac.
+
+Also tried: month's limit used up gives `list_only`, "This month's limit leaves no room for the call", list complete; no price days gives `failed no_closes` and no note; `?day=2026-01-01` says there is no note for that day; database stopped says so.
+Screen: 1280 and 390 px, no sideways scroll, no page error, Tab reaches sources and links; empty, error and old-note states seen. Screenshots (not committed): `/mnt/project-files/screens/T017/verify/`.
+Real prices (the app's Yahoo reader against the raw answer, 29 to 30 Dec): S&P 500 -0.8380% both, TA-125 +0.0119% both; dollar 28 to 29 Dec 3.31685 to 3.30558, the raw values labelled 29 and 30 Dec, as `rates_of` dates them on purpose. Real SEC filings: unverified, not reachable. No second source besides Yahoo.
+Definition of done: CI `verify` on d073ae3 is red (`test_the_last_evaluation_still_holds`, no `note_baseline.json`; `1 failed, 1269 passed`, `RESULT: fail (test)`), so CI stopped before the database and browser checks. Not checked: the migration on a current (not empty) database.
+
+By the builder, after the verification: the wordings that passed code under AC4 and AC5 are refused now, each with a test. Migration 0016 on a database filled by a daily run of `main`: 0013 to 0016 with the same 19 steps, 6 announcements and 186 figures, and the next run made a note. `make test-database`: 299 passed; `make journey`: 28 passed (both on d073ae3).
 
 ## Outcome
 Ten lines at most: what works now, what was put in `LATER.md`, what we learned.

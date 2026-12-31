@@ -46,6 +46,9 @@ def problem(company: str, text: str, *passages: str) -> str | None:
         "The price of a Harbour Foods share fell after its chief executive left.",
         "The news sent Harbour Foods' shares higher.",
         "Its shares closed 3% lower.",
+        "Investors dumped Harbour Foods over the change.",
+        "The change weighed on the Harbour Foods share price.",
+        "Harbour Foods tanked on the news.",
     ],
 )
 def test_a_reason_for_a_market_move_needs_a_source_that_speaks_of_it(text: str) -> None:
@@ -71,6 +74,19 @@ def test_a_reason_for_a_market_move_needs_a_source_that_speaks_of_it(text: str) 
 )
 def test_the_company_s_own_market_is_no_market_move(text: str) -> None:
     assert not OF_A_MARKET.search(text)
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "Owners should sell their shares of Harbour Foods now.",
+        "It is a good time to add to a holding of Harbour Foods.",
+        "Now is the moment to get into Harbour Foods.",
+        "Watch Harbour Foods closely in January.",
+    ],
+)
+def test_the_reader_is_never_told_what_to_do(text: str) -> None:
+    assert problem("HARB", text, "P7") == "advice"
 
 
 def test_a_repurchase_in_the_source_is_no_move() -> None:
