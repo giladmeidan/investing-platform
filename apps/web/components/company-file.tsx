@@ -370,6 +370,7 @@ function SourceText({ source }: { source: Source }) {
             the {report.form} filed {day(report.filed_on)}
           </a>
         </span>
+        {source.calculated && <span className="block">{source.calculated}</span>}
       </p>
     );
   }

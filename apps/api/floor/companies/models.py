@@ -64,10 +64,11 @@ class Figure(Base):
     __tablename__ = "figures"
     __table_args__ = (
         CheckConstraint(
-            "measure IN ('sales', 'operating_profit', 'net_profit', 'operating_cash_flow')",
+            "measure IN ('sales', 'operating_profit', 'net_profit', 'operating_cash_flow',"
+            " 'profit_before_tax', 'other_income')",
             name="figures_measure",
         ),
-        CheckConstraint("span IN ('year', 'quarter')", name="figures_span"),
+        CheckConstraint("span IN ('year', 'quarter', 'to_date')", name="figures_span"),
         CheckConstraint("period_start < period_end", name="figures_period"),
         UniqueConstraint(
             *("report_id", "measure", "span", "period_start", "period_end", "currency", "value")

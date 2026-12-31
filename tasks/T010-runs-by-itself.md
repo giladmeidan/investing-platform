@@ -44,7 +44,7 @@ Notifications, a morning note, a choice of hours on the screen, traces to outsid
 Docker Desktop has to be running, or nothing runs. The Mac's clock jumps when it wakes. Read ADR-005 and `refresh.py`.
 
 ## Build log
-`apps/api/floor/daily/`: `plan.py` says when a run is due and which file is wanted, `work.py` does the steps in one thread of the API, `page.py` and `routes.py` serve the screen. Migration 0010 only adds three tables. Why it is built so: ADR-007.
+`apps/api/floor/daily/`: `plan.py` says when a run is due and which file is wanted, `work.py` does the steps in one thread of the API, `page.py` and `routes.py` serve the screen. Migration 0011 only adds three tables. Why it is built so: ADR-007.
 
 Choices:
 - Due at 04:00 UTC, a setting (`FLOOR_DAILY_HOUR_UTC`). By then the SEC has closed for the day, all year.

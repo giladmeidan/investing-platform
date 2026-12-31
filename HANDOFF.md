@@ -8,6 +8,8 @@ Phase 1 is finished: the owner ran its demo on 30 December 2026 and accepted it.
 
 The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. T006, the spending limit, is built and has made its one real call. T007 reads the text of the latest annual and quarterly report: the business, the risks and management's view, in numbered passages that open in the original. T008 writes a company file from it: press "Write the file" on a company. T009 adds the fact checker: a second model reads each sentence beside its passages, and what does not stand is corrected once or taken out. A file takes 2 to 3 minutes and 6 to 9 cents. Every number in the real files was right, but some sentences still leave out what matters: the list is under AC6 in `tasks/T009-fact-checker.md`. T010 runs all of it once a day, makes up for missed days once, and shows each run on Floor activity; first files wait for "Write the files" there. That was the last task of phase 2.
 
+T011 fills two gaps in the figures: the cash flow of second and third quarters, and the operating profit of a company that names none. Such a figure is marked "calculated" on the company's page and opens to the two it comes from.
+
 ## What a new session would get wrong
 
 - **A model is asked only through `asker` in `apps/api/floor/llm/ask.py`,** which reserves the highest cost first (ADR-006). A test fails for any other way.

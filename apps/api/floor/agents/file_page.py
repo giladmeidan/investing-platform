@@ -10,12 +10,13 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from floor.agents.material import LETTERS, MEASURES, amount, texts_of, used
+from floor.agents.material import LETTERS, MEASURES, PARTS, amount, texts_of, used
 from floor.agents.models import CompanyFile, Doing, FileFinding, FileSentence, FileSource
 from floor.agents.runs import SAID_OF_BUSY, WORDS, busy, can_go_on, is_running, last_run, why_not
 from floor.agents.shapes import SECTIONS, Finding, SecondFinding, Section
+from floor.calculations.figures import rest
 from floor.companies.models import Company, ReportPart, ReportPassage
-from floor.companies.page import ReportLink
+from floor.companies.page import ReportLink, near
 from floor.companies.text_page import finder_of, place_in
 from floor.companies.text_reading import Which, newest_reports
 from floor.core.settings import Settings
@@ -52,6 +53,7 @@ class FigureSource(BaseModel):
     kind: Literal["figure"] = "figure"
     name: str  # such as "Sales, 2025"
     shown: str
+    calculated: str | None  # what it gives together with the next one, when no report says it
     start: date
     end: date
     report: ReportLink
@@ -211,13 +213,50 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
             url=place_in(links[held.text_id].url, held.anchor, words),
         )
 
-    def source_of(source: FileSource) -> PassageSource | FigureSource:
+    def calculated_with(source: FileSource, others: list[FileSource]) -> str | None:
+        """How a figure that no report gives comes from this one and another beside it. The
+        shorter time is the longest that fits, as on the company's page."""
+        whole = source.figure
+        if whole is None:
+            return None
+        beside = [one.figure for one in others if one.figure]
+        if whole.measure == "profit_before_tax":
+            name = "Operating profit"
+            fitting = [
+                one
+                for one in beside
+                if (one.measure, one.span, one.label) == ("other_income", whole.span, whole.label)
+            ]
+        elif whole.span == "to_date":
+            name = "Operating cash flow"
+            fitting = [
+                one
+                for one in beside
+                if one.measure == whole.measure
+                and one.span != "year"
+                and near(one.period_start, whole.period_start)
+                and one.period_end < whole.period_end
+            ]
+        else:
+            return None
+        if not fitting:
+            return None
+        part = max(fitting, key=lambda one: one.period_end)
+        shown = [
+            amount(value, whole.currency)
+            for value in (rest(whole.value, part.value), whole.value, part.value)
+        ]
+        return f"{name}, {whole.label}, is calculated: {shown[0]} is {shown[1]} less {shown[2]}."
+
+    def source_of(source: FileSource, calculated: str | None) -> PassageSource | FigureSource:
         if source.figure:
             figure = source.figure
-            words = MEASURES[figure.measure]
+            words = (MEASURES | PARTS)[figure.measure]
+            since = "from the start of the year to the end of " if figure.span == "to_date" else ""
             return FigureSource(
-                name=f"{words[0].upper()}{words[1:]}, {figure.label}",
+                name=f"{words[0].upper()}{words[1:]}, {since}{figure.label}",
                 shown=amount(figure.value, figure.currency),
+                calculated=calculated,
                 start=figure.period_start,
                 end=figure.period_end,
                 report=ReportLink.model_validate(figure.report),
@@ -249,7 +288,7 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
             checked_by=by if file.checker else None,
             quotes=one.quotes,
             corrected=corrected.get(one.position),
-            sources=[source_of(each) for each in one.sources],
+            sources=[source_of(each, calculated_with(each, one.sources)) for each in one.sources],
         )
 
     return ShownFile(

@@ -21,7 +21,8 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 - **The SEC wants a contact in each request** and allows 10 requests a second (its page "Accessing EDGAR data", read on 30 December 2026). We send at most 4.
 - **The `fy` of a value is the year of the report, not of the value.** `sec_answers.py` works out the year's name from the reports about that year.
 - **Annual reports hold odd quarterly values,** such as a part of the last quarter's sales. Quarters come only from quarterly reports, so there is never a fourth one.
-- **Quarterly reports give cash flow since the start of the year,** so it is often missing after the first quarter.
+- **Quarterly reports give cash flow since the start of the year.** `companies/page.py` works out the second and third quarter, unless reports of different years counted the two times differently.
+- **Some companies name no operating profit** (seen at a large drug maker). Profit before tax without `NonoperatingIncomeExpense` is one only when nothing else, such as interest, stands between them. In 152 companies about 3 of 10 filings had something there, so `sec_answers.py` also wants sales without the costs to give the same amount.
 - **The same figure is sometimes rounded in a later report.** That is not a correction.
 - **A report's page has no structure that can be trusted.** The same item heading stands in the contents, on top of pages and in sentences. Tables are also used for layout, headings and page footers, one shown figure is often three cells, and a raised "2" beside a figure is a note. The rules are in `report_page.py`, `report_tables.py` and `report_parts.py`: try each change on many real reports, not only on the samples.
 - **Some companies write no item headings,** only a table that says on which pages the items are (seen at Intel, GE, ASML and BP). Their parts are "not found", and that is right.
