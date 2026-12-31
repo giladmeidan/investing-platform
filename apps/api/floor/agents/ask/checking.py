@@ -50,12 +50,21 @@ FORM = re.compile(
     r"(?:,? (?:Inc|Corp|Corporation|Co|Company|Ltd|Limited|plc|LLC|N\.?V|S\.?A|A/?S|AG|SE)\.?)+$",
     re.IGNORECASE,
 )
-YEAR_BEFORE = re.compile(
-    r"\byear (?:before|earlier)\b|\b(?:previous|prior) year\b|\bsame (?:period|quarter)\b", re.I
+# Words that say how far apart two figures are, in days.
+APART = (
+    (
+        re.compile(r"\byear (?:before|earlier|prior|ago)\b|\bsame (?:period|quarter)\b", re.I),
+        [range(350, 381)],
+    ),
+    (re.compile(r"\b(?:previous|prior)(?: \w+)? year\b", re.I), [range(350, 381)]),
+    (re.compile(r"\bquarter (?:before|earlier|prior|ago)\b", re.I), [range(80, 101)]),
+    (re.compile(r"\b(?:previous|prior)(?: \w+)? quarter\b", re.I), [range(80, 101)]),
+    (
+        re.compile(r"\b(?:before|earlier|previous|prior)\b", re.I),
+        [range(350, 381), range(80, 101)],
+    ),
 )
-QUARTER_BEFORE = re.compile(
-    r"\bquarter (?:before|earlier)\b|\b(?:previous|prior) quarter\b", re.IGNORECASE
-)
+SAYS = re.compile(r"\b(?:was|were|is|are|be|been|being|has|have|had|made)\b", re.IGNORECASE)
 
 
 class Checked(BaseModel):
@@ -124,9 +133,12 @@ def problem_of(one: Said, material: Material) -> Problem | None:
     for ticker, name in material.names.items():
         # Another company of the list may be named only when the passage itself names it, such as
         # a customer. Beside our own figures never.
-        if ticker != one.company and calls(text, ticker, name):
-            if HANDLE.search(text) or not calls(said, ticker, name):
-                return "wrong_name"
+        if ticker == one.company or not (called := names_of(ticker, name).search(text)):
+            continue
+        # A name can be a word too ("Target markets"). Then the passage has that word.
+        stands = re.search(rf"(?<!\w){re.escape(called[0])}(?!\w)", said, re.IGNORECASE)
+        if HANDLE.search(text) or not (stands or calls(said, ticker, name)):
+            return "wrong_name"
     if HANDLE.search(text):
         text = without_name(text, one.company, material.names[one.company])
     if problem := problem_with(text, one.passages, places, figures):
@@ -134,37 +146,40 @@ def problem_of(one: Said, material: Material) -> Problem | None:
     used = [figures[name] for name in HANDLE.findall(text)]
     if used and not is_next(text, used):
         return "wrong_period"
-    # No fact checker reads a sentence without a passage, so a direction needs a figure beside it.
+    # No fact checker reads a sentence without a passage, so whatever it says needs a figure of its
+    # own beside it.
     if not one.passages and any(
-        not HANDLE.search(part) and moves(part) for part in CLAUSES.split(text)
+        not HANDLE.search(part) and says(part) for part in CLAUSES.split(text)
     ):
         return "wrong_way"
     return None
 
 
-def moves(part: str) -> bool:
+def says(part: str) -> bool:
+    """ "But growth slowed" does. "Sales", before "and net profit were {F1} and {F2}", does not."""
     part = re.sub(r"\bsales growth\b", " ", part, flags=re.IGNORECASE)
-    return bool(UP.search(part) or DOWN.search(part))
+    return bool(SAYS.search(part) or UP.search(part) or DOWN.search(part))
 
 
 def is_next(text: str, used: Sequence[Figure]) -> bool:
     """ "The year before" and "the quarter before": figures of one measure follow each other so."""
-    for words, days in ((YEAR_BEFORE, range(350, 381)), (QUARTER_BEFORE, range(80, 101))):
+    for words, spans in APART:
         if not words.search(text):
             continue
         for measure in {one.measure for one in used}:
             ends = sorted({date.fromisoformat(one.end) for one in used if one.measure == measure})
-            if any((later - earlier).days not in days for earlier, later in pairwise(ends)):
-                return False
+            for earlier, later in pairwise(ends):
+                if not any((later - earlier).days in span for span in spans):
+                    return False
     return True
 
 
 def names_of(ticker: str, name: str) -> re.Pattern[str]:
     """A ticker counts only as it is written, because some are words ("ON", "NET"). A name counts
-    in capitals or not, but begins with one."""
+    in capitals or not, but begins with one, unless it is written small itself, as "eBay"."""
     names = sorted({name, FORM.sub("", name)}, key=len, reverse=True)
     either = "|".join(re.escape(one) for one in names)
-    return re.compile(rf"(?<!\w)(?:{re.escape(ticker)}|(?=[^a-z])(?i:{either}))(?!\w)")
+    return re.compile(rf"(?<!\w)(?:{re.escape(ticker)}|{either}|(?=[^a-z])(?i:{either}))(?!\w)")
 
 
 def calls(text: str, ticker: str, name: str) -> bool:
@@ -197,7 +212,7 @@ def not_found(said: Sequence[str], asked: str) -> list[str]:
 
 
 def stems_of(text: str) -> set[str]:
-    words = re.findall(r"\w+(?:['\u2019]s)?", text.casefold())
+    words = re.findall(r"\w+(?:[.,]\d+)*(?:['\u2019]s)?", text.casefold())
     return {re.sub(r"(?:['\u2019]s|ing|ed|es|s|e)$", "", one) for one in words if one not in GLUE}
 
 

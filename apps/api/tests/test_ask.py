@@ -37,7 +37,7 @@ MATERIAL = Material(
     passages={
         "P1": passage("LAMP", "In 2025 China brought in 12% of net sales."),
         "P2": passage("PUMP", "We have 9 plants in Chile."),
-        "P3": passage("LAMP", "Galil Pumps bought 9 lamps from us."),
+        "P3": passage("LAMP", "Galil Pumps bought a set of 9 lamps from us."),
     },
     figures={
         **{"F1": figure("100", 2025), "F2": figure("80", 2024), "F3": figure("642", 2025)},
@@ -73,7 +73,18 @@ def said(company: str, text: str, *passages: str, side: Any = "none") -> Said:
             said("LAMP", "The company's sales were {F1}, up from {F4} the year before."),
             "wrong_period",
         ),
+        *(
+            (
+                said("LAMP", f"The company's sales were {{F1}}, up from {{F4}} {then}."),
+                "wrong_period",
+            )
+            for then in ("the year prior", "in the prior period", "in the previous full year")
+        ),
         (said("LAMP", "The company's sales were {F1}, but growth slowed."), "wrong_way"),
+        (
+            said("LAMP", "The company's sales were {F1}, and sales were the same as before."),
+            "wrong_way",
+        ),
         (said("LAMP", "The company's sales were {F1}, and it is on the rise."), "wrong_way"),
         (said("LAMP", "The shares are a bargain, as China brought in 12%.", "P1"), "advice"),
     ],
@@ -112,6 +123,11 @@ def test_a_ticker_that_is_a_word_and_a_short_name() -> None:
     assert calls("NET said so.", "NET", "Cloud Net Inc.")
     assert calls("Cloud Net said so.", "NET", "Cloud Net Inc.")
     assert not calls("The target was missed.", "TGT", "Target Corp")
+    assert calls("eBay said so.", "EBAY", "eBay Inc.")
+    names = {**MATERIAL.names, "A": "China Lamps Corp"}
+    material = Material(names, MATERIAL.passages, MATERIAL.figures, MATERIAL.figure_of)
+    assert problem_of(said("PUMP", "A plant is in Chile.", "P2"), material) == "wrong_name"
+    assert problem_of(said("LAMP", "A part of the 9 lamps is sold.", "P3"), material) is None
 
 
 def test_the_note_on_what_is_missing_holds_only_words_of_the_question() -> None:

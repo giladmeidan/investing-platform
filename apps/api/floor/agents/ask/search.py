@@ -113,9 +113,7 @@ def material_for(
             searched += ["the figures of its accounts"] if figures else []
         material.searched.append(f"{company.name}: {', '.join(searched) or 'nothing is stored'}")
         if not searched:
-            material.empty.append(
-                f"{company.name}. Nothing of its reports or figures is stored yet."
-            )
+            material.empty.append(f"{company.name}. No text of its reports is stored yet.")
         if no_room:
             count = "1 passage" if no_room == 1 else f"{no_room} passages"
             material.unread.append(

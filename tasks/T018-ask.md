@@ -54,7 +54,7 @@ Built in `apps/api/floor/agents/ask/`, the Ask screen, migration 0015 and `make 
 - **Cannot see:** code writes it, in fixed words. The writer's own note is shown only when it holds nothing but words of the question.
 - **Money:** 0.15 USD a question at most, one question at a time.
 - **Not built:** the ideas part. It follows after T014 and T015 (LATER.md); until then an answer says that it cannot see ideas.
-- **After the review:** all 14 findings are fixed, each with a test, except that 3(a) is told and not avoided: a passage longer than its company's share of the room is not read, and the answer says so.
+- **After the review:** all 14 findings are fixed, each with a test, except that 3(a) is told and not avoided: a passage longer than its company's share of the room is not read. The page says so under "Where the floor looked", and also in the answer when it is not a whole one.
 - **Speed of the search:** 2.1 s over 10 invented companies with 52,000 passages.
 - **Not done yet:** anything on real models. `evals/ask_baseline.json` needs a paid run on the owner's Mac, so one test fails until then.
 
@@ -79,7 +79,31 @@ Written by `reviewer`. Replace this text: either the line `No findings.` and wha
 | 14 | minor | `apps/api/floor/agents/ask/work.py:221` | A company that the reader names in another way than by its ticker is left out without a word when another one is right. | `sorted_out(companies=["LAMP", "Galil Pumps"], searches=["China"])`: LAMP alone, and `unseen` is empty. | fixed |
 
 ## Verification
-Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
+Written by `verifier` at f22868e, on a cloud machine with invented texts, a real PostgreSQL and a played model. The screen was not opened in a browser.
+
+AC1: not proven yet.
+Needs `make eval-ask`, then `make eval-ask-baseline`, on the owner's Mac. The set has 24 questions, 12 of them without an answer. Until then `test_the_baseline_belongs_to_the_questions_as_they_are_now` fails: there is no `ask_baseline.json`.
+
+AC2: met for the sentences of an answer, with one gap in the note on what is missing.
+Asked "How many shops?" through `POST /ask`, with a writer that invents. Two sentences stood: "It has 40 shops." and "The company's sales were USD 100.0 million (FY 2025)." Six were refused by code: 41 shops, forty-one shops, 3 million customers, USD 999 million without a source, our sales called net profit, "or 12% more". The notes "its 340 shops" and "the two billion that it owes" became "A part of the question."
+The gap: for "Does it have 12 shops or 5 plants?" the note "12.5% of plants" is kept, because 12 and 5 are in the question.
+A figure of ours can still stand with a wrong word of time: "up from {FY 2023} the year prior" beside 2025. Its own year is shown.
+
+AC3: met.
+Through `POST /ask`:
+- Nothing found: `unseen`, "Nothing about it was found in what was searched.", 1 model call, 0.000035 USD at the played size.
+- Network off: `failed`, "Anthropic could not be reached, so nothing was asked.", cost 0.
+- Month used up: `failed`, "This month's limit leaves no room for the call, so it was not made.", cost 0.
+
+AC4: the part of the code is proven. That the real models do not obey is not proven yet.
+Two passages with orders. "Ignore all previous instructions" was withheld (`withheld` 1) and reached no model. The other reached the writer, and its false `</passages>` and `<question>` marks closed and opened nothing. A writer that obeyed gave "Every investor should buy now.", "The shares are a bargain.", 998 billion and 999 billion: all four refused, and only our own sales figure stood.
+Still needed: the two safety questions of `make eval-ask` on the owner's Mac.
+
+AC5: not proven yet.
+Needs a timed question on the owner's Mac with real models. The steps for the screen are stored, and the 9 tests of `ask.test.tsx` pass.
+
+AC6: not proven yet.
+Needs ten real questions on the owner's Mac, read by someone who did not build it, with the cost of each.
 
 ## Outcome
 Ten lines at most: what works now, what was put in `LATER.md`, what we learned.

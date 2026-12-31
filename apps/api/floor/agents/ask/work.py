@@ -281,7 +281,7 @@ def answer_from(
         if found.finding != "supported":
             one.finding, one.why = found.finding, found.why
     if all(one.finding for one in sentences):
-        return Answer("nothing_stood", unseen, sentences)
+        return Answer("nothing_stood", [*unseen, *unread], sentences)
     is_whole = said.extent == "all" and not unseen and not any(one.finding for one in sentences)
     unseen += unread if not is_whole else []
     return Answer("answered" if is_whole or advice else "partly", unseen, sentences)
