@@ -194,7 +194,7 @@ test("a file that no checker read never says that it was checked", () => {
   const old = { ...file, checker: null };
   const shown = words(<FileText page={page} file={old} />);
   expect(shown).toContain("Not fact-checked.");
-  expect(shown).not.toMatch(/Fact-checked by AI|checked with/);
+  expect(shown).not.toMatch(/Fact-checked by AI|checked with|before that/);
   expect(words(<FilePanel page={{ ...page, file: old }} />)).toContain(
     ", not fact-checked",
   );

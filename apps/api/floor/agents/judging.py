@@ -217,6 +217,8 @@ def settled(
         if stands and new.sentence:
             standing.add(new.sentence.text)
             kept.append(Kept(sentence=new.sentence, quotes=quotes))
+            if new.sentence.text == sentence.text:
+                continue  # nobody had judged it the first time, so nothing was corrected
         out.append(
             Refused(
                 sentence=sentence,

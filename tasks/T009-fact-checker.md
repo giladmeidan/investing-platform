@@ -60,6 +60,8 @@ The marks (`evals/checks.yaml`): 85 sentences, 28 true, 13 with a wrong number a
 
 After the review, of finding 8: two small words no longer decide, and a lost minus is seen. A quote may still run from one table row into the next, because those words do stand there in that order.
 
+After the verification: a sentence that only had to be asked about again no longer counts as corrected, and an old file no longer says "before that". The bounds of a quote (`judging.py`) are constants on purpose, like those in `checks.py`: they are part of the check, not something to tune on one machine.
+
 Not done yet: the real marks, the new baseline and the real files. They cost money and wait for the owner's yes. Until then the gate fails on the baseline, as it should.
 
 ## Review
@@ -75,7 +77,28 @@ Not done yet: the real marks, the new baseline and the real files. They cost mon
 | 8 | minor | apps/api/floor/agents/judging.py:83 (`stands_in`) | The quote check is easy to pass with words that decide nothing: two filler words count, a quote may run from one table row into the next, and a lost minus sign is not seen. | All True: `["of the"]` in "One of the shops closed.", `["2024 Europe"]` in the table above, `["5% growth in sales"]` in "We saw -5% growth in sales." | fixed |
 
 ## Verification
-Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
+31 Dec, cloud machine, no paid calls. Throw-away stack (`scripts/test_stack.sh verify "api web"`, ports 55459/8129/3129), the real app and database, a planted model of my own over HTTP (`ANTHROPIC_URL`). Screens: `/mnt/project-files/screens/T009/verifier/`.
+
+AC1: unverified: waits for the paid run on the owner's Mac
+
+AC2: met. `POST /companies/AAPL/file`; invented quote, quote of another passage, altered word and one-word quote, each with "supported":
+`REMOVED Telephones are how the company earns. | no_quote` · `The company sells invented telephones to people. ... was: It sells telephones that it invented. [no_quote]`
+`judged()` with my cases: changed number, `$1` for `$1.4`, `...` in the middle, lost "not", lost minus, words only above a table: all `no_quote`; true quotes: `supported`.
+
+AC3: met. Checker always says no, corrector always writes a new sentence, over a good file:
+`run failed A part had no sentence left after the checks ... versions [2, 1]` · `25 paid calls {'reader': 3, 'writer': 1, 'checker': 20, 'corrector': 1}` (10 old, 10 new; the same 10 s later).
+
+AC4: met. Connection cut at checker call 4 and 12: `run failed The answer did not arrive ... goes_on True`, no new version.
+`kill -9` of the API while checker call 3 and 12 were unanswered: `ledger|open|1`, `run interrupted None goes_on True checking 6/14` (and `16/19`), no new version; "Go on" then `run done`, one call asked again.
+A file made by T008's own code (database at 0007, then upgraded to 0008): `checker None checked_by {None}`; company and file page at 1280 and 390 say "not fact-checked" / "Not fact-checked.", also as `?version=1` beside a checked one.
+
+AC5: unverified: waits for the paid run on the owner's Mac
+
+AC6: unverified: waits for the paid run on the owner's Mac
+
+Goal (page): met. "compared 10 sentences ... 3 stood as written, 3 were corrected, and 4 were taken out"; each with reason, quote, source. No sideways scroll at 390; keyboard opens "Corrected" and "4 were". No key, API dead and database stopped are each said on the page. A second press while writing: `It is being written already.` `make eval` unverified (paid).
+Small, seen: (a) a sentence re-asked for a bad quote and passed unchanged shows "Corrected", "First it said:" the same words, and counts as corrected; (b) an unchecked file says "left out before that", with no checker before it.
+Done list, not met: `verify` on d44d19c is red (`test_the_baseline_belongs_to_the_questions_as_they_are_now`, `RESULT: fail (test)`), so CI ran nothing after that stage; no evaluation against a new baseline; Outcome empty; quote limits (`MOST_QUOTES`, `LEAST_CHARACTERS`, `MOST_WHY`) are constants, not settings. Documents: not checked.
 
 ## Outcome
 Ten lines at most: what works now, what was put in `LATER.md`, what we learned.

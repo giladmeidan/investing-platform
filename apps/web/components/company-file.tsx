@@ -145,7 +145,7 @@ export function FileText({ page, file }: { page: FilePage; file: CompanyFile }) 
         <p className="text-dim">
           {file.left_out === 0
             ? "The check by code left no sentence out."
-            : `${sentences(file.left_out)} ${file.left_out === 1 ? "was" : "were"} left out before that, because code could not match a source, number, period or wording, or found advice in them.`}
+            : `${sentences(file.left_out)} ${file.left_out === 1 ? "was" : "were"} left out${file.checker ? " before that" : ""}, because code could not match a source, number, period or wording, or found advice in them.`}
         </p>
       </div>
       {file.sections.map((section) => (

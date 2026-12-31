@@ -155,6 +155,14 @@ def test_what_stands_and_what_does_not() -> None:
     assert len(kept) == 1 and [each.kept_as for each in out] == [None, None]
 
 
+def test_a_sentence_that_only_needed_asking_again_was_not_corrected() -> None:
+    old = [one("It has 40 shops.", "A1")]
+    lost = Judged(finding="no_quote", why="", quotes=[])
+    answer = Rewritten(sentences=[Rewrite(id="S1", text="It has 40 shops.", passages=["A1"])])
+    kept, out = settled(old, [lost], second_tries(answer, old, [(0, lost)], PLAN, GIVEN), [YES])
+    assert (len(kept), out) == (1, [])
+
+
 def test_the_same_sentence_does_not_stand_twice() -> None:
     old = [one("It has 40 shops.", "A1"), one("It is great.", "A1")]
     answer = Rewritten(sentences=[Rewrite(id="S2", text="It has 40 shops.", passages=["A1"])])
