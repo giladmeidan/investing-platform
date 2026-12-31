@@ -34,6 +34,7 @@ Approved 30 December 2026. The rules, the checked facts and the cost estimate ar
 | T007 Report text | Read a report's main parts inside the app, without AI | Full |
 | T008 The first company file | Press "Write the file" and read it, each sentence with its source | Full |
 | T009 The fact checker | See what was corrected or taken out, and how many planted mistakes were caught | Full |
+| T011 The missing company figures | See the cash flow of each quarter, and an operating profit that no report names | Full |
 | T010 The floor runs by itself | See what was caught up after the Mac slept, and what it cost | Full |
 
 **Exit criteria**

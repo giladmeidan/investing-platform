@@ -26,6 +26,7 @@ import {
   digitsFor,
   inFull,
   inMillions,
+  partName,
   MEASURES,
   percent,
   type Period,
@@ -176,13 +177,16 @@ function Figures({ company }: { company: Company }) {
           <Table title="Financial years" periods={years}>
             &quot;Not found&quot; means that the company gave no such figure under a name
             this app knows. &quot;Not comparable&quot; means that later reports restated
-            only one of the two figures.
+            only one of the two figures. A figure marked &quot;calculated&quot; is not in
+            the reports itself: below it are the two that it comes from, each with its
+            report.
           </Table>
           {quarters.length > 0 ? (
             <Table title="Quarters" periods={quarters}>
               Companies do not report the fourth quarter by itself, so it is not here.
-              Many give cash flow only since the start of the year, so it is missing after
-              the first quarter. Growth is against the same quarter a year before.
+              Many give cash flow only since the start of the year. For the second and
+              third quarter this app then takes away the months before. Growth is against
+              the same quarter a year before.
             </Table>
           ) : (
             <Note>
@@ -363,6 +367,7 @@ function Shown(props: {
 }) {
   const { value, digits, many } = props;
   if (!value) return <Missing>not found</Missing>;
+  if (value.calculated_from.length > 0) return <Worked {...props} value={value} />;
   const { report } = value;
   return (
     <>
@@ -380,6 +385,43 @@ function Shown(props: {
         <span
           className="block font-sans text-xs text-accent"
           title="An earlier report gave another value"
+        >
+          corrected
+        </span>
+      )}
+    </>
+  );
+}
+
+/** A value that no report gives: what it is calculated from opens instead. */
+function Worked(props: { value: Value; digits: number; many: boolean }) {
+  const { value, digits, many } = props;
+  return (
+    <>
+      {many && `${value.currency} `}
+      {inMillions(value.value, digits)}
+      <details className="ml-auto font-sans text-xs text-dim max-sm:w-32 max-sm:whitespace-normal">
+        <summary className="cursor-pointer">calculated</summary>
+        {value.calculated_from.map((part, at) => (
+          <span key={part.id} className="block">
+            {at > 0 && "less "}
+            {partName(part)}{" "}
+            <a
+              href={part.report.url}
+              target="_blank"
+              rel="noreferrer"
+              title={`From the ${part.report.form} of ${day(part.report.filed_on)}`}
+              className="font-mono text-ink underline decoration-faint underline-offset-4 hover:decoration-accent"
+            >
+              {inMillions(part.value, digits)}
+            </a>
+          </span>
+        ))}
+      </details>
+      {value.corrected && (
+        <span
+          className="block font-sans text-xs text-accent"
+          title="An earlier report gave another value for a part of it"
         >
           corrected
         </span>

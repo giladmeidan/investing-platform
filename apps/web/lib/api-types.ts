@@ -419,6 +419,8 @@ export interface components {
       name: string;
       /** Shown */
       shown: string;
+      /** Calculated */
+      calculated: string | null;
       /**
        * Start
        * Format: date
@@ -543,6 +545,38 @@ export interface components {
     NewsRefreshed: {
       /** Problem */
       problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
+    };
+    /**
+     * Part
+     * @description A stored figure that one of ours is calculated from.
+     */
+    Part: {
+      /** Id */
+      id: number;
+      /**
+       * Measure
+       * @enum {string}
+       */
+      measure:
+        | "sales"
+        | "operating_profit"
+        | "net_profit"
+        | "operating_cash_flow"
+        | "profit_before_tax"
+        | "other_income";
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      /** Value */
+      value: string;
+      report: components["schemas"]["ReportLink"];
     };
     /** PassageSource */
     PassageSource: {
@@ -947,8 +981,8 @@ export interface components {
     };
     /** Value */
     Value: {
-      /** Id */
-      id: number;
+      /** Ids */
+      ids: number[];
       /** Value */
       value: string;
       /** Currency */
@@ -966,6 +1000,11 @@ export interface components {
       stated_until: string;
       /** Corrected */
       corrected: boolean;
+      /**
+       * Calculated From
+       * @default []
+       */
+      calculated_from: components["schemas"]["Part"][];
     };
     /** Version */
     Version: {

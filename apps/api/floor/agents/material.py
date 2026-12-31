@@ -31,6 +31,8 @@ MEASURES = {
     "net_profit": "net profit",
     "operating_cash_flow": "operating cash flow",
 }
+# Figures that ours can be calculated from. No model gets them, but the owner can open them.
+PARTS = {"profit_before_tax": "profit before tax", "other_income": "other income and expenses"}
 LEADS_TO = 3  # so many passages above a table can say what it is in
 YEARS = 3  # of figures of ours that the writer gets
 
@@ -227,7 +229,7 @@ def figures_in(period: Period, all_periods: list[Period]) -> list[Figure]:
                     shown=shown,
                     value=str(value.value),
                     end=end,
-                    figures=[value.id],
+                    figures=value.ids,
                 )
             )
     before = year_before(period, all_periods)
@@ -239,7 +241,7 @@ def figures_in(period: Period, all_periods: list[Period]) -> list[Figure]:
                 f"({name} against {name_of(before)})",
                 value=str(period.sales_growth.value),
                 end=end,
-                figures=[period.sales.id, before.sales.id],
+                figures=period.sales.ids + before.sales.ids,
             )
         )
     if period.operating_margin.value is not None and period.sales and period.operating_profit:
@@ -249,7 +251,7 @@ def figures_in(period: Period, all_periods: list[Period]) -> list[Figure]:
                 shown=f"{percent(period.operating_margin.value)} ({name})",
                 value=str(period.operating_margin.value),
                 end=end,
-                figures=[period.operating_profit.id, period.sales.id],
+                figures=period.operating_profit.ids + period.sales.ids,
             )
         )
     return found

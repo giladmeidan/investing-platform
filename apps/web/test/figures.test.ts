@@ -5,19 +5,21 @@ import {
   digitsFor,
   inFull,
   inMillions,
+  partName,
   percent,
   type Period,
   type Value,
 } from "../lib/figures";
 
 const value = (text: string): Value => ({
-  id: 1,
+  ids: [1],
   value: text,
   currency: "USD",
   read_at: "2026-01-01T00:00:00Z",
   report: { form: "10-K", filed_on: "2026-01-01", period_end: null, url: "https://x" },
   stated_until: "2026-01-01",
   corrected: false,
+  calculated_from: [],
 });
 
 const period = (sales: string): Period => ({
@@ -60,4 +62,18 @@ test("an axis has round steps and holds zero and every value", () => {
   expect(axis([-293, 4812])).toEqual([-2000, 0, 2000, 4000, 6000]);
   expect(axis([-5, -80])).toEqual([-100, -80, -60, -40, -20, 0].slice(1));
   expect(axis([0])).toEqual([0]);
+});
+
+test("a calculated figure names its two parts", () => {
+  const part = (measure: "operating_cash_flow" | "other_income", end: string) => ({
+    ...{ id: 1, measure, start: "2025-09-28", end, value: "1" },
+    report: value("1").report,
+  });
+  expect(partName(part("operating_cash_flow", "2026-06-27"))).toBe(
+    "9 months to 27 Jun 2026",
+  );
+  expect(partName(part("operating_cash_flow", "2025-12-27"))).toBe(
+    "3 months to 27 Dec 2025",
+  );
+  expect(partName(part("other_income", "2026-06-27"))).toBe("other income");
 });

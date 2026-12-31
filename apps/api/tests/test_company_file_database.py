@@ -43,6 +43,7 @@ from floor.sources.company_reports import (
     Reading,
     Report,
     ReportText,
+    Span,
 )
 from floor.sources.report_parts import RULES
 from tests.llm_answers import Network, claude, message
@@ -341,6 +342,57 @@ def test_a_file_from_the_button_to_its_sources(client: TestClient, player: Playe
     # Four questions to the reader, one to the writer, and four to the fact checker, for the
     # sentences with a passage: 100 tokens in and 50 out each.
     assert Decimal(file["cost"]) == Decimal("0.00098") == Decimal(after["run"]["cost"])
+
+
+def test_a_calculated_figure_says_what_it_comes_from(
+    client: TestClient, player: Player, reports: Reports
+) -> None:
+    def in_2026(measure: Measure, span: Span, months: tuple[int, int], value: int) -> Figure:
+        ends = {3: date(2026, 3, 31), 6: date(2026, 6, 30)}
+        first, last = months
+        return dataclasses.replace(
+            figure(measure, 2026, value),
+            span=span,
+            label=f"Q{last // 3} 2026",
+            start=date(2026, first, 1),
+            end=ends[last],
+            report=QUARTER,
+        )
+
+    reports.figures += (
+        figure("profit_before_tax", 2025, 35),
+        figure("other_income", 2025, -5),
+        in_2026("sales", "quarter", (4, 6), 30),
+        in_2026("operating_cash_flow", "quarter", (1, 3), 5),
+        in_2026("operating_cash_flow", "to_date", (1, 6), 12),
+    )
+    refresh(client)
+    player.written = GOOD | {
+        "changes": [
+            sentence("Operating profit was {F2}."),
+            sentence("Operating cash flow was {F7}."),
+        ]
+    }
+    file = write(client)["file"]
+    profit, cash = file["sections"][2]["sentences"]
+    assert profit["text"] == "Operating profit was USD 40.0 million (FY 2025)."
+    assert [(one["name"], one["calculated"]) for one in profit["sources"]] == [
+        (
+            "Profit before tax, 2025",
+            "Operating profit, 2025, is calculated: "
+            "USD 40.0 million is USD 35.0 million less USD \u22125.0 million.",
+        ),
+        ("Other income and expenses, 2025", None),
+    ]
+    assert cash["text"] == "Operating cash flow was USD 7.0 million (Q2 FY 2026)."
+    assert [(one["name"], one["calculated"]) for one in cash["sources"]] == [
+        (
+            "Operating cash flow, from the start of the year to the end of Q2 2026",
+            "Operating cash flow, Q2 2026, is calculated: "
+            "USD 7.0 million is USD 12.0 million less USD 5.0 million.",
+        ),
+        ("Operating cash flow, Q1 2026", None),
+    ]
 
 
 def test_planted_mistakes_are_left_out_and_counted(client: TestClient, player: Player) -> None:
