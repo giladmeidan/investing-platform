@@ -39,11 +39,10 @@ as before or better.
 sales or margins that do not fall.
 
 Not worth it:
-- Routine: votes at a meeting, dates of a presentation, a director who comes or goes, a \
-dividend as always, new debt that takes the place of old, papers without content.
+- What every company files in any year, and what is small beside its sales.
 - A price that only moved, with nothing beside it that makes it a reason to buy.
 - News that plainly speaks against owning the share, with nothing that speaks for it.
-- Something of last year that is only told again.
+- Words without anything new in them.
 
 In many weeks nothing is worth it, and then an empty list is the right answer. Never choose one \
 only because there is room.

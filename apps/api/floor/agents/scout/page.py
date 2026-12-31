@@ -15,7 +15,7 @@ from floor.agents.ideas.page import IdeaRow, row_of
 from floor.agents.ideas.runs import WORDS
 from floor.agents.scout.models import ScoutCompany, ScoutLook
 from floor.agents.scout.shapes import Noted
-from floor.agents.scout.work import Kind, Outcome, has_room, picks_of, week_of
+from floor.agents.scout.work import Kind, Outcome, end_of, has_room, picks_of, week_of
 from floor.core.settings import Settings
 from floor.llm.ledger import cost_of_run, spent_in_month
 
@@ -75,11 +75,11 @@ def scout_page_of(session: Session, settings: Settings, now: datetime) -> ScoutP
         spent=spent_in_month(session, "run", now),
         one_idea=settings.ai_one_run_usd,
         stopped=not has_room(session, settings, now),
-        looks=[shown(session, one, week_of(today)) for one in looks],
+        looks=[shown(session, settings, one, week_of(today)) for one in looks],
     )
 
 
-def shown(session: Session, look: ScoutLook, week: date) -> ShownLook:
+def shown(session: Session, settings: Settings, look: ScoutLook, week: date) -> ShownLook:
     order = {"chosen": 0, "passed_over": 1, "open_idea": 2, "not_now": 3, "nothing_new": 4}
     companies = sorted(look.companies, key=lambda one: (order[one.state], one.rank or 0))
     return ShownLook(
@@ -92,23 +92,32 @@ def shown(session: Session, look: ScoutLook, week: date) -> ShownLook:
         answered_by=look.answered_by,
         scout=look.scout,
         cost=cost_of_run(session, look.run_id) if look.run_id else Decimal(0),
-        companies=[company_of(session, look, one, look.week == week) for one in companies],
+        companies=[
+            company_of(session, look, one, look.week == week, end_of(look.week, settings))
+            for one in companies
+        ],
     )
 
 
 def company_of(
-    session: Session, look: ScoutLook, one: ScoutCompany, this_week: bool
+    session: Session, look: ScoutLook, one: ScoutCompany, this_week: bool, until: datetime
 ) -> SeenCompany:
+    """What began after its week, `until`, did not come of this choice."""
     idea, said = None, ""
     if one.state == "chosen":
         idea = session.scalars(
             select(Idea)
-            .where(Idea.company_id == one.company_id, Idea.made_at > look.made_at)
+            .join(IdeaRun, IdeaRun.id == Idea.run_id)
+            .where(
+                Idea.company_id == one.company_id,
+                Idea.made_at > look.made_at,
+                IdeaRun.started_at < until,
+            )
             .order_by(Idea.id)
             .limit(1)
         ).first()
         if idea is None:
-            said = how_it_stands(session, look, one, this_week)
+            said = how_it_stands(session, look, one, this_week, until)
     facts = [Noted.model_validate(fact) for fact in one.facts]
     return SeenCompany(
         ticker=one.company.ticker,
@@ -124,10 +133,16 @@ def company_of(
     )
 
 
-def how_it_stands(session: Session, look: ScoutLook, one: ScoutCompany, this_week: bool) -> str:
+def how_it_stands(
+    session: Session, look: ScoutLook, one: ScoutCompany, this_week: bool, until: datetime
+) -> str:
     run = session.scalars(
         select(IdeaRun)
-        .where(IdeaRun.company_id == one.company_id, IdeaRun.started_at > look.made_at)
+        .where(
+            IdeaRun.company_id == one.company_id,
+            IdeaRun.started_at > look.made_at,
+            IdeaRun.started_at < until,
+        )
         .order_by(IdeaRun.started_at.desc())
         .limit(1)
     ).first()

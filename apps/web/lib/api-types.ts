@@ -1943,7 +1943,7 @@ export interface components {
        * Outcome
        * @enum {string}
        */
-      outcome: "quiet" | "nobody" | "none" | "chosen";
+      outcome: "quiet" | "unread" | "nobody" | "none" | "chosen";
       /** Refused */
       refused: number;
       /** Answered By */

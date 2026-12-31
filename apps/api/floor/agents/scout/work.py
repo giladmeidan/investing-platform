@@ -10,7 +10,7 @@ from __future__ import annotations
 import logging
 from collections.abc import Callable, Collection, Mapping, Sequence
 from dataclasses import dataclass
-from datetime import date, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from typing import Any, Literal, Protocol
 
 from sqlalchemy import Engine, func, select
@@ -23,7 +23,7 @@ from floor.agents.ideas.shapes import Item
 from floor.agents.prompts import CHECKER
 from floor.agents.scout.checking import picked
 from floor.agents.scout.models import ScoutCompany, ScoutLook
-from floor.agents.scout.news import News, news_of
+from floor.agents.scout.news import News, news_of, not_read
 from floor.agents.scout.prompts import SCOUT, VERSION, question_for_scout
 from floor.agents.scout.shapes import Offered, Picked
 from floor.companies import store
@@ -38,7 +38,7 @@ log = logging.getLogger("floor.agents")
 
 SATURDAY = 5
 Kind = Literal["weekly", "between"]
-Outcome = Literal["quiet", "nobody", "none", "chosen"]
+Outcome = Literal["quiet", "unread", "nobody", "none", "chosen"]
 # used_up: the week has no idea left. nothing_large: no reason to look between two Saturdays.
 # floor_limit: the month has reached the limit of the floor's own search.
 Said = Outcome | Literal["used_up", "nothing_large", "floor_limit"]
@@ -59,12 +59,27 @@ class Seen:
     why: str = ""
 
 
+@dataclass
+class Rules:
+    """Whom the floor leaves alone."""
+
+    open_ideas: Collection[int]
+    taken: Collection[int]  # chosen this week
+    settings: Settings
+    today: date
+
+
 # --- The week
 
 
 def week_of(day: date) -> date:
     """The Saturday with which its week began."""
     return day - timedelta(days=(day.weekday() - SATURDAY) % 7)
+
+
+def end_of(week: date, settings: Settings) -> datetime:
+    """When the first run of the next week is due."""
+    return datetime.combine(week + timedelta(days=7), time(settings.daily_hour_utc), UTC)
 
 
 def picks_of(session: Session, week: date) -> list[tuple[ScoutLook, ScoutCompany]]:
@@ -119,29 +134,33 @@ def look(
     week: date,
     open_ideas: Collection[int],
     reasons: Mapping[str, int],
+    unread: Mapping[int, Sequence[str]],
     begins: Callable[[str], None],
 ) -> Said:
-    """What came of it. A look is stored, unless there was no reason for one. `begins` is told the
-    id of the AI calls before the first one. A question that fails raises, and nothing is stored."""
+    """What came of it. `unread` says of each company what could not be read just now. A look is
+    stored, unless there was no reason for one. `begins` is told the id of the AI calls before the
+    first one. A question that fails raises, and nothing is stored."""
     # The companies are read again after the question, when this session is closed.
     with Session(engine, expire_on_commit=False) as session, session.begin():
-        left = settings.scout_ideas - len(picks_of(session, week))
+        taken = {one.company_id for _, one in picks_of(session, week)}
+        left = settings.scout_ideas - len(taken)
         kind = kind_of(session, week)
         if left <= 0:
             return "used_up"
         companies = store.shown(session)
         since = seen_until(session, companies, kind, now, settings)
-        news = news_of(session, companies, since, now.date(), settings)
+        news = news_of(session, companies, since, now.date(), settings, unread)
         if kind == "between":
             news = [one for one in news if one.is_large]
             if not news:
                 return "nothing_large"
         if not any(one.is_new for one in news):
-            store_look(session, week, kind, since, now, "quiet", sorted_out(session, news, None))
-            return "quiet"
+            quiet: Outcome = "unread" if any(one.unread for one in news) else "quiet"
+            store_look(session, week, kind, since, now, quiet, sorted_out(session, news))
+            return quiet
         if problem := off_because(settings):
             raise AiError(problem)
-        seen = sorted_out(session, news, (open_ideas, settings, now.date()))
+        seen = sorted_out(session, news, Rules(open_ideas, taken, settings, now.date()))
         offered = [offer_of(one.news) for one in seen if one.state == "passed_over"]
         if not offered:
             # On Saturday the owner reads why. On another day the next run finds them again.
@@ -171,19 +190,21 @@ def kind_of(session: Session, week: date) -> Kind:
     return "weekly" if session.scalars(found).first() is None else "between"
 
 
-def sorted_out(
-    session: Session,
-    news: Sequence[News],
-    by: tuple[Collection[int], Settings, date] | None,
-) -> list[Seen]:
-    """Which companies the scout may choose: those that stay `passed_over` unless it does."""
+def sorted_out(session: Session, news: Sequence[News], rules: Rules | None = None) -> list[Seen]:
+    """Which companies the scout may choose: those that stay `passed_over` unless it does. Without
+    rules, none has news."""
     seen = []
     for one in news:
-        if by and one.company.id in by[0]:
+        if rules and one.company.id in rules.open_ideas:
             seen.append(Seen(one, "open_idea"))
-        elif not by or not one.is_new:
+        elif not one.is_new and one.unread:
+            words = not_read(one.unread)
+            seen.append(Seen(one, "not_now", words[0].upper() + words[1:]))
+        elif not rules or not one.is_new:
             seen.append(Seen(one, "nothing_new"))
-        elif why := why_not(session, one.company, by[1], by[2]):
+        elif one.company.id in rules.taken:
+            seen.append(Seen(one, "not_now", "The floor chose it already this week."))
+        elif why := why_not(session, one.company, rules.settings, rules.today):
             seen.append(Seen(one, "not_now", why))
         else:
             seen.append(Seen(one, "passed_over"))

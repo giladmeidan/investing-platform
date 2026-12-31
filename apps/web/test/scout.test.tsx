@@ -96,12 +96,13 @@ test("what was passed over, and what could not be worked out", () => {
   const passed = shown(of({ state: "passed_over", why: "", idea: null }));
   expect(passed).toContain("Passed overLAMP Northlight LampsIt won a contract.");
   const not = shown(of({ state: "not_now", why: "It has no company file yet." }));
-  expect(not).toContain("New, but not possible nowLAMP Northlight Lamps: It has no");
+  expect(not).toContain("Not possible nowLAMP Northlight Lamps: It has no");
 });
 
 test("what came of a look, in one sentence", () => {
   const came = (outcome: ShownLook["outcome"]) => cameOf({ ...look, outcome });
   expect(came("quiet")).toBe("Nothing new at any company, so no AI was asked.");
+  expect(came("unread")).toContain("at the companies that could be read");
   expect(came("nobody")).toContain("at no company that could be worked out");
   expect(came("none")).toBe("Nothing was worth working out.");
   expect(others([company])).toBe("");

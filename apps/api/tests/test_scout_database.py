@@ -391,7 +391,7 @@ def test_results_between_two_saturdays_take_what_the_week_has_left(
     paid = world.paid
     world.wake()
     assert said(last(ready), None, "scout")[1] == (
-        "no results and no other large announcement since the last look"
+        "no results or other large announcement was read since the last look"
     )
     assert world.paid == paid
     world.now += DAY
@@ -678,6 +678,127 @@ def test_a_choice_of_last_week_is_given_up(ready: TestClient, world: World) -> N
     assert worked_out(last(ready)) == {}
     old = scout(ready)["looks"][1]["companies"][0]
     assert old["said"] == "It was not worked out in its week."
+
+
+# --- 7. What the reviewer found
+
+
+def test_what_could_not_be_read_is_not_called_nothing_new(ready: TestClient, world: World) -> None:
+    world.file(APPLE, RESULTS)
+    world.wire.problem = "unreachable"
+    world.wake()
+    assert said(last(ready), None, "scout") == (
+        "done",
+        "nothing new at the companies that could be read, so no AI was asked",
+    )
+    [look] = scout(ready)["looks"]
+    assert look["outcome"] == "unread" and world.paid == 0
+    assert (states(look)["AAPL"], states(look)["BEZQ.TA"]) == ("not_now", "nothing_new")
+    [apple] = [one for one in look["companies"] if one["ticker"] == "AAPL"]
+    assert apple["why"] == "Its announcements could not be read this time."
+    # The results are found on the next day, inside the same week.
+    world.wire.problem = None
+    world.now += DAY
+    world.choose(("AAPL", "results"))
+    world.wake()
+    assert list(worked_out(last(ready))) == ["AAPL"]
+
+
+def test_an_old_price_is_not_called_nothing_new(ready: TestClient, world: World) -> None:
+    fresh = world.prices.share
+    world.prices.share = lambda ticker: (  # type: ignore[method-assign]
+        stopped if ticker == "KO" else fresh(ticker)
+    )
+    stopped = fresh("KO")
+    world.now += 14 * DAY
+    world.wake()
+    look = scout(ready)["looks"][0]
+    assert (look["outcome"], states(look)["KO"]) == ("unread", "not_now")
+    [coke] = [one for one in look["companies"] if one["ticker"] == "KO"]
+    assert coke["why"] == "Its price could not be read this time."
+
+
+def test_a_choice_that_waits_is_not_chosen_again(ready: TestClient, world: World) -> None:
+    world.spend("4.50")
+    world.file(APPLE, OTHER)
+    world.choose(("AAPL", "announcement"))
+    world.wake()
+    world.set(scout_month_usd=Decimal(7))
+    world.now += DAY
+    world.file(APPLE, RESULTS)
+    world.file(COKE, RESULTS)
+    world.choose(("KO", "results"))
+    world.wake()
+    assert 'id="AAPL"' not in world.models.scouted[-1]
+    ideas = [one["ticker"] for one in last(ready)["steps"] if one["what"] == "idea"]
+    assert ideas == ["AAPL", "KO"]
+    look = scout(ready)["looks"][0]
+    [apple] = [one for one in look["companies"] if one["ticker"] == "AAPL"]
+    assert (apple["state"], apple["why"]) == ("not_now", "The floor chose it already this week.")
+
+
+def test_a_fall_on_the_day_of_a_look_is_seen_by_the_next(ready: TestClient, world: World) -> None:
+    world.now += 3 * DAY  # a Tuesday
+    world.wake()
+    assert scout(ready)["looks"][0]["outcome"] == "quiet"
+    world.prices.fell_on["KO"] = world.now.date()
+    world.now = SATURDAY + 7 * DAY
+    world.choose(("KO", "more than usual"))
+    world.wake()
+    look = scout(ready)["looks"][0]
+    assert states(look)["KO"] == "chosen"
+    assert "from the close of 15 June 2026" in look["companies"][0]["facts"][0]["text"]
+
+
+def test_results_behind_newer_papers_are_still_large(ready: TestClient, world: World) -> None:
+    world.wake()
+    world.now += DAY
+    world.file(NIKE, "", "Second quarter 2026 results", form="6-K")
+    for _ in range(5):
+        world.file(NIKE, "", form="6-K")
+    world.choose()
+    world.wake()
+    [question] = world.models.scouted
+    assert "Second quarter 2026 results" in question and "1 more announcement" in question
+
+
+def test_an_idea_without_a_card_is_not_paid_again_for_the_same_news(
+    ready: TestClient, world: World
+) -> None:
+    world.wake()
+    world.now += 2 * DAY
+    # It names nothing that could prove it wrong.
+    world.models.cases, world.models.against = [CASE | {"tests": []}], AGAINST
+    world.models.rulings = [ruling()]
+    world.file(APPLE, RESULTS)
+    world.choose(("AAPL", "results"))
+    world.wake()
+    assert worked_out(last(ready)) == {
+        "AAPL": "worked out, but no card came of it; the company's page says why"
+    }
+    paid = world.paid
+    world.now = SATURDAY + 7 * DAY
+    world.wake()
+    look = scout(ready)["looks"][0]
+    assert (look["kind"], states(look)["AAPL"]) == ("weekly", "nothing_new")
+    assert world.paid == paid
+
+
+def test_a_later_idea_does_not_stand_for_a_choice_that_was_given_up(
+    ready: TestClient, world: World
+) -> None:
+    world.spend("4.50")
+    world.file(APPLE, OTHER)
+    world.choose(("AAPL", "announcement"))
+    world.wake()
+    world.set(scout_month_usd=Decimal(7))
+    world.now += 7 * DAY
+    world.file(APPLE, RESULTS)
+    world.choose(("AAPL", "results"))
+    world.wake()
+    new, old = (look["companies"][0] for look in scout(ready)["looks"])
+    assert new["idea"]["outcome"] == "none"
+    assert (old["idea"], old["said"]) == (None, "It was not worked out in its week.")
 
 
 def test_without_a_key_it_waits(ready: TestClient, world: World) -> None:

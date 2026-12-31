@@ -67,8 +67,8 @@ A small system on one computer. Two apps and one database, not microservices.
 ```
 
 - The code is in `agents/scout`, and it is the last step of a daily run. A week begins on Saturday. Its first run looks at every company; on other days a look happens only after results or another large announcement, and only while the week has ideas left. At most two are chosen a week. What the owner asks for does not count.
-- New is what was filed or read since the company's last look, or its last idea, and a price that moved more than usual for it or left the range of its last years of profit (`news.py`). Nothing new: no model is asked.
-- Left alone: a company with an open idea, one whose idea was rejected in the last 30 days without news, and one that cannot be worked out, such as before its file is written. The news of that last kind waits.
+- New is what was filed or read since the company's last look, or its last idea, and a price that moved more than usual for it or left the range of its last years of profit (`news.py`). Nothing new: no model is asked. What could not be read is named as such, and its news waits.
+- Left alone: a company with an open idea, one whose idea was rejected in the last 30 days without news, and one that cannot be worked out, such as before its file is written. The news of that last kind waits. A company that was chosen is not chosen twice in a week.
 - A choice counts only when all facts that it names stand in that company's list and one of them is new. Its reason goes through the same two checks as a view of an idea. Words that fail are not shown, and the facts stay.
 - A choice becomes a step of the run. One that a stop, the switch or the limit put off is worked out on a later day of the same week, and is given up after that.
 - The search ends when the month's spending leaves no room for one more idea under `scout_month_usd` (5 USD). Files and the owner's own questions go on.

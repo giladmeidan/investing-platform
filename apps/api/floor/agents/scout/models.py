@@ -17,12 +17,14 @@ class ScoutLook(Base):
     __tablename__ = "scout_looks"
     __table_args__ = (
         CheckConstraint("kind IN ('weekly', 'between')", name="scout_looks_kind"),
-        # quiet: nothing was new. nobody: something was, at companies that could not be worked out.
+        # quiet: nothing was new. unread: nothing was, but not all could be read. nobody:
+        # something was new, at companies that could not be worked out.
         CheckConstraint(
-            "outcome IN ('quiet', 'nobody', 'none', 'chosen')", name="scout_looks_outcome"
+            "outcome IN ('quiet', 'unread', 'nobody', 'none', 'chosen')", name="scout_looks_outcome"
         ),
         CheckConstraint(
-            "(outcome IN ('quiet', 'nobody')) = (run_id IS NULL)", name="scout_looks_asked"
+            "(outcome IN ('quiet', 'unread', 'nobody')) = (run_id IS NULL)",
+            name="scout_looks_asked",
         ),
         CheckConstraint("extract(isodow FROM week) = 6", name="scout_looks_week"),
         Index("scout_looks_of_week", "week"),
@@ -51,7 +53,7 @@ class ScoutCompany(Base):
 
     __tablename__ = "scout_companies"
     __table_args__ = (
-        # not_now: it cannot be worked out, and `why` says so in words of code.
+        # not_now: it cannot be worked out, or was not read, and `why` says so in words of code.
         CheckConstraint(
             "state IN ('nothing_new', 'open_idea', 'not_now', 'passed_over', 'chosen')",
             name="scout_companies_state",

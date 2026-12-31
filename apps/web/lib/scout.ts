@@ -13,6 +13,8 @@ export function cameOf(look: ShownLook): string {
   switch (look.outcome) {
     case "quiet":
       return "Nothing new at any company, so no AI was asked.";
+    case "unread":
+      return "Nothing new at the companies that could be read, so no AI was asked.";
     case "nobody":
       return "Something was new, but at no company that could be worked out, so no AI was asked.";
     case "none":

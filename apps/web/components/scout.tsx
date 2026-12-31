@@ -109,7 +109,7 @@ function Look({ look, open }: { look: ShownLook; open: boolean }) {
         )}
         {notNow.length > 0 && (
           <div>
-            <h3 className="font-semibold">New, but not possible now</h3>
+            <h3 className="font-semibold">Not possible now</h3>
             <ul>
               {notNow.map((one) => (
                 <li key={one.ticker} className="max-w-[80ch] py-0.5">

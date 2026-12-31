@@ -2,17 +2,18 @@
 
 from __future__ import annotations
 
-from datetime import date
+from datetime import UTC, date, datetime
 from typing import get_args
 
 import pytest
 
 from floor.agents.scout.checking import picked
-from floor.agents.scout.news import a_year_before, has_results
+from floor.agents.scout.news import a_year_before, ended_last, has_results, known_day
 from floor.agents.scout.prompts import REASONS, question_for_scout
 from floor.agents.scout.shapes import Choice, Choices, Noted, Offered
 from floor.agents.scout.work import week_of
 from floor.companies.page import Period, Ratio
+from floor.core.settings import Settings
 from floor.record.page import Reason
 
 NONE = Ratio(value=None, why="missing")
@@ -87,10 +88,26 @@ def test_every_reason_of_the_owner_has_words() -> None:
     assert set(REASONS) == set(get_args(Reason))
 
 
-def test_the_same_quarter_a_year_before_is_found_by_its_day() -> None:
-    def quarter(label: str, end: date | None) -> Period:
-        return Period(label=label, start=end, end=end, sales_growth=NONE, operating_margin=NONE)
+def quarter(label: str, end: date | None) -> Period:
+    return Period(label=label, start=end, end=end, sales_growth=NONE, operating_margin=NONE)
 
+
+def test_after_an_annual_report_the_year_is_compared() -> None:
+    third, year = quarter("Q3 2026", date(2026, 9, 30)), quarter("2026", date(2026, 12, 31))
+    before = quarter("2025", date(2025, 12, 31))
+    assert ended_last([third], [year, before])[0] is year
+    assert ended_last([third], [before])[0] is third
+    assert ended_last([], []) == [] and ended_last([quarter("Q1", None)], []) == []
+
+
+def test_which_close_a_look_could_know() -> None:
+    def known(day: int, hour: int) -> int:
+        return known_day(datetime(2026, 6, day, hour, tzinfo=UTC), Settings()).day
+
+    assert (known(16, 4), known(16, 21), known(16, 23)) == (15, 15, 16)
+
+
+def test_the_same_quarter_a_year_before_is_found_by_its_day() -> None:
     # Fourth quarters are missing, so the place in the list says nothing.
     last = quarter("Q3 2025", date(2025, 6, 28))
     all_of = [

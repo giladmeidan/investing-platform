@@ -41,10 +41,11 @@ def upgrade() -> None:
         words("checker", null=True),
         sa.CheckConstraint("kind IN ('weekly', 'between')", name="scout_looks_kind"),
         sa.CheckConstraint(
-            "outcome IN ('quiet', 'nobody', 'none', 'chosen')", name="scout_looks_outcome"
+            "outcome IN ('quiet', 'unread', 'nobody', 'none', 'chosen')", name="scout_looks_outcome"
         ),
         sa.CheckConstraint(
-            "(outcome IN ('quiet', 'nobody')) = (run_id IS NULL)", name="scout_looks_asked"
+            "(outcome IN ('quiet', 'unread', 'nobody')) = (run_id IS NULL)",
+            name="scout_looks_asked",
         ),
         sa.CheckConstraint("extract(isodow FROM week) = 6", name="scout_looks_week"),
     )

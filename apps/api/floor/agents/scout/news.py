@@ -8,7 +8,7 @@ The rest stands beside it so that the scout can judge, and is no reason to look.
 from __future__ import annotations
 
 from collections.abc import Iterable, Mapping, Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import UTC, date, datetime, timedelta
 from itertools import count
 
@@ -18,7 +18,8 @@ from sqlalchemy.orm import Session
 from floor.agents.ask.search import COVER, ITEM, RESULTS, TO_COME
 from floor.agents.checks import TO_A_MACHINE
 from floor.agents.ideas.material import day
-from floor.agents.ideas.models import Idea
+from floor.agents.ideas.models import Idea, IdeaRun
+from floor.agents.ideas.runs import FINAL
 from floor.agents.material import percent, texts_of, used
 from floor.agents.prompts import named
 from floor.agents.scout.shapes import Noted
@@ -55,6 +56,7 @@ ITEMS = {
     "5.02": "directors and managers",
     "5.07": "votes of shareholders",
 }
+PRICE = "price"
 LARGE = frozenset({"1.01", "1.02", "1.03", "2.01", "2.02", "2.06", "4.02", "5.01"})
 OUTCOMES = {
     "stands": "and it stands",
@@ -70,6 +72,7 @@ class News:
 
     company: Company
     facts: list[Noted]
+    unread: list[str] = field(default_factory=list)  # what could not be read just now
 
     @property
     def is_new(self) -> bool:
@@ -86,6 +89,7 @@ def news_of(
     since: Mapping[int, datetime],
     today: date,
     settings: Settings,
+    unread: Mapping[int, Sequence[str]],
 ) -> list[News]:
     """Of each company since its own moment, or since the last look for an idea on it: what that
     one read is new no more."""
@@ -95,14 +99,38 @@ def news_of(
         begin = since[company.id]
         begin = max(begin, last_idea_at(session, company) or begin)
         notes = notes_of(session, company, begin, today, settings)
+        missing = list(unread.get(company.id, ()))
+        if price_is_old(session, company, today, settings) and PRICE not in missing:
+            missing.append(PRICE)
+        if notes and missing:
+            notes.append(note(f"There may be more: {not_read(missing)}"))
         for one in notes:
             one.id = f"N{next(numbers)}"
-        found.append(News(company, notes))
+        found.append(News(company, notes, missing))
     return found
 
 
+def not_read(missing: Sequence[str]) -> str:
+    """Missing is missing, and never "nothing new" (invariant 6)."""
+    *first, last = missing
+    names = f"{', '.join(first)} and {last}" if first else last
+    return f"its {names} could not be read this time."
+
+
+def price_is_old(session: Session, company: Company, today: date, settings: Settings) -> bool:
+    closes = current(session, company.ticker)
+    return not closes or is_old(closes[-1].day, today, settings)
+
+
 def last_idea_at(session: Session, company: Company) -> datetime | None:
-    return session.scalar(select(func.max(Idea.made_at)).where(Idea.company_id == company.id))
+    """Also one that was worked out to its end and left no card."""
+    made = session.scalar(select(func.max(Idea.made_at)).where(Idea.company_id == company.id))
+    tried = session.scalar(
+        select(func.max(IdeaRun.started_at)).where(
+            IdeaRun.company_id == company.id, IdeaRun.problem.in_(FINAL)
+        )
+    )
+    return max((one for one in (made, tried) if one), default=None)
 
 
 def notes_of(
@@ -112,10 +140,16 @@ def notes_of(
     news = announcements_since(session, company, since, settings)
     price = price_notes(session, company, since, today, settings)
     moved = any(one.new for one in price)
-    shown = [announced(session, one, moved, settings) for one in news[: settings.scout_news]]
+    every = [announced(session, one, settings) for one in news]
+    # Results stay in, however many papers came after them. In the order of their days.
+    first = sorted(range(len(every)), key=lambda at: not every[at].large)[: settings.scout_news]
+    shown = [every[at] for at in sorted(first)]
+    for one in shown:
+        # When the price moved beyond its usual size beside it, the market took it for large.
+        one.large = one.large or moved
     if older := len(news) - len(shown):
         words = "1 more announcement" if older == 1 else f"{older} more announcements"
-        shown.append(note(f"It filed {words} since then, older than these."))
+        shown.append(note(f"It filed {words} since then, all smaller or older."))
     figures = figure_notes(session, company, settings) if reports or news else []
     return [*reports, *shown, *price, *figures, *idea_notes(session, company)]
 
@@ -166,7 +200,7 @@ def announcements_since(
     )
 
 
-def announced(session: Session, one: Announcement, moved: bool, settings: Settings) -> Noted:
+def announced(session: Session, one: Announcement, settings: Settings) -> Noted:
     begins = beginning(session, one, settings.scout_characters)
     about = [ITEMS[item] for item in one.items if item in ITEMS]
     words = f" about {', '.join(about)}" if about else ""
@@ -177,8 +211,7 @@ def announced(session: Session, one: Announcement, moved: bool, settings: Settin
     return note(
         f"It filed an announcement (form {one.form}){words} on {day(one.filed_on)}{said}.",
         new=True,
-        # When the price moved beyond its usual size beside it, the market took it for large.
-        large=is_large or moved,
+        large=is_large,
         begins=begins,
         url=one.url,
     )
@@ -222,7 +255,7 @@ def price_notes(
     closes = current(session, company.ticker)
     if not closes or is_old(closes[-1].day, today, settings):
         return []
-    begin = since.astimezone(UTC).date()
+    begin = known_day(since, settings)
     move = move_since(
         *(closes, begin, settings.price_gap_days),
         *(settings.scout_usual_part, settings.scout_least_moves),
@@ -235,6 +268,12 @@ def price_notes(
         change = moved(page.last.year_change.value)
         found.append(note(f"Its share price {change} since the close of {day(then)}."))
     return found
+
+
+def known_day(moment: datetime, settings: Settings) -> date:
+    """The last day whose close could be known then. A look in the early hours knows the day
+    before, and what the price did later that day is news for the next one."""
+    return (moment.astimezone(UTC) - timedelta(hours=settings.scout_close_hour_utc)).date()
 
 
 def moved(change: float) -> str:
@@ -289,20 +328,25 @@ def against_profit(
 def figure_notes(session: Session, company: Company, settings: Settings) -> list[Noted]:
     """How the newest period compares with the same one a year before."""
     page = page_of(session, company, settings)
-    for periods in (page.quarters, page.years):
-        now = periods[0] if periods else None
-        if now is None or now.end is None:
-            continue
-        before = a_year_before(now.end, periods)
-        return [
-            note(line)
-            for name, measure in (
-                ("Sales growth", "sales_growth"),
-                ("The operating margin", "operating_margin"),
-            )
-            if (line := ratio_words(name, measure, now, before))
-        ]
-    return []
+    periods = ended_last(page.quarters, page.years)
+    if not periods:
+        return []
+    now = periods[0]
+    before = a_year_before(now.end or date.min, periods)
+    return [
+        note(line)
+        for name, measure in (
+            ("Sales growth", "sales_growth"),
+            ("The operating margin", "operating_margin"),
+        )
+        if (line := ratio_words(name, measure, now, before))
+    ]
+
+
+def ended_last(quarters: Sequence[Period], years: Sequence[Period]) -> Sequence[Period]:
+    """After an annual report the years, for a fourth quarter is never reported by itself."""
+    begun = [one for one in (quarters, years) if one and one[0].end]
+    return max(begun, key=lambda one: one[0].end or date.min, default=[])
 
 
 def a_year_before(end: date, periods: Sequence[Period]) -> Period | None:

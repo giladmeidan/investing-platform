@@ -28,6 +28,7 @@ from floor.agents.models import FileRun
 from floor.agents.routes import get_asker
 from floor.agents.saved import connect
 from floor.agents.scout import work as scout
+from floor.agents.scout.news import PRICE
 from floor.companies import announcement_reading, news_reading, price_reading, reading, text_reading
 from floor.companies.models import Company
 from floor.companies.routes import get_announcements, get_company_reports, get_news, get_prices
@@ -369,6 +370,7 @@ class Floor:
                 return "put_off", already
             open_ideas = record.open_ideas(session)
             reasons = {str(name): count for name, count in reasons_now(session).items()}
+            unread = not_read_in(session, run_id)
 
         def begins(ai_run_id: str) -> None:
             with Session(self.engine) as session, session.begin():
@@ -377,7 +379,7 @@ class Floor:
         try:
             said = scout.look(
                 *(self.engine, self.settings, self.asker, self.now(), week),
-                *(open_ideas, reasons, begins),
+                *(open_ideas, reasons, unread, begins),
             )
         except AiError as error:
             return "put_off" if error.problem in NOT_NOW else "failed", error.problem
@@ -460,6 +462,16 @@ def of_idea(session: Session, run: IdeaRun) -> Ended:
 def day_of(run: FloorRun, now: datetime) -> date:
     """The day that a run is for. One that was missed is made up on another."""
     return (run.due_at or now).astimezone(UTC).date()
+
+
+def not_read_in(session: Session, run_id: int) -> dict[int, list[str]]:
+    """What this run could not read, for each company."""
+    names = {"reports": "reports", "announcements": "announcements", "prices": PRICE}
+    found: dict[int, list[str]] = {}
+    for step in session.get_one(FloorRun, run_id).steps:
+        if step.company_id and step.what in names and step.state in ("failed", "put_off"):
+            found.setdefault(step.company_id, []).append(names[step.what])
+    return found
 
 
 def of_reading(problem: str | None) -> Ended:
