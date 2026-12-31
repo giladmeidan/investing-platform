@@ -14,7 +14,7 @@ from psycopg.rows import DictRow
 from sqlalchemy import Engine, select, text
 from sqlalchemy.orm import Session
 
-from floor.agents.graph import Analyst, NothingLeft, work
+from floor.agents.graph import Analyst, NothingLeft, PartEmpty, work
 from floor.agents.material import texts_of
 from floor.agents.models import FileRun
 from floor.agents.prompts import VERSION
@@ -29,14 +29,15 @@ from floor.llm.problems import Problem as AiProblem
 log = logging.getLogger("floor.agents")
 
 LOCK = 20_061_231  # with the company's id: whoever works on its file holds this
-Problem = AiProblem | Literal["nothing_left", "fault"]
+Problem = AiProblem | Literal["nothing_left", "part_empty", "fault"]
 WORDS: dict[str, str] = {
     **{str(name): said for name, said in SAID.items()},
     "nothing_left": "Nothing the models wrote passed the check, so there is no new file.",
+    "part_empty": "A part had no sentence left after the checks, so there is no new file.",
     "fault": "Something unexpected happened in the app. The logs of the API say what.",
 }
 # After these the same question would only meet the same end, so a new try begins anew.
-FINAL = ("run_limit", "nothing_left", "cut_off")
+FINAL = ("run_limit", "nothing_left", "part_empty", "cut_off")
 
 Start = Callable[[Callable[[], None]], None]
 
@@ -167,6 +168,8 @@ def go_through(
         problem = error.problem
     except NothingLeft:
         problem = "nothing_left"
+    except PartEmpty:
+        problem = "part_empty"
     except Exception:
         log.exception("the analyst stopped", extra={"fields": {"run": run_id}})
         problem = "fault"

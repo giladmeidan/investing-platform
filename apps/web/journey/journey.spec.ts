@@ -166,7 +166,7 @@ for (const width of [1280, 390]) {
     await heading(page, "Apple: company file");
     // The invented model answers at once. The page shows the end by itself.
     await expect(main.getByText("Being written.")).toBeHidden({ timeout: 30_000 });
-    await expect(main.getByText("Not yet fact-checked.")).toBeVisible();
+    await expect(main.getByText("Fact-checked by AI.")).toBeVisible();
     await expect(main.getByText(/^\d+ sentences? (was|were) left out/)).toBeVisible();
 
     const does = main.getByRole("region", { name: "What it does" });
@@ -188,11 +188,23 @@ for (const width of [1280, 390]) {
     await sentence.getByRole("link", { name: "Open the original" }).first().click();
     await heading(await opened, "The report");
 
+    // The invented writer plants two sentences that no passage holds. One can be corrected.
+    const corrected = main.getByText("Corrected after the fact check");
+    await corrected.click();
+    await expect(
+      main.getByText("First it said: It changed for the better."),
+    ).toBeVisible();
+    await main.getByRole("link", { name: "1 was" }).click();
+    const out = main.getByRole("region", { name: "Taken out by the fact checker" });
+    await expect(out).toBeInViewport();
+    await expect(out.getByText("Everybody likes the company.").first()).toBeVisible();
+    await expect(out.getByText(/changed nothing/)).toBeVisible();
+
     await page.goto("/activity");
     await expect(
       main
         .getByRole("region", { name: "AI calls" })
-        .getByText(/writer/)
+        .getByText(/fact checker/)
         .first(),
     ).toBeVisible();
   });

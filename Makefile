@@ -35,8 +35,8 @@ ai-record: ## The same call, kept as the recording that the tests replay
 	@docker compose exec -T api python -m floor.ai_check --record > $(RECORDING).new \
 		&& mv $(RECORDING).new $(RECORDING) || { rm -f $(RECORDING).new; exit 1; }
 
-eval: ## Try the analyst's questions on the real models against the baseline; costs a few cents
-	@docker compose exec -T api python -m floor.evals
+eval: ## Try our questions on the real models against the baseline; costs a few cents
+	@docker compose exec -T api python -m floor.evals $(if $(CHECKER),--checker $(CHECKER) $(TEXTS))
 
 eval-baseline: ## The same, kept as the new baseline with the answers that the tests replay
 	@docker compose exec -T api python -m floor.evals --record > $(BASELINE).new \

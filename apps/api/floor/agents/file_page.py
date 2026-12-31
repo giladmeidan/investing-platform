@@ -11,10 +11,10 @@ from sqlalchemy import select
 from sqlalchemy.orm import Session
 
 from floor.agents.material import LETTERS, MEASURES, amount, texts_of, used
-from floor.agents.models import CompanyFile, FileSource
+from floor.agents.models import CompanyFile, Doing, FileFinding, FileSentence, FileSource
 from floor.agents.runs import WORDS, can_go_on, is_running, last_run, why_not
-from floor.agents.shapes import SECTIONS, Section
-from floor.companies.models import Company, ReportPart
+from floor.agents.shapes import SECTIONS, Finding, SecondFinding, Section
+from floor.companies.models import Company, ReportPart, ReportPassage
 from floor.companies.page import ReportLink
 from floor.companies.text_page import finder_of, place_in
 from floor.companies.text_reading import Which, newest_reports
@@ -29,6 +29,7 @@ class RunState(BaseModel):
     state: Literal["running", "done", "failed", "interrupted"]
     why: str | None  # what went wrong, in words
     goes_on: bool  # a new try begins where this one stopped
+    doing: Doing | None
     steps_done: int
     steps: int | None
     started_at: datetime
@@ -56,8 +57,26 @@ class FigureSource(BaseModel):
     report: ReportLink
 
 
+class ShownFinding(BaseModel):
+    """A sentence that the fact checker did not let stand, and what became of it."""
+
+    section: Section
+    text: str
+    finding: Finding
+    why: str  # the checker's words; empty when it gave no usable answer
+    quotes: list[str]  # the words of the passages that it rests on
+    rewritten: str | None  # empty: the analyst left it out
+    second: SecondFinding | None  # why the new text does not stand either
+    second_why: str
+    sources: list[PassageSource]
+
+
 class ShownSentence(BaseModel):
     text: str
+    # Who checked what it means. Code: it holds only our own figures. Empty: nobody.
+    checked_by: Literal["fact checker", "code"] | None
+    quotes: list[str]
+    corrected: ShownFinding | None  # what stood there first
     sources: list[PassageSource | FigureSource]
 
 
@@ -91,12 +110,14 @@ class ShownFile(BaseModel):
     answered_by: str
     reader: str
     writer: str
+    checker: str | None  # empty: nobody checked the facts of this version
     left_out: int
     withheld: int
     cost: Decimal
     reports: list[ReportUsed]
     unread: list[ReportNotRead]
     sections: list[ShownSection]
+    removed: list[ShownFinding]  # by the fact checker
     newer_reports: bool  # the app has read a later report than those of this file
 
 
@@ -152,6 +173,7 @@ def run_of(session: Session, company: Company) -> RunState | None:
         state=state,
         why=WORDS.get(run.problem) if run.problem else None,
         goes_on=state in ("failed", "interrupted") and can_go_on(session, company, run),
+        doing=run.doing,
         steps_done=run.steps_done,
         steps=run.steps,
         started_at=run.started_at,
@@ -174,20 +196,7 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
 
     finders = {one.text_id: finder_of(session, one.text_id) for one in file.texts}
 
-    def source_of(source: FileSource) -> PassageSource | FigureSource:
-        if source.figure:
-            figure = source.figure
-            words = MEASURES[figure.measure]
-            return FigureSource(
-                name=f"{words[0].upper()}{words[1:]}, {figure.label}",
-                shown=amount(figure.value, figure.currency),
-                start=figure.period_start,
-                end=figure.period_end,
-                report=ReportLink.model_validate(figure.report),
-            )
-        held = source.held
-        if held is None:  # the database allows no such row
-            raise ValueError("a source that is nothing")
+    def passage_of(held: ReportPassage) -> PassageSource:
         which = reports[held.text_id].which
         words = "" if held.kind == "table" else finders[held.text_id].words(held.number, held.text)
         return PassageSource(
@@ -200,6 +209,47 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
             url=place_in(links[held.text_id].url, held.anchor, words),
         )
 
+    def source_of(source: FileSource) -> PassageSource | FigureSource:
+        if source.figure:
+            figure = source.figure
+            words = MEASURES[figure.measure]
+            return FigureSource(
+                name=f"{words[0].upper()}{words[1:]}, {figure.label}",
+                shown=amount(figure.value, figure.currency),
+                start=figure.period_start,
+                end=figure.period_end,
+                report=ReportLink.model_validate(figure.report),
+            )
+        if source.held is None:  # the database allows no such row
+            raise ValueError("a source that is nothing")
+        return passage_of(source.held)
+
+    def finding_of(one: FileFinding) -> ShownFinding:
+        return ShownFinding(
+            section=one.section,  # type: ignore[arg-type]  # these three: checked by the database
+            text=one.text,
+            finding=one.finding,  # type: ignore[arg-type]
+            why=one.why,
+            quotes=one.quotes,
+            rewritten=one.rewritten,
+            second=one.second,  # type: ignore[arg-type]
+            second_why=one.second_why,
+            sources=[passage_of(each.held) for each in one.sources],
+        )
+
+    corrected = {one.sentence: finding_of(one) for one in file.findings if one.sentence}
+
+    def sentence_of(one: FileSentence) -> ShownSentence:
+        has_passage = any(source.passage is not None for source in one.sources)
+        by: Literal["fact checker", "code"] = "fact checker" if has_passage else "code"
+        return ShownSentence(
+            text=one.text,
+            checked_by=by if file.checker else None,
+            quotes=one.quotes,
+            corrected=corrected.get(one.position),
+            sources=[source_of(each) for each in one.sources],
+        )
+
     return ShownFile(
         id=file.id,
         made_at=file.made_at,
@@ -207,6 +257,7 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
         answered_by=file.answered_by,
         reader=file.reader,
         writer=file.writer,
+        checker=file.checker,
         left_out=file.left_out,
         withheld=file.withheld,
         cost=cost_of_run(session, file.run_id),
@@ -222,13 +273,10 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
         sections=[
             ShownSection(
                 name=section,
-                sentences=[
-                    ShownSentence(text=one.text, sources=[source_of(each) for each in one.sources])
-                    for one in file.sentences
-                    if one.section == section
-                ],
+                sentences=[sentence_of(one) for one in file.sentences if one.section == section],
             )
             for section in SECTIONS
         ],
+        removed=[finding_of(one) for one in file.findings if one.sentence is None],
         newer_reports=not now <= set(reports),
     )

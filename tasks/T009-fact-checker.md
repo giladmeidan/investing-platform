@@ -4,7 +4,7 @@ title: See what the fact checker corrected or took out, and what it caught
 phase: 2
 track: full
 depends: T008
-status: todo
+status: building
 branch: task/T009-fact-checker
 pr:
 done:
@@ -42,7 +42,23 @@ Advice belongs to this check too. The verifier of T008 wrote 26 sentences of adv
 Haiku may be too weak for turned meanings. Criterion 5 is the way out, inside the budget.
 
 ## Build log
-Written by `builder`, 30 lines at most: what was built, choices, differences from the brief, commands and results, what is not done.
+`apps/api/floor/agents/judging.py` holds what code makes of the checker's answers, `graph.py` three new steps (judge, correct, judge again), `prompts.py` two new questions (version 4). The reader's and the writer's questions did not change. Migration 0008 only adds: a run's `doing`, a file's `checker`, the quotes of each sentence, and two tables for what the checker refused.
+
+Choices:
+- One sentence is one question and one saved step. So the checker never sees another sentence or its passages, and a stopped run pays nothing twice.
+- Only "supported" stands. "Partly" goes back too, since most mistakes in T008's real files were of that kind.
+- Every quote must stand in the passage, whole words and whole numbers. For a table a quote may also come from the lines above it, but one must be from the table itself.
+- A sentence with only our own figures has no passage. Code has checked all its words, so the checker is not asked, and the page counts it apart.
+- A refusal or a cut-off answer about one sentence counts as not supported. A lost connection or a limit stops the run, and there is no file.
+- "A part with nothing left" also counts when the check by code emptied it. Before, such a part was shown as "Nothing here". Three tests of T008 had such a part and got one more good sentence each.
+- The analyst gets the passages for its one new try, not only the facts. A sentence that comes back unchanged is taken out without asking again.
+- What was taken out is kept in a table of its own, so nobody takes it for part of the file.
+- Advice is a separate yes or no in the checker's answer.
+- "One-fourth" is now compared by code, like "a quarter".
+
+The marks (`evals/checks.yaml`): 85 sentences, 28 true, 13 with a wrong number and 44 with another mistake. Code lets all 44 and 8 of the 13 pass, so the marks are the checker's own. A true sentence counts as lost at the first no, although in a file it gets one more try.
+
+Not done yet: the real marks, the new baseline and the real files. They cost money and wait for the owner's yes. Until then the gate fails on the baseline, as it should.
 
 ## Review
 Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.

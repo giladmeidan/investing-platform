@@ -8,6 +8,7 @@ export type CompanyFile = Schemas["ShownFile"];
 export type Run = Schemas["RunState"];
 export type Sentence = Schemas["ShownSentence"];
 export type Source = Sentence["sources"][number];
+export type Finding = Schemas["ShownFinding"];
 type SectionName = Schemas["ShownSection"]["name"];
 
 export const SECTION: Record<SectionName, string> = {
@@ -23,13 +24,48 @@ export function buttonText({ run, file }: FilePage): string {
   return file ? "Write it again" : "Write the file";
 }
 
-/** How far a run is: "Step 2 of 6". */
+const DOING: Record<NonNullable<Run["doing"]>, string> = {
+  reading: "reading the reports",
+  writing: "writing",
+  checking: "checking the facts",
+  correcting: "correcting what did not stand",
+};
+
+/** How far a run is: "Step 2 of 6". The checks come on top once it is known how many. */
 export function progress(run: Run): string {
-  if (run.steps === null) return "Starting";
+  if (run.steps === null || run.doing === null) return "Starting";
   const now = Math.min(run.steps_done + 1, run.steps);
-  const what = now === run.steps ? "writing" : "reading the reports";
-  return `Step ${now} of ${run.steps}, ${what}`;
+  return `Step ${now} of ${run.steps}, ${DOING[run.doing]}`;
 }
+
+/** What is wrong with a sentence, before the checker's own words. */
+export const FINDING: Record<
+  Finding["finding"] | NonNullable<Finding["second"]>,
+  string
+> = {
+  supported: "Supported",
+  partly: "Only partly in its source",
+  not_supported: "Not in its source",
+  advice: "Advice about the shares",
+  no_quote: "The checker could not show the words of the source for it",
+  no_answer: "The checker gave no usable answer about it",
+  by_code: "The check by code refused it",
+  unchanged: "It came back unchanged",
+  double: "Another sentence says the same",
+};
+
+/** Who checked how many sentences, and what came of it. */
+export function checkCounts(file: CompanyFile) {
+  const all = file.sections.flatMap((section) => section.sentences);
+  const corrected = all.filter((one) => one.corrected).length;
+  const byCode = all.filter((one) => one.checked_by === "code" && !one.corrected).length;
+  const removed = file.removed.length;
+  const stood = all.length - corrected - byCode;
+  return { read: stood + corrected + removed, stood, corrected, removed, byCode };
+}
+
+export const sentences = (count: number) =>
+  count === 1 ? "1 sentence" : `${count} sentences`;
 
 export function sourceName(source: Source): string {
   if (source.kind === "figure") return "our figures";

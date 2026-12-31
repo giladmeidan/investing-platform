@@ -90,7 +90,7 @@ POINT = re.compile(r"\b(?:as of|at|until|on)\W+(?:the end of )?$", re.IGNORECASE
 FRACTION = re.compile(
     r"\b(an?|one|two|three|four|five|six|seven|eight|nine)[ -]"
     r"(third|fifth|sixth|seventh|eighth|ninth|tenth|hundredth"
-    r"|quarter(?=s?[ -](?:of (?!(?:19|20)\d\d|fiscal|the year)))"
+    r"|(?:quarter|fourth)(?=s?[ -](?:of (?!(?:19|20)\d\d|fiscal|the year)))"
     r"|hundred|thousand|million|billion|trillion)s?\b"
     r"|\b(\w+fold)\b",
     re.IGNORECASE,
@@ -512,9 +512,12 @@ def has_strange_rate(sentence: str, around: str) -> bool:
 
 
 def fractions_in(text: str) -> set[tuple[str, str]]:
-    """ "A third" and "one-third" are the same."""
+    """ "A third" and "one-third" are the same, and "one-fourth" is a quarter."""
     return {
-        ("one" if count.lower() in ("a", "an") else count.lower(), (size or fold).lower())
+        (
+            "one" if count.lower() in ("a", "an") else count.lower(),
+            (size or fold).lower().replace("fourth", "quarter"),
+        )
         for count, size, fold in FRACTION.findall(text)
     }
 

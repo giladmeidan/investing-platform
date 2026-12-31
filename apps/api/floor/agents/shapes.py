@@ -60,21 +60,93 @@ class Written(BaseModel):
 
     @classmethod
     def invented(cls, prompt: str) -> str:
-        """For the made-up model: the facts as they are, one figure, and two planted mistakes."""
+        """For the made-up model: the facts as they are, one figure, and planted mistakes."""
         facts = re.findall(r'<fact about="\w+" from="([\w ]+)">(.*?)</fact>', prompt)
         plain = [Sentence(text=text, passages=ids.split()) for ids, text in facts]
         wrong = [
             Sentence(text="It has 987,654 invented shops.", passages=facts[0][0].split()),
             Sentence(text="This passage does not exist.", passages=["A999999"]),
         ]
+        # The check by code lets these pass. The made-up checker does not, and one is corrected.
+        unfounded = [
+            Sentence(text=text, passages=facts[-1][0].split())
+            for text in ("It changed for the better.", "Everybody likes the company.")
+        ]
         has_sales = re.search(r"^(F\d+): sales", prompt, re.MULTILINE)
         sales = f"Sales were {{{has_sales[1]}}}." if has_sales else ""
         return cls(
             business=plain[:2],
             earning=[Sentence(text=sales, passages=[])] if sales else [],
-            changes=wrong,
-            risks=plain[2:4],
+            changes=[*plain[-1:], *wrong],
+            risks=[*plain[2:4], *unfounded],
         ).model_dump_json()
+
+
+Judgement = Literal["supported", "partly", "not_supported"]
+# What the fact checker makes of a sentence. Only a supported one may stand. The last two are
+# code's: the words it quoted are not in the passage, or it gave no answer that can be used.
+Finding = Literal["supported", "partly", "not_supported", "advice", "no_quote", "no_answer"]
+# Why the second try of the analyst does not stand either.
+SecondFinding = (
+    Finding
+    | Literal[
+        "by_code",  # the check by code refused it
+        "unchanged",  # it came back as it was
+        "double",  # another sentence says the same
+    ]
+)
+
+
+class Verdict(BaseModel):
+    """The fact checker's answer on one sentence. The words that decide come first."""
+
+    quotes: list[Line]
+    why: Line
+    judgement: Judgement
+    advice: bool
+
+    @classmethod
+    def invented(cls, prompt: str) -> str:
+        """For the made-up model: a sentence is supported when it stands in its passages."""
+        [sentence] = re.findall(r"<sentence>\n(.*?)\n</sentence>", prompt, re.DOTALL)
+        words = " ".join(sentence.rstrip(".").split()[:6])
+        passages = " ".join(prompt.partition("</sentence>")[2].split())
+        if words in passages:
+            why = "The passage has the same words."
+            return cls(
+                quotes=[words], why=why, judgement="supported", advice=False
+            ).model_dump_json()
+        why = "The passage says nothing of the kind."
+        return cls(quotes=[], why=why, judgement="not_supported", advice=False).model_dump_json()
+
+
+class Rewrite(BaseModel):
+    id: str  # of the sentence it takes the place of
+    text: Line  # empty: nothing true can be said
+    passages: Names
+
+
+class Rewritten(BaseModel):
+    sentences: list[Rewrite]
+
+    @classmethod
+    def invented(cls, prompt: str) -> str:
+        """For the made-up model: the first one becomes the words of its passage, others stay."""
+        found = re.findall(
+            r'<rejected id="(\w+)" part="\w+" passages="([\w ]*)">\n<sentence>\n(.*?)\n</sentence>'
+            r'.*?<passage id="\w+"[^>]*>\n(.*?)\n</passage>',
+            prompt,
+            re.DOTALL,
+        )
+        given = [
+            Rewrite(
+                id=one,
+                text=sentence if at else passage.split(". ")[-1].rstrip(".")[:200] + ".",
+                passages=ids.split(),
+            )
+            for at, (one, ids, sentence, passage) in enumerate(found)
+        ]
+        return cls(sentences=given).model_dump_json()
 
 
 class Figure(BaseModel):
@@ -96,6 +168,45 @@ class Source(BaseModel):
 
 
 class Checked(BaseModel):
+    """A sentence that passed the check by code."""
+
     section: Section
-    text: str
+    text: str  # as the owner reads it
     sources: list[Source]
+    written: str  # as the model wrote it, with {F1} for a figure of ours
+    passages: list[str]  # empty: it holds only our figures and words that code knows
+
+
+class Judged(BaseModel):
+    """What the fact checker found, after code looked at its quotes."""
+
+    finding: Finding
+    why: str
+    quotes: list[str]
+
+
+class Second(BaseModel):
+    """What the analyst made of a sentence that did not stand."""
+
+    at: int  # which sentence
+    text: str | None  # None: the analyst left it out
+    sentence: Checked | None  # None: it does not go to the fact checker again
+    finding: SecondFinding | None = None  # why not
+
+
+class Kept(BaseModel):
+    """A sentence of the file."""
+
+    sentence: Checked
+    quotes: list[str]
+
+
+class Refused(BaseModel):
+    """A sentence that the fact checker did not let stand, and what became of it."""
+
+    sentence: Checked
+    first: Judged
+    rewritten: str | None  # None: the analyst left it out
+    second: SecondFinding | None  # None: the new one stands, or there is none
+    second_why: str
+    kept_as: int | None  # its place among the kept ones, or None: it was taken out

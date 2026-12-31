@@ -736,6 +736,8 @@ export interface components {
       why: string | null;
       /** Goes On */
       goes_on: boolean;
+      /** Doing */
+      doing: ("reading" | "writing" | "checking" | "correcting") | null;
       /** Steps Done */
       steps_done: number;
       /** Steps */
@@ -767,6 +769,8 @@ export interface components {
       reader: string;
       /** Writer */
       writer: string;
+      /** Checker */
+      checker: string | null;
       /** Left Out */
       left_out: number;
       /** Withheld */
@@ -779,8 +783,44 @@ export interface components {
       unread: components["schemas"]["ReportNotRead"][];
       /** Sections */
       sections: components["schemas"]["ShownSection"][];
+      /** Removed */
+      removed: components["schemas"]["ShownFinding"][];
       /** Newer Reports */
       newer_reports: boolean;
+    };
+    /**
+     * ShownFinding
+     * @description A sentence that the fact checker did not let stand, and what became of it.
+     */
+    ShownFinding: {
+      /**
+       * Section
+       * @enum {string}
+       */
+      section: "business" | "earning" | "changes" | "risks";
+      /** Text */
+      text: string;
+      /**
+       * Finding
+       * @enum {string}
+       */
+      finding:
+        "supported" | "partly" | "not_supported" | "advice" | "no_quote" | "no_answer";
+      /** Why */
+      why: string;
+      /** Quotes */
+      quotes: string[];
+      /** Rewritten */
+      rewritten: string | null;
+      /** Second */
+      second:
+        | ("supported" | "partly" | "not_supported" | "advice" | "no_quote" | "no_answer")
+        | ("by_code" | "unchanged" | "double")
+        | null;
+      /** Second Why */
+      second_why: string;
+      /** Sources */
+      sources: components["schemas"]["PassageSource"][];
     };
     /** ShownPart */
     ShownPart: {
@@ -829,6 +869,11 @@ export interface components {
     ShownSentence: {
       /** Text */
       text: string;
+      /** Checked By */
+      checked_by: ("fact checker" | "code") | null;
+      /** Quotes */
+      quotes: string[];
+      corrected: components["schemas"]["ShownFinding"] | null;
       /** Sources */
       sources: (
         components["schemas"]["PassageSource"] | components["schemas"]["FigureSource"]
