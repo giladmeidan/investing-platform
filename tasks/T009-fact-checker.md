@@ -98,7 +98,8 @@ AC4: met. Connection cut at checker call 4 and 12: `run failed The answer did no
 `kill -9` of the API while checker call 3 and 12 were unanswered: `ledger|open|1`, `run interrupted None goes_on True checking 6/14` (and `16/19`), no new version; "Go on" then `run done`, one call asked again.
 A file made by T008's own code (database at 0007, then upgraded to 0008): `checker None checked_by {None}`; company and file page at 1280 and 390 say "not fact-checked" / "Not fact-checked.", also as `?version=1` beside a checked one.
 
-AC5: met. Haiku missed no mark in any of the three runs, so Sonnet was not measured: `true_lost 0 of 28`, `1 of 33`, `1 of 33`, with at most 1 in 10 allowed.
+AC5: met. Haiku missed no mark in any of the three runs, so Sonnet was not measured.
+`true_lost 0 of 28`, `1 of 33`, `1 of 33`, with at most 1 in 10 allowed.
 
 AC6: met. Written in a separate copy of the app on the owner's Mac, 31 Dec. Bezeq has no reports in the app, and its page says "No file".
 
@@ -119,7 +120,7 @@ An AI read all 100 sentences against their passages; no person has. No wrong num
 
 Apple and Tower were not written again with version 5.
 
-Goal (page): met. "compared 10 sentences ... 3 stood as written, 3 were corrected, and 4 were taken out"; each with reason, quote, source. No sideways scroll at 390; keyboard opens "Corrected" and "4 were". No key, API dead and database stopped are each said on the page. A second press while writing: `It is being written already.` `make eval` unverified (paid).
+Goal (page): met. "compared 10 sentences ... 3 stood as written, 3 were corrected, and 4 were taken out"; each with reason, quote, source. No sideways scroll at 390; keyboard opens "Corrected" and "4 were". No key, API dead and database stopped are each said on the page. A second press while writing: `It is being written already.` `make eval` was measured later, under AC1.
 Small, seen: (a) a sentence re-asked for a bad quote and passed unchanged shows "Corrected", "First it said:" the same words, and counts as corrected; (b) an unchecked file says "left out before that", with no checker before it.
 Seen on d44d19c, before the paid runs: `verify` red on the old baseline, no new evaluation, Outcome empty. All three are there now. The quote limits are constants on purpose (build log).
 
