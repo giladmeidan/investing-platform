@@ -241,6 +241,8 @@ def heading(text: str) -> Block:
         "Press Release dated May 5, 2026",
         "(Exact name of registrant as specified in its charter)",
         "Condensed Consolidated Statements of Income",
+        "INDEX TO UNAUDITED CONDENSED INTERIM",
+        "EXAMPLE SEMICONDUCTOR LTD. AND SUBSIDIARIES",
     ],
 )
 def test_a_label_or_a_date_is_no_title(label: str) -> None:
@@ -263,6 +265,34 @@ def test_a_headline_may_name_a_company_a_ticker_or_a_form(said: str) -> None:
     assert title_of([heading(said)], None) == said
 
 
+def test_a_press_release_below_the_signature_of_a_6_k_gives_the_title() -> None:
+    cover = [Block("text", "Form 20-F or Form 40-F"), Block("text", "Form 20-F x Form 40-F o")]
+    short = [heading("On May 1, 2026, the Registrant Opens"), heading("New Factory in Haifa")]
+    signed = [heading("SIGNATURES"), Block("text", "Pursuant to the requirements of the Act")]
+    release = [heading("Example Opens a New Factory"), heading("in Haifa"), Block("text", WORDS)]
+    assert title_of([*cover, *short, *signed, *release], "6-K") == (
+        "Example Opens a New Factory in Haifa"
+    )
+    assert title_of([*cover, *short, *signed], "6-K") == (
+        "On May 1, 2026, the Registrant Opens New Factory in Haifa"
+    )
+
+
+@pytest.mark.parametrize(
+    ("lines", "count"),
+    [
+        (["Example Reports Record Results,", "With a Record Outlook"], 2),
+        (["GENERAL MEETING OF THE SHAREHOLDERS OF", "EXAMPLE LTD.", "Agenda"], 2),
+        (["Example reports its third quarter", "Records in every market"], 1),
+        (["Example reports its results for", "Exhibit 99.1"], 1),
+    ],
+)
+def test_a_headline_of_two_lines_is_one_and_a_second_headline_is_not(
+    lines: list[str], count: int
+) -> None:
+    assert title_of([heading(line) for line in lines], None) == " ".join(lines[:count])
+
+
 def test_a_heading_below_the_text_is_no_title() -> None:
     assert title_of([Block("text", WORDS), heading("The products of the company")], None) == ""
 
@@ -278,7 +308,8 @@ def test_the_title_of_a_6_k_comes_after_its_cover_and_an_8_k_needs_none() -> Non
     later = [
         Block("text", "See our form 40-F."),
         heading("SIGNATURES"),
-        heading("The man who signs"),
+        heading("Example Medical Devices Industries Ltd."),
+        heading("Senior Vice President and Corporate Secretary"),
     ]
     assert title_of([*cover, said, *later], "6-K") == said.text
     assert title_of([*cover, *later], "6-K") == ""
@@ -337,6 +368,14 @@ def test_the_sec_can_refuse_with_a_page_that_says_so(why: str) -> None:
     pages: dict[str, bytes | None] = {INDEX: f"<title>SEC.gov | {why}</title>".encode()}
     with pytest.raises(SourceError) as error:
         SecAnnouncements(Played(pages), Settings()).text(5, FILING)
+    assert error.value.problem == "refused"
+
+    class Refusing(Played):
+        def submissions(self, sec_id: int) -> bytes | None:
+            return pages[INDEX]
+
+    with pytest.raises(SourceError) as error:
+        SecAnnouncements(Refusing({}), Settings()).listed(5, date.min)
     assert error.value.problem == "refused"
 
 

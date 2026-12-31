@@ -118,6 +118,7 @@ function Rows({ ticker, rows }: { ticker: string; rows: AnnouncementRow[] }) {
             <span className="block text-xs text-dim">
               {row.title && `${kindOf(row)}. `}
               {STATE[row.state]}
+              {row.state === "waiting" && row.problem && "The last try did not work. "}
               <a href={row.url} target="_blank" rel="noreferrer" className={LINK}>
                 Original {row.form}
               </a>

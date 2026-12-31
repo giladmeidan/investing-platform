@@ -220,12 +220,12 @@ def document_of(
 # in its place would stay for good.
 NO_TITLE = re.compile(
     r"\W*(exhibit|ex-|contacts?\b|(investor|media|press|public) (relations|contact|inquir)"
-    r"|(for )?immediate|for (further|more|additional) info|table of contents|contents\b"
+    r"|(for )?immediate|for (further|more|additional) info|table of contents|contents\b|index\b"
     r"|incorporat|(press|news|media) release\b(?!\s*:)|news\W*$|about |source:|page \d|note:"
     r"|form \d{1,2}-?[kfq]|(united states|securities and exchange|washington)|date[d:]|item \d"
     r"|safe harbor|forward.looking|explanatory note|commission file|indicate by|if .?yes"
     r"|\(?(exact )?name of|\(?address of|\(?translation of|report of foreign|report of a foreign"
-    r"|for the month|p\.?\s?o\.?\s?box|tel(ephone)?\b|www\.|https?:"
+    r"|for the month|by:|/s/|name:|title:|p\.?\s?o\.?\s?box|tel(ephone)?\b|www\.|https?:"
     r"|(un)?audited|(interim |condensed |consolidated )+\w*\s*(financial|statement|balance|income))"
     r"|.*\b20-?F\b.*\b40-?F\b",
     re.I,
@@ -243,7 +243,8 @@ AN_ADDRESS = re.compile(
 A_TICKER = re.compile(r"[(\[][^)\]]*\b(nasdaq|nyse|tase|amex|otc\w*|tsx|lse)\b[^)\]]*[)\]]", re.I)
 A_NAME = re.compile(
     r".*\b(ltd|limited|inc|incorporated|corp|corporation|company|co|plc|llc|lp|n\.?v|s\.?a|a\.?g|se"
-    r"|group|holdings?|trust|bancorp|bank|industries|partners|technologies)\b\W*",
+    r"|group|holdings?|trust|bancorp|bank|industries|partners|technologies)\b\W*"
+    r"((and|&) (its )?subsidiar\w+\W*)?",
     re.I,
 )
 # A name says nothing that happened. "To" and most verbs of headlines do.
@@ -253,7 +254,12 @@ SAYS_SOMETHING = re.compile(
     r"|files?|invests?|takes?|gets?|makes?|raises?|expands?|selects?|awards?|notice|results?)\b",
     re.I,
 )
+A_POST = re.compile(r".*\b(officer|president|secretary|counsel|director|chairman)\b\W*", re.I)
 THE_END = re.compile(r"\W*(signatures?\W*$|pursuant to the requirements of)", re.I)
+# A headline of two lines is often two headings. Only when the words say so are they one.
+GOES_ON = re.compile(r".*(,|-|\b(a|an|and|as|at|by|for|from|in|its|of|on|or|the|to|with))", re.I)
+GOES_BEFORE = re.compile(r"(and|as|at|by|for|from|in|of|on|or|to|with)\b|[a-z]{3}")
+ONE_SENTENCE = re.compile(r"on .{5,20}, the registrant\b", re.I)
 A_PARAGRAPH = 300  # signs. The headline stands before the first one.
 LOOK_FOR_TITLE = 40  # blocks from the start; further down it is the name of a chapter
 LEAST_WORDS = 4  # with fewer it is a name or a label
@@ -265,26 +271,43 @@ def is_headline(text: str) -> bool:
     said = A_TICKER.sub(" ", text)
     if len(re.findall(r"[^\W\d_]+", said)) < LEAST_WORDS:
         return False
-    return not A_NAME.fullmatch(said) or bool(SAYS_SOMETHING.search(said))
+    is_name = A_NAME.fullmatch(said) or A_POST.fullmatch(said)
+    return not is_name or bool(SAYS_SOMETHING.search(said))
 
 
 def title_of(blocks: Iterable[Block], main: str | None) -> str:
     """The first heading that says something, in the page's own words. Empty when none does."""
     found = list(blocks)
-    if main is not None:
-        if not main.upper().startswith("6-K"):
-            return ""  # the SEC's own words for its items say what an 8-K is
-        # The cover asks whether the company files on form 20-F or 40-F. Its words come after.
-        cover = next((at for at, one in enumerate(found) if re.search(r"40-?F", one.text)), None)
-        if cover is None:
-            return ""
-        found = found[cover + 1 :]
-    for block in found[:LOOK_FOR_TITLE]:
-        if THE_END.match(block.text):
-            break
+    if main is None:
+        return headline_in(found)
+    if not main.upper().startswith("6-K"):
+        return ""  # the SEC's own words for its items say what an 8-K is
+    # The cover asks whether the company files on form 20-F or 40-F. Its words come after. The
+    # press release itself often stands below the signature.
+    cover = next((at for at, one in enumerate(found) if re.search(r"40-?F", one.text)), None)
+    if cover is None:
+        return ""
+    found = found[cover + 1 :]
+    end = next((at for at, one in enumerate(found) if THE_END.match(one.text)), len(found))
+    return headline_in(found[end:]) or headline_in(found[:end])
+
+
+def headline_in(blocks: list[Block]) -> str:
+    for at, block in enumerate(blocks[:LOOK_FOR_TITLE]):
         if block.kind == "heading":
             if is_headline(block.text):
-                return block.text
+                return with_next_lines(block.text, blocks[at + 1 : at + 4])
         elif len(block.text) >= A_PARAGRAPH and not NO_TITLE.match(block.text):
             break
     return ""
+
+
+def with_next_lines(title: str, after: list[Block]) -> str:
+    whole = ONE_SENTENCE.match(title)
+    for block in after:
+        if block.kind != "heading" or NO_TITLE.match(block.text) or THE_END.match(block.text):
+            break
+        if not (whole or GOES_ON.fullmatch(title) or GOES_BEFORE.match(block.text)):
+            break
+        title = f"{title} {block.text}"
+    return title

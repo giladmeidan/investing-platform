@@ -57,6 +57,7 @@ class SecAnnouncements:
         submissions = self.files.submissions(sec_id)
         if submissions is None:
             raise SourceError("unknown_company", f"no company {sec_id}")
+        refuse_page_of_the_site(submissions, "submissions")
         return filings_of(sec_id, submissions, since)
 
     def text(self, sec_id: int, filing: Filing) -> tuple[Document, ...]:

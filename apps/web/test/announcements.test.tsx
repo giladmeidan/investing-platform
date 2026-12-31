@@ -70,6 +70,8 @@ test("one without its text says why, and opens only the original", () => {
     expect(words(shown)).toContain(text);
     expect(shown).not.toContain("/companies/");
   }
+  const tried: AnnouncementRow = { ...row, state: "waiting", problem: "odd" };
+  expect(words(markup({ earlier: [tried] }))).toContain("The last try did not work.");
   expect(words(markup({ earlier: [{ ...row, state: "waiting" }] }))).toContain(
     "The text of 1 is not read yet.",
   );
