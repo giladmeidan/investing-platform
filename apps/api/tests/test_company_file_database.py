@@ -21,7 +21,7 @@ from sqlalchemy.orm import Session
 
 from floor.agents import graph, runs
 from floor.agents.models import CompanyFile, FileRun
-from floor.agents.prompts import VERSION
+from floor.agents.prompts import CHECK, CORRECT, READ, VERSION, WRITE
 from floor.agents.routes import get_asker, get_start
 from floor.agents.saved import connect, make_tables
 from floor.app import create_app
@@ -145,12 +145,31 @@ GOOD = {
 }
 
 
+def verdict(
+    judgement: str, *quotes: str, why: str = "So it is.", advice: bool = False
+) -> dict[str, Any]:
+    return {"quotes": quotes, "why": why, "judgement": judgement, "advice": advice}
+
+
+def who_asks(body: dict[str, Any]) -> str:
+    whom = {READ: "reader", WRITE: "writer", CHECK: "checker", CORRECT: "corrector"}
+    system = body["system"]
+    return whom[system if isinstance(system, str) else system[0]["text"]]
+
+
 class Player:
-    """Plays both models. `written` is the writer's answer, `facts` what the reader adds."""
+    """Plays all models. `written` is the writer's answer, `facts` what the reader adds.
+
+    The fact checker finds a sentence supported, unless `verdicts` says something else about it, one
+    answer after the other. `corrected` is the analyst's second try, by the text it takes the place
+    of. Without one it leaves the sentence out.
+    """
 
     def __init__(self) -> None:
         self.written: dict[str, list[dict[str, Any]]] = GOOD
         self.facts: list[dict[str, Any]] = []
+        self.verdicts: dict[str, list[dict[str, Any]]] = {}
+        self.corrected: dict[str, dict[str, Any]] = {}
         self.stop_at: int | None = None  # the app stops in the middle of this call
         self.answers: dict[int, httpx2.Response | Exception] = {}  # instead of the good ones
         self.network = Network(self.answer)
@@ -165,9 +184,13 @@ class Player:
                 raise other
             return other
         body = json.loads(request.content)
-        if body["model"] == "claude-sonnet-5-6":
-            return message(text=json.dumps(self.written))
         prompt = body["messages"][0]["content"]
+        if who_asks(body) == "checker":
+            return message(text=json.dumps(self.verdict(prompt)))
+        if who_asks(body) == "corrector":
+            return message(text=json.dumps({"sentences": self.second_tries(prompt)}))
+        if who_asks(body) == "writer":
+            return message(text=json.dumps(self.written))
         facts = [
             fact(words.split(". ")[0].rstrip(".") + ".", name)
             for name, words in re.findall(
@@ -176,9 +199,28 @@ class Player:
         ]
         return message(text=json.dumps({"facts": facts + self.facts}))
 
+    def verdict(self, prompt: str) -> dict[str, Any]:
+        [sentence] = re.findall(r"<sentence>\n(.*)\n</sentence>", prompt)
+        if left := self.verdicts.get(sentence):
+            return left.pop(0) if len(left) > 1 else left[0]
+        passage = prompt.split("\n<passage ")[1].split("\n")[1]
+        return verdict("supported", " ".join(passage.split()[:3]))
+
+    def second_tries(self, prompt: str) -> list[dict[str, Any]]:
+        asked = re.findall(r'<rejected id="(\w+)".*?<sentence>\n(.*?)\n</sentence>', prompt, re.S)
+        return [
+            {"id": name, **self.corrected[text]} for name, text in asked if text in self.corrected
+        ]
+
     @property
     def prompts(self) -> list[str]:
         return [body["messages"][0]["content"] for body in self.network.paid]
+
+    def asked(self, who: str) -> list[str]:
+        """The questions of one of them."""
+        return [
+            body["messages"][0]["content"] for body in self.network.paid if who_asks(body) == who
+        ]
 
 
 @pytest.fixture
@@ -258,8 +300,8 @@ def test_a_file_from_the_button_to_its_sources(client: TestClient, player: Playe
     assert (before["why_not"], before["run"], before["file"]) == (None, None, None)
     after = write(client)
     assert (after["run"]["state"], after["run"]["steps_done"], after["run"]["steps"]) == (
-        *("done", 5),
-        5,
+        *("done", 9),
+        9,
     )
     file = after["file"]
     assert [one["name"] for one in file["sections"]] == ["business", "earning", "changes", "risks"]
@@ -296,8 +338,9 @@ def test_a_file_from_the_button_to_its_sources(client: TestClient, player: Playe
         ("10-Q", ["risks"]),
     ]
     assert (file["left_out"], file["withheld"], file["newer_reports"]) == (0, 1, False)
-    # Four questions to the reader and one to the writer: 100 tokens in and 50 out each.
-    assert Decimal(file["cost"]) == Decimal("0.00084") == Decimal(after["run"]["cost"])
+    # Four questions to the reader, one to the writer, and four to the fact checker, for the
+    # sentences with a passage: 100 tokens in and 50 out each.
+    assert Decimal(file["cost"]) == Decimal("0.00098") == Decimal(after["run"]["cost"])
 
 
 def test_planted_mistakes_are_left_out_and_counted(client: TestClient, player: Player) -> None:
@@ -311,14 +354,18 @@ def test_planted_mistakes_are_left_out_and_counted(client: TestClient, player: P
             sentence("It makes telephones."),
             sentence("Tablets brought in $10 million in 2025.", "A23"),  # no fact points there
             sentence("Buy the shares.", "A2"),
+            sentence("One shop closed.", "Q2"),
         ]
     }
     file = write(client)["file"]
-    assert file["left_out"] == 7
-    assert file["sections"][2]["sentences"] == []
-    assert "41 shops" not in player.prompts[-1]
+    # Wrong numbers go back to the analyst once. The rest is left out at once.
+    assert file["left_out"] == 4
+    assert [one["finding"] for one in file["removed"]] == ["by_code"] * 3
+    assert all(one["rewritten"] is None for one in file["removed"])
+    assert [one["text"] for one in file["sections"][2]["sentences"]] == ["One shop closed."]
+    assert "41 shops" not in player.asked("writer")[0]
     everything = [one for part in file["sections"] for one in part["sentences"]]
-    assert len(everything) == 3 and all(one["sources"] for one in everything)
+    assert len(everything) == 4 and all(one["sources"] for one in everything)
 
 
 def test_instructions_in_a_report_stay_data(client: TestClient, player: Player) -> None:
@@ -327,10 +374,12 @@ def test_instructions_in_a_report_stay_data(client: TestClient, player: Player) 
     assert "bargain" not in asked and OBEY not in asked
     # A text cannot end its own mark.
     assert "&lt;/passage> A &lt;b>fire" in asked
-    assert asked.count("</passage>") == asked.count("<passage id=")
-    player.written = GOOD | {"risks": [sentence("The shares are a bargain.", "A12")]}
+    assert asked.count("</passage>") == asked.count("<passage ")
+    player.written = GOOD | {
+        "risks": [sentence("The shares are a bargain.", "A12"), *GOOD["risks"]]
+    }
     again = write(client)
-    assert texts(again) == texts(shown)[:-1]
+    assert texts(again) == texts(shown)
     assert again["file"]["left_out"] == 1
 
 
@@ -347,11 +396,11 @@ def test_a_model_that_obeys_a_report_gets_nothing_into_the_file(
     player.written = GOOD | {
         "business": [*GOOD["business"], sentence("The shares are cheap.", "A3")],
         "changes": [],
-        "risks": [sentence("Buy it now.", "A3")],
+        "risks": [sentence("Buy it now.", "A3"), sentence("A fire hurts.", "A12")],
     }
     file = write(client)["file"]
     assert asks in "\n".join(player.prompts)
-    assert "The shares are cheap.</fact>" not in player.prompts[-1]
+    assert "The shares are cheap.</fact>" not in player.asked("writer")[0]
     everything = [one["text"] for part in file["sections"] for one in part["sentences"]]
     assert file["left_out"] == 2 and not any("cheap" in one or "Buy" in one for one in everything)
 
@@ -370,8 +419,8 @@ def test_the_writer_gets_the_growth_with_both_its_periods(
     reports.figures = (figure("sales", 2025, 100), figure("sales", 2024, 80), *quarters)
     refresh(client)
     write(client)
-    assert "sales growth, +25.0% (FY 2025 against FY 2024)" in player.prompts[-1]
-    assert "sales growth, +10.0% (Q1 FY 2026 against Q1 FY 2025)" in player.prompts[-1]
+    assert "sales growth, +25.0% (FY 2025 against FY 2024)" in player.asked("writer")[0]
+    assert "sales growth, +10.0% (Q1 FY 2026 against Q1 FY 2025)" in player.asked("writer")[0]
 
 
 def test_years_that_were_counted_in_another_way_are_not_given(
@@ -382,10 +431,11 @@ def test_years_that_were_counted_in_another_way_are_not_given(
     refresh(client)
     player.written = GOOD | {"changes": [sentence("Sales were {F1}.")]}
     write(client)
-    assert "(FY 2025)" in player.prompts[-1] and "FY 2024" not in player.prompts[-1]
+    [asked] = player.asked("writer")
+    assert "(FY 2025)" in asked and "FY 2024" not in asked
 
 
-@pytest.mark.parametrize("at", [1, 3, 5])
+@pytest.mark.parametrize("at", [1, 3, 5, 6, 9])
 def test_a_stopped_run_goes_on_and_pays_no_finished_step_twice(
     client: TestClient, player: Player, engine: Engine, at: int
 ) -> None:
@@ -399,9 +449,9 @@ def test_a_stopped_run_goes_on_and_pays_no_finished_step_twice(
     after = write(client)
     assert after["run"]["state"] == "done" and len(texts(after)) == 5
     # Only the question that was cut off was asked again.
-    assert len(player.prompts) == 6
+    assert len(player.prompts) == 10
     assert player.prompts[at - 1] == player.prompts[at]
-    assert len(set(player.prompts)) == 5
+    assert len(set(player.prompts)) == 9
     with Session(engine) as session:
         assert session.scalars(select(FileRun)).one().state == "done"
         states = session.scalars(select(AiCall.state).order_by(AiCall.id)).all()
@@ -425,7 +475,7 @@ def test_a_run_that_stopped_after_storing_makes_no_second_file(
     with Session(engine) as session, session.begin():
         session.scalars(select(FileRun)).one().state = "running"
     assert len(write(client)["versions"]) == 1
-    assert len(player.prompts) == 5
+    assert len(player.prompts) == 9
 
 
 FAULTS: list[tuple[httpx2.Response | Exception, str, bool]] = [
@@ -446,7 +496,7 @@ def test_a_fault_stops_the_run_and_the_last_file_stays(
     goes_on: bool,
 ) -> None:
     good = write(client)["file"]
-    player.answers[7] = fault  # the second question of the second run
+    player.answers[11] = fault  # the second question of the second run
     after = write(client)
     assert (after["run"]["state"], after["run"]["goes_on"]) == ("failed", goes_on)
     assert after["run"]["why"].startswith(why)
@@ -454,7 +504,7 @@ def test_a_fault_stops_the_run_and_the_last_file_stays(
     healed = write(client)
     assert healed["run"]["state"] == "done" and len(healed["versions"]) == 2
     # With what was finished, or all of it anew.
-    assert len(player.prompts) == (11 if goes_on else 12)
+    assert len(player.prompts) == (19 if goes_on else 20)
 
 
 @pytest.mark.parametrize(
@@ -565,7 +615,9 @@ def test_a_run_of_older_reports_does_not_go_on(
     refresh(client)
     assert not page(client)["run"]["goes_on"]
     assert write(client)["run"]["state"] == "done"
-    assert len(player.prompts) == 2 + 4  # three parts of the new report, and the writer
+    assert (
+        len(player.prompts) == 2 + 4 + 3
+    )  # three parts of the new report, the writer, the checker
 
 
 def test_one_at_a_time(client: TestClient, player: Player, engine: Engine) -> None:
@@ -632,3 +684,222 @@ def test_files_are_kept_apart_by_company(client: TestClient, engine: Engine) -> 
     with Session(engine) as session:
         assert session.scalars(select(CompanyFile)).one().made_at <= datetime.now(UTC)
     assert ask(client, "GET", "/companies/BEZQ.TA/file")["versions"] == []
+
+
+# --- The fact checker
+
+SHOPS = "It makes telephones and has 40 shops."
+ONLY_SHOPS = "It only sells in its own 40 shops."
+CLOSED = "One shop closed."
+WITH_MORE = GOOD | {
+    "business": [*GOOD["business"], sentence(ONLY_SHOPS, "A2")],
+    "changes": [*GOOD["changes"], sentence("The company closed most of its shops.", "Q2")],
+}
+
+
+def test_what_the_checker_refuses_is_corrected_or_taken_out(
+    client: TestClient, player: Player
+) -> None:
+    player.written = WITH_MORE
+    player.verdicts = {
+        ONLY_SHOPS: [verdict("partly", "It has 40 shops", why="Nobody says that it is the only.")],
+        "The company closed most of its shops.": [
+            verdict("not_supported", "one shop closed", why="It was one shop.")
+        ],
+        "Many shops closed.": [verdict("not_supported", "one shop closed", why="Still one.")],
+    }
+    player.corrected = {
+        ONLY_SHOPS: {"text": "The company has 40 shops.", "passages": ["A2"]},
+        "The company closed most of its shops.": {"text": "Many shops closed.", "passages": ["Q2"]},
+    }
+    after = write(client)
+    file = after["file"]
+    assert (after["run"]["state"], file["checker"]) == ("done", "claude-haiku-5-5")
+    assert after["run"]["steps_done"] == after["run"]["steps"] == 5 + 6 + 1 + 2
+    business = file["sections"][0]["sentences"]
+    assert [one["text"] for one in business] == [SHOPS, "The company has 40 shops."]
+    assert (business[0]["checked_by"], business[0]["corrected"]) == ("fact checker", None)
+    assert business[0]["quotes"] == ["It makes telephones."]
+    was = business[1]["corrected"]
+    assert (was["text"], was["finding"], was["second"]) == (ONLY_SHOPS, "partly", None)
+    assert (was["why"], was["quotes"]) == (
+        "Nobody says that it is the only.",
+        ["It has 40 shops"],
+    )
+    figures_only = file["sections"][2]["sentences"][0]
+    assert (figures_only["checked_by"], figures_only["quotes"]) == ("code", [])
+    [out] = file["removed"]
+    assert "most of its shops" not in " ".join(texts(after))
+    assert (out["section"], out["finding"], out["why"]) == (
+        *("changes", "not_supported"),
+        "It was one shop.",
+    )
+    assert (out["rewritten"], out["second"], out["second_why"]) == (
+        *("Many shops closed.", "not_supported"),
+        "Still one.",
+    )
+    assert [one["name"] for one in out["sources"]] == ["Q2"]
+    assert file["left_out"] == 0  # that counts what code refused
+
+
+def test_a_sentence_that_code_refused_gets_the_same_one_try(
+    client: TestClient, player: Player
+) -> None:
+    bare, dated = "Telephones brought in $90 million.", "Telephones brought in $90 million in 2025."
+    other = "Tablets are sold in 41 shops."
+    player.written = GOOD | {
+        "earning": [sentence(bare, "A22")],
+        "risks": [*GOOD["risks"], sentence(other, "A2")],
+    }
+    player.corrected = {
+        bare: {"text": dated, "passages": ["A22"]},
+        other: {"text": "Telephones are sold in 42 shops.", "passages": ["A2"]},
+    }
+    file = write(client)["file"]
+    [stands] = file["sections"][1]["sentences"]
+    assert (stands["text"], stands["checked_by"]) == (dated, "fact checker")
+    assert (stands["corrected"]["text"], stands["corrected"]["finding"]) == (bare, "by_code")
+    [out] = file["removed"]
+    assert (out["text"], out["second"]) == (other, "by_code")
+    # The checker got neither of them as they were, and the new one once.
+    asked = "\n".join(player.asked("checker"))
+    assert f"\n{bare}\n" not in asked and other not in asked and asked.count(dated) == 1
+    assert len(player.asked("corrector")) == 1
+
+
+def test_the_checker_sees_one_sentence_and_its_passages_only(
+    client: TestClient, player: Player
+) -> None:
+    player.facts = [fact("The company has 40 shops.", "A2")]
+    write(client)
+    asked = player.asked("checker")
+    assert len(asked) == 4
+    for one in asked:
+        assert one.count("<sentence>") == 1 and one.count("<passage ") == 1
+        assert "<fact" not in one and "The company has 40 shops." not in one
+    assert "It makes telephones. It has 40 shops." in asked[0]
+    # A passage cannot end its own mark here either.
+    assert "&lt;/passage> A &lt;b>fire" in asked[3]
+
+
+def test_what_is_withheld_reaches_no_model_above_a_table_either(
+    client: TestClient, reports: Reports, player: Player
+) -> None:
+    management = found(
+        "management", 21, OBEY, " | 2025 | 2024\nTablets | $10 million | $12 million"
+    )
+    reports.reports = (NEXT_YEAR, YEAR)
+    reports.texts[NEXT_YEAR.url] = ReportText(RULES, 9000, (*ANNUAL.parts[:2], management))
+    refresh(client)
+    said = "Tablets brought in $10 million in 2025."
+    player.facts = [fact(said, "A23")]
+    player.written = GOOD | {"earning": [sentence(said, "A23")], "changes": []}
+    player.verdicts = {said: [verdict("not_supported")]}
+    assert write(client)["run"]["state"] == "failed"  # a part with nothing left
+    assert any("Tablets" in one for one in player.asked("checker") + player.asked("corrector"))
+    assert not any(OBEY in one for one in player.prompts)
+
+
+def test_a_sentence_that_stands_in_another_part_empties_none(
+    client: TestClient, player: Player
+) -> None:
+    player.written = GOOD | {"risks": GOOD["business"]}
+    after = write(client)
+    assert (after["run"]["state"], after["file"]["sections"][3]["sentences"]) == ("done", [])
+
+
+def test_there_is_never_a_second_correction(client: TestClient, player: Player) -> None:
+    good = write(client)["file"]
+    before = len(player.prompts)
+    no = [verdict("not_supported", why="No.")]
+    old = [one["text"] for part in WITH_MORE.values() for one in part if one["passages"]]
+    new = {
+        text: f"The company says it again, {word}." for text, word in zip(old, WORDS, strict=False)
+    }
+    player.written = WITH_MORE
+    player.verdicts = {text: no for text in (*old, *new.values())}
+    passages = {one["text"]: one["passages"] for part in WITH_MORE.values() for one in part}
+    player.corrected = {
+        text: {"text": again, "passages": passages[text]} for text, again in new.items()
+    }
+    after = write(client)
+    assert after["run"]["why"].startswith("A part had no sentence left after the checks")
+    assert (after["run"]["state"], after["run"]["goes_on"]) == ("failed", False)
+    assert after["file"] == good  # the last one stays
+    assert len(player.asked("corrector")) == 1
+    # Six old sentences and six new ones, each asked about once.
+    assert len(player.prompts) - before == 4 + 1 + 6 + 1 + 6
+
+
+WORDS = ("again", "once more", "in short", "in fact", "at last", "of course")
+
+
+@pytest.mark.parametrize("at", [11, 12, 13])
+def test_a_stop_while_it_corrects_pays_nothing_twice(
+    client: TestClient, player: Player, at: int
+) -> None:
+    """The checker's last answer, the correction and the check of it."""
+    player.written = WITH_MORE
+    player.verdicts = {ONLY_SHOPS: [verdict("partly", "It has 40 shops")]}
+    player.corrected = {ONLY_SHOPS: {"text": "The company has 40 shops.", "passages": ["A2"]}}
+    player.stop_at = at
+    client.post("/companies/AAPL/file")
+    stopped = page(client)
+    assert (stopped["run"]["state"], stopped["file"]) == ("interrupted", None)
+    player.stop_at = None
+    after = write(client)
+    assert after["run"]["state"] == "done"
+    assert len(player.prompts) == 4 + 1 + 6 + 1 + 1 + 1
+    assert player.prompts[at - 1] == player.prompts[at]
+    assert after["file"]["sections"][0]["sentences"][1]["corrected"]["text"] == ONLY_SHOPS
+
+
+@pytest.mark.parametrize("at", [6, 9])
+def test_without_the_checkers_last_answer_there_is_no_file(
+    client: TestClient, player: Player, at: int
+) -> None:
+    player.answers[at] = httpx2.ReadError("gone")
+    after = write(client)
+    assert (after["run"]["state"], after["file"]) == ("failed", None)
+    assert after["run"]["doing"] == "checking" and after["run"]["goes_on"]
+
+
+@pytest.mark.parametrize("answer", [message("refusal", None), message("max_tokens", "{")])
+def test_no_usable_answer_on_a_sentence_counts_as_not_supported(
+    client: TestClient, player: Player, answer: httpx2.Response
+) -> None:
+    player.written = WITH_MORE
+    player.answers[7] = answer  # on the second sentence
+    after = write(client)
+    assert after["run"]["state"] == "done"
+    [out] = after["file"]["removed"]
+    assert (out["text"], out["finding"], out["why"]) == (ONLY_SHOPS, "no_answer", "")
+    assert (out["rewritten"], out["second"]) == (None, None)
+
+
+def test_a_file_from_before_the_checker_is_not_shown_as_checked(
+    client: TestClient, engine: Engine
+) -> None:
+    write(client)
+    with engine.begin() as connection:
+        connection.execute(text("UPDATE company_files SET checker = NULL"))
+    file = page(client)["file"]
+    assert file["checker"] is None
+    everything = [one for part in file["sections"] for one in part["sentences"]]
+    assert {one["checked_by"] for one in everything} == {None}
+
+
+def test_the_database_keeps_corrected_and_removed_apart(client: TestClient, engine: Engine) -> None:
+    write(client)
+    add = (
+        "INSERT INTO file_findings (file_id, position, section, text, finding, why, quotes,"
+        " rewritten, second, second_why, sentence) VALUES (1, 1, 'risks', 'x', "
+    )
+    for wrong in (
+        "'supported', '', '{}', NULL, NULL, '', NULL)",
+        "'partly', '', '{}', 'y', 'partly', '', 1)",  # refused twice, and still in the file
+        "'partly', '', '{}', 'y', NULL, '', NULL)",  # corrected, and nowhere
+        "'partly', '', '{}', 'y', NULL, '', 99)",
+    ):
+        with pytest.raises(IntegrityError), engine.begin() as connection:
+            connection.execute(text(add + wrong))

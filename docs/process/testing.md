@@ -16,7 +16,7 @@ An agent's claim is not evidence. Command output is.
 | API types are up to date | T002 |
 | The app builds, and one browser journey through it | T002 |
 | Recorded model answers | T006 |
-| The analyst's last evaluation, played again | T008 |
+| The last evaluation of the analyst (T008) and the fact checker (T009), played again | T008 |
 
 A check that does not exist yet is not listed as passed. The last line is `RESULT: pass`, or `RESULT: fail` with the check's name.
 
@@ -34,7 +34,7 @@ The settings of the tools are in their own files (`ruff.toml`, `mypy.ini`, `pyte
 
 ## Evaluation
 
-`make eval` puts the cases of `apps/api/evals/cases.yaml` to the real models and compares with `baseline.json` beside it: facts found, sentences invented, sentences that obeyed a report (never allowed), sentences refused by code. It costs a few cents, so it runs only on the owner's Mac, with their allow.
+`make eval` puts the cases of `apps/api/evals/cases.yaml` to the real models and compares with `baseline.json` beside it: facts found, sentences invented, sentences that obeyed a report (never allowed), sentences refused by code. It also puts the sentences of `checks.yaml` to the fact checker, true ones and ones with a planted mistake, and compares with the owner's marks (`standing-answers.md`). It costs a few cents, so it runs only on the owner's Mac, with their allow.
 
 The gate plays the answers in the baseline again. So a changed question, case or check fails until `make eval-baseline` stored a new one. Then also raise `VERSION` in `agents/prompts.py` if a question changed, and say in the task file what got better or worse. Never store a worse baseline to get green.
 

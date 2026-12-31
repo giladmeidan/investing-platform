@@ -122,7 +122,8 @@ def passages_of(session: Session, texts: list[TextUsed]) -> dict[str, Given]:
             given[f"{text.letter}{row.number}"] = Given(
                 *(text.text_id, row.number, row.kind, Place(row.text, is_table, before))
             )
-            if not is_table:
+            # What is withheld from the models is withheld as the words above a table too.
+            if not is_table and not TO_A_MACHINE.search(row.text):
                 above.append(row.text)
     return given
 

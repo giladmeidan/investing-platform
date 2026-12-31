@@ -17,20 +17,26 @@ A small system on one computer. Two apps and one database, not microservices.
 | `companies` | The company list and what the app shows about a company | `core`, `sources` interfaces |
 | `sources` | One interface per outside source, its real reader and its fake | `core` |
 | `calculations` | Pure functions: growth, margins, returns | `core` |
-| `agents` | The research runs. So far the analyst, who writes a company file ([ADR-002](../decisions/ADR-002-langgraph.md)) | `core`, `companies`, `calculations`, `llm`, and types of `sources` |
+| `agents` | The research runs. So far the analyst, who writes a company file, and the fact checker, who reads each sentence of it ([ADR-002](../decisions/ADR-002-langgraph.md)) | `core`, `companies`, `calculations`, `llm`, and types of `sources` |
 | `llm` | The only place that calls a model; checks the limit first and keeps the cost of each call ([ADR-006](../decisions/ADR-006-spending-limit.md)) | `core` |
 
 ## How a company file is made
 
 ```
- plan ──► read, once per piece ──► write ──► check by code ──► store
- code      Haiku: facts, each       Sonnet: sentences,   leaves out what   one version,
-           with its passages        from facts only      does not fit      never changed
+ plan ──► read, once per piece ──► write ──► check by code ──► check the facts ──► correct, once
+ code      Haiku: facts, each       Sonnet: sentences,   leaves out what   Haiku: one sentence   Sonnet: what did
+           with its passages        from facts only      does not fit      and its passages      not stand
+                                                                                 │                    │
+                        store ◄── take out what still fails ◄── check both again ◄────────────────────┘
+                        one version, never changed
 ```
 
 - Each step is saved in PostgreSQL when it ends, and holds one paid question at most. A run that stopped goes on after its last saved step.
 - Models see passages under names (`A12`, `Q7`) and our figures as handles (`{F1}`). Code fills in the figure's value, period and currency.
 - `checks.py`, `fits.py`, `tables.py` and `numbers.py` in `agents` decide which sentences may stand. They cannot tell whether a passage means what a sentence says.
+- The fact checker can. It sees one sentence and its passages, nothing else, and quotes the words that decide. `judging.py` compares the quotes with the passages: a "supported" with a quote that is not there does not count.
+- What does not stand goes back to the analyst once, and so does a sentence in which code refused a number or a period. What fails again is taken out, and stays in `file_findings` with the reason. A part with no sentence left means no new file.
+- A file is stored only after the checker's last answer. Files from before T009 have no `checker`, and the page says that nobody checked them.
 - The questions are in `agents/prompts.py`, with one version number that each file shows.
 
 ## Invariants

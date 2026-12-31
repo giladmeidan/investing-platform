@@ -6,7 +6,7 @@ One page, 60 lines at most. Rewritten, never appended to. Finished work is in gi
 
 Phase 1 is finished: the owner ran its demo on 30 December 2026 and accepted it. A company on the Companies screen opens to five years of figures from the SEC, each linked to its report, its share price in dollars or shekels, and recent headlines. The Refresh button or `make refresh` reads all three. What we learned is in `docs/plan/retro-phase-1.md`.
 
-The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. T006, the spending limit, is built and has made its one real call. T007 reads the text of the latest annual and quarterly report: the business, the risks and management's view, in numbered passages that open in the original. T008 writes the first company file from it: press "Write the file" on a company. It takes about a minute and 4 to 7 cents. Two readings of three real files found every number right, but some sentences leave out what matters: the list is under AC9 in its task file.
+The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. T006, the spending limit, is built and has made its one real call. T007 reads the text of the latest annual and quarterly report: the business, the risks and management's view, in numbered passages that open in the original. T008 writes a company file from it: press "Write the file" on a company. T009 adds the fact checker: a second model reads each sentence beside its passages, and what does not stand is corrected once or taken out. A file takes 2 to 3 minutes and 6 to 9 cents. Every number in the real files was right, but some sentences still leave out what matters: the list is under AC6 in `tasks/T009-fact-checker.md`.
 
 ## What a new session would get wrong
 
@@ -27,7 +27,7 @@ The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010,
 
 ## Next
 
-T009, the fact checker. What it has to catch, because code cannot, is in `tasks/LATER.md`.
+T010, runs by themselves. Its brief is `tasks/T010-*.md`; `tasks/LATER.md` has an entry for it.
 
 ## Waiting on the owner
 
