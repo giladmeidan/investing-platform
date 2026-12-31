@@ -400,7 +400,7 @@ function Worked(props: { value: Value; digits: number; many: boolean }) {
     <>
       {many && `${value.currency} `}
       {inMillions(value.value, digits)}
-      <details className="font-sans text-xs text-dim">
+      <details className="ml-auto font-sans text-xs text-dim max-sm:w-32 max-sm:whitespace-normal">
         <summary className="cursor-pointer">calculated</summary>
         {value.calculated_from.map((part, at) => (
           <span key={part.id} className="block">

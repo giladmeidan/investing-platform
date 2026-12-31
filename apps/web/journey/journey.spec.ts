@@ -233,6 +233,10 @@ test("a calculated cash flow opens the two figures it comes from", async ({ page
   await expect(newest.getByRole("link", { name: "12,471" })).toBeVisible();
   await expect(newest.getByText("less 6 months to 3 Jul 2026")).toBeVisible();
   await expect(newest.getByRole("link", { name: "7,543" })).toBeVisible();
+  // On a phone the names of the rows stay in place, over whatever is too wide.
+  const names = await cash.getByRole("rowheader").boundingBox();
+  const less = await newest.getByText("less 6 months").boundingBox();
+  expect(less?.x).toBeGreaterThanOrEqual((names?.x ?? 0) + (names?.width ?? 1000));
 });
 
 test("a limited company says why it has no figures", async ({ page }) => {

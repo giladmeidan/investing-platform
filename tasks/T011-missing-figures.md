@@ -4,10 +4,10 @@ title: See the cash flow and operating profit that were missing
 phase: 2
 track: full
 depends: T003
-status: review
+status: done
 branch: task/T011-missing-figures
-pr:
-done:
+pr: 14
+done: 2026-12-31
 waits:
 spend: 0
 ---
@@ -72,7 +72,68 @@ Built in the project thread, which also wrote the brief after measuring the gap 
 | 5 | major | `apps/api/floor/agents/file_page.py:212`, `apps/web/components/company-file.tsx:361` | Scope 3 and criterion 5: a company file's sources do not mark a calculated figure. A sentence with a quarter's cash flow lists two amounts, neither of them the one in the sentence, and no word says that it is calculated or which is taken from which. No test covers a file with such a source (`PARTS`, `to_date`). | `FigureSource` has no field for it, and a search for `to_date` or `calculated` in `apps/web/components` and `test_company_file_database.py` finds nothing. | fixed |
 
 ## Verification
-Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
+Verifier, 31 December 2026, commit 2b48139, app started with `make start` on the committed samples (Apple, Coca-Cola, Tower). "Changed copy" = a sample edited under /tmp and mounted into the API container, read into a fresh database. Screenshots: `/mnt/project-files/screens/T011/`.
+
+AC1: met, with one safe gap. Second and third quarters have a cash flow with the right value.
+$ GET :8100/companies/AAPL and /KO ; each part looked up in the raw sample (start, end, filed date, value)
+AAPL parts found ... 12 not found: 0      KO parts found ... 12 not found: 0
+Coca-Cola Q3 2026: 4928 = 12471 (9 months, 10-Q 2026-10-28) - 7543 (6 months, 10-Q 2026-07-29)
+Gap (AC8 data): a steel maker's Q2 2024 has both parts and shows "not found". A later report gave Q1 rounded (459.653 as 460.0), which counts as newer than the half year (1,944.931).
+
+AC2: met.
+$ changed copies of Coca-Cola, then GET /companies/KO
+half year 2026 removed:               Q2 2026 and Q3 2026 cash NOT FOUND
+only 9 months 2025 restated:          Q3 2025 NOT FOUND
+only Q1 2025 restated:                Q2 2025 NOT FOUND (Q1 shows -5102, corrected)
+9 and 6 months 2025 both restated:    Q3 2025 = 5113 = 3752 - (-1361), corrected; Q2 2025 NOT FOUND (Q1 not restated)
+
+AC3: met.
+$ changed copy of Apple: own Q3 2026 cash flow added (1 million over the difference), own operating profit kept beside parts that give 1,000 more
+q Q3 2026 ... cash=34370 prof=35695      (both as given, not marked calculated)
+
+AC4: met.
+$ changed copy of Apple without OperatingIncomeLoss, with costs, other income and profit before tax added
+12 of 12 periods shown equal the removed reported value, e.g. Q3 2026 35695 = 35795 - 100
+$ the same for Coca-Cola with 200 million of interest in between:   all 11 periods prof=NOT FOUND
+$ Apple with costs 1 million short of the sum:                      prof=NOT FOUND in every period
+
+AC5: met. One display fault on a phone (below).
+$ /companies/KO at 1280 and 390, "calculated" opened by Enter
+"4,928 calculated / 9 months to 2 Oct 2026 12,471 / less 6 months to 3 Jul 2026 7,543", two links, each to its own 10-Q; no console errors
+$ company file written by the invented model (made to cite the cash flow figure), /companies/KO/file
+"Operating cash flow, Q3 2026, is calculated: USD 4,928.0 million is USD 12,471 million less USD 7,543.0 million." with both reports linked
+Operating profit the same, on the changed Apple copy: "USD 158,063 million is USD 158,163 million less USD 100.0 million."
+The sample links were not opened (www.sec.gov does not answer this machine).
+Fault (minor): at 390 wide an opened cell (213 px) is wider than the room beside the fixed label column (190 px), so "less 6 months" is cut to "ss 6 months" or the figures are cut; `quarters-390.png`.
+
+AC6: met.
+$ psql: rows, to_date rows, current rows, max id, md5 of values; then `make refresh` twice; the same query
+168 | 16 | 168 | 168 | 8c1af5a1...      before
+168 | 16 | 168 | 168 | 8c1af5a1...      after
+operating_cash_flow | to_date | Q3 2026 | 2026-01-01 | 2026-10-02 | 12471000000 | USD | 2026-12-31 13:17:16+00 | 10-Q | 2026-10-28
+
+AC7: met.
+$ database filled by the code of c8ebc56 (version 0009, 152 figures), data dumped, upgraded to 0010, dumped again, `cmp`
+6518 rows / 6518 rows   ROWS IDENTICAL   (only the two CHECK constraints are wider)
+$ then `make refresh`: before it Apple Q2 and Q3 2026 show cash NOT FOUND, after it 28702 and 34369
+old figure rows changed or gone, ignoring read_at: 0; new: 16, all to_date
+
+AC8: met.
+$ SEC data of 15 more companies, not in the build log's 152 (grocer, meat, sweets, packaged food, waste, miner, steel, car auctions, drug distributor, drug makers, discount stores, asset manager, cruises), through /tmp/scripts/new.py
+cash flow in 112 of 120 quarters, 81 of them calculated; 58 reported quarters hidden and calculated: none differ; no operating profit calculated for any
+Without: 6 of a discount store chain (only the "continuing operations" name, already in LATER), 1 each of a miner and the steel maker (above)
+Second source, results releases (company sites, newswire, or the 8-K exhibit): all equal
+grocer: Q2 and Q3 of 2026 and 2025 (978, 1311, 970, 1539)    waste firm: the same four (1640, 1726, 1592, 1545)
+meat producer: Q3 2026 and 2025 (640, 774)                    drug maker: Q3 2026 (5035, release says 5.0 billion)
+
+Also tried: API stopped, the company page says the figures "cannot be read, because the app's API is not answering". Not tried: the loading state.
+CI: no pull request yet, so unverified here.
 
 ## Outcome
-Ten lines at most: what works now, what was put in `LATER.md`, what we learned.
+- Second and third quarters have a cash flow, and a company that names no operating profit has one where its own costs prove it. Both are marked "calculated" and open to their two parts.
+- Which quarters exist has not changed: there is still no fourth. A calculated value has `calculated_from` with its two parts, and `ids` in place of `id`.
+- When only one of the two parts was restated, the quarter stays "not found": 6 of 1,143 quarters tried.
+- The verifier's fault on a phone (text cut beside the row names) is fixed after its run, and the browser journey tests it.
+- Later: fourth quarters, another name for cash flow, small values that a later report rounds.
+- Learned: reports of the next year repeat the shorter time months before they restate the longer one, so "stated close together" proves nothing. The review found it on real companies.
+- The owner's app shows the new figures after its update and one refresh.
