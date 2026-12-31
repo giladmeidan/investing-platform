@@ -56,13 +56,15 @@ Choices:
 - Advice is a separate yes or no in the checker's answer.
 - "One-fourth" is now compared by code, like "a quarter".
 
-The marks (`evals/checks.yaml`): 85 sentences, 28 true, 13 with a wrong number and 44 with another mistake. Code lets all 44 and 8 of the 13 pass, so the marks are the checker's own. A true sentence counts as lost at the first no, although in a file it gets one more try.
+The marks (`evals/checks.yaml`): 97 sentences, 33 true, 13 with a wrong number and 51 with another mistake. Code lets all 51 and 8 of the 13 pass, so the marks are the checker's own. A true sentence counts as lost at the first no, although in a file it gets one more try.
 
 After the review, of finding 8: two small words no longer decide, and a lost minus is seen. A quote may still run from one table row into the next, because those words do stand there in that order.
 
 After the verification: a sentence that only had to be asked about again no longer counts as corrected, and an old file no longer says "before that". The bounds of a quote (`judging.py`) are constants on purpose, like those in `checks.py`: they are part of the check, not something to tune on one machine.
 
-Not done yet: the real marks, the new baseline and the real files. They cost money and wait for the owner's yes. Until then the gate fails on the baseline, as it should.
+After the first three real files (questions version 5, not in the review above):
+- Code had refused four true Coca-Cola sentences for good, because an amount lacked its own period. A sentence that code refuses for a number or a period now goes back in the same single correction. No check got weaker: the new text must pass code and the fact checker. Migration 0009 allows `by_code` as a finding.
+- The checker let two misleading sentences stand. Its question now names a claim weaker than its source, bad news left out beside the good, and a one-off left out. Twelve new sentences in `checks.yaml` measure that.
 
 ## Review
 | # | Severity | Where | What is wrong | How to see it fail | Status |
