@@ -4,10 +4,10 @@ title: Press "Write the file" and read it, each sentence with its source
 phase: 2
 track: full
 depends: T006, T007
-status: review
+status: done
 branch: task/T008-first-company-file
 pr: 12
-done:
+done: 2026-12-31
 waits:
 spend: 0.64 USD in all on the owner's Mac (0.12 for four evaluations, 0.52 for nine files and one check of the reader)
 ---
@@ -109,7 +109,8 @@ AC6: pass. Bezeq, both widths, company page and file page, no button:
 AC7: pass. It rests on the writer's rules and the real-model runs (no advice in the AC9 readings or the evaluation, not re-run by me), not on the code alone.
 At 781dafc, real graph and database: my earlier 9 planted sentences are refused; of 26 new ones, 11 are refused and 15 stored, e.g. "Grab some shares before they run.", "Now is the moment to get in.", "Taking profits here would be prudent."
 So the code is a partial backstop. Of 27 true report sentences 2 were refused as advice (share price volatility, employee stock purchase plan). Also now refused: both AC2 direction and name examples; Coca-Cola's page names the unread annual report.
-AC8: pass. The page: "by an invented model. Read with claude-haiku-5-5, written with claude-sonnet-5-6, version 3 of our questions", the report with form and period, the cost, and older versions that open.
+AC8: pass. The file shows its version, models and reports.
+The page: "by an invented model. Read with claude-haiku-5-5, written with claude-sonnet-5-6, version 3 of our questions", the report with form and period, the cost, and older versions that open.
 AC9: pass. Read twice, all 75 sentences each time, on the owner's Mac by an AI that did not build it. No person has read them.
 Second reading, questions version 3: Apple 26, Coca-Cola 25, Tower 24 sentences. No wrong number, currency or period, no advice; 23 of our figures match the statements. Of the 16 errors of the first reading 9 are gone. Every error that is in the files:
 - **May mislead badly.** Apple's operating cash flow is told as up from the year before, without a reason. The notes, which the app does not read, show unusual tax payments in the year before.
