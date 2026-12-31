@@ -6,7 +6,7 @@ One page, 60 lines at most. Rewritten, never appended to. Finished work is in gi
 
 Phase 1 is finished: the owner ran its demo on 30 December 2026 and accepted it. A company on the Companies screen opens to five years of figures from the SEC, each linked to its report, its share price in dollars or shekels, and recent headlines. The Refresh button or `make refresh` reads all three. What we learned is in `docs/plan/retro-phase-1.md`.
 
-The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. T006, the spending limit, is built and has made its one real call. T007 reads the text of the latest annual and quarterly report: the business, the risks and management's view, in numbered passages that open in the original. T008 writes a company file from it: press "Write the file" on a company. T009 adds the fact checker: a second model reads each sentence beside its passages, and what does not stand is corrected once or taken out. A file takes 2 to 3 minutes and 6 to 9 cents. Every number in the real files was right, but some sentences still leave out what matters: the list is under AC6 in `tasks/T009-fact-checker.md`. T010 runs all of it once a day, makes up for missed days once, and shows each run on Floor activity; first files wait for "Write the files" there. That was the last task of phase 2.
+The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. T006, the spending limit, is built and has made its one real call. T007 reads the text of the latest annual and quarterly report: the business, the risks and management's view, in numbered passages that open in the original. T008 writes a company file from it: press "Write the file" on a company. T009 adds the fact checker: a second model reads each sentence beside its passages, and what does not stand is corrected once or taken out. A file takes 2 to 3 minutes and 6 to 9 cents. Every number in the real files was right, but some sentences still leave out what matters: the list is under AC6 in `tasks/T009-fact-checker.md`. T010 runs all of it once a day, makes up for missed days once, and shows each run on Floor activity; first files wait for "Write the files" there. The owner accepted the phase on 31 December 2026. Still to see on their Mac: their companies' files, a daily run after a real sleep, and one with a new report (`docs/plan/retro-phase-2.md`).
 
 T011 fills two gaps in the figures: the cash flow of second and third quarters, and the operating profit of a company that names none. Such a figure is marked "calculated" on the company's page and opens to the two it comes from.
 
@@ -32,9 +32,7 @@ T012 began phase 3: a company's page lists what it announced to the SEC since it
 
 ## Next
 
-The end of phase 2: the owner's demo (`docs/demo-phase-2.md`). The security pass is done, without a blocker or major. The retro is in `docs/plan/retro-phase-2.md`, and its criteria 1 and 5 are filled in after the demo.
-
-Then phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012 is merged. The owner's app stays at 5cb9dd9, the end of phase 2, until its demo. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
+Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012 is merged. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
 
 ## Waiting on the owner
 

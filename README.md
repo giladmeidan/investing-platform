@@ -4,7 +4,7 @@ A personal research platform for investors. A small team of AI agents reads comp
 
 **It never trades.** It has no broker or bank connection. Nothing here is investment advice.
 
-**Status:** being built. Phase 1 (real company data on screen, no AI yet) is finished: each company shows five years of figures from its reports, its share price and recent news. [Try it in 15 minutes](docs/demo-phase-1.md). Phase 2 (company files written by AI and checked against their sources, once a day by itself) is built and waits for [its demo](docs/demo-phase-2.md). See [the plan](docs/plan/dev_plan.md).
+**Status:** being built. Phase 1 (real company data on screen, no AI yet) is finished: each company shows five years of figures from its reports, its share price and recent news. [Try it in 15 minutes](docs/demo-phase-1.md). Phase 2 (company files written by AI and checked against their sources, once a day by itself) is finished too: [try it](docs/demo-phase-2.md). Phase 3, ideas with the case against them, is being built. See [the plan](docs/plan/dev_plan.md).
 
 ## What makes it trustworthy
 

@@ -1,16 +1,16 @@
 # Retro of phase 2
 
-31 December 2026, written before the owner's demo. Tasks T006 to T011, pull requests 9 to 16. AI cost of building it: 1.18 USD, on evaluations and real files.
+31 December 2026. The owner accepted the phase that day, in the words "phase 2 okay". They did not say whether they ran the demo or had the files written, so neither is counted as shown here. Tasks T006 to T011, pull requests 9 to 16. AI cost of building it: 1.18 USD, on evaluations and real files.
 
 ## Exit criteria
 
-| # | Criterion | State before the demo |
+| # | Criterion | State |
 |---|---|---|
-| 1 | Every company that files with the SEC has a file, the others say why not | **Not shown yet.** Three companies were written in a separate copy (T008, T009). The owner's own files are written in the demo |
-| 2 | Every sentence opens its passage or figure | T008, T009. The owner sees it in the demo |
+| 1 | Every company that files with the SEC has a file, the others say why not | **Not shown.** Three companies were written in a separate copy (T008, T009). In the owner's app no file was there on 31 December after its update; "Write the files" on Floor activity writes them |
+| 2 | Every sentence opens its passage or figure | T008, T009, on the files of the separate copy |
 | 3 | No file is called checked unless it was, and the marks are met | T009: 13 of 13 wrong numbers, 51 of 52 other planted mistakes, 1 of 33 true sentences lost |
 | 4 | No call can pass the limits, and the spending is shown | T006, and the security pass: 40 calls at once, 9 sent, 31 stopped, inside the limit. The ledger was never compared with the Console |
-| 5 | A new report is picked up without the owner, also after sleep, and nothing new costs nothing | T010, on a test copy with invented reports. **Not shown yet** with a real sleep |
+| 5 | A new report is picked up without the owner, also after sleep, and nothing new costs nothing | **Shown in part.** On a test copy with invented reports. On the owner's Mac the first daily run began by itself, read every company in 24 seconds without a failure, and cost nothing. Not seen there: a run after a real sleep, and a new report |
 
 The security pass found no blocker or major, and four minor points.
 
