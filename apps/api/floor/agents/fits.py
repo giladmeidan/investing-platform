@@ -21,7 +21,9 @@ from floor.agents.numbers import (
     Place,
     Said,
     dates_in,
+    goes_the_wrong_way,
     main_year,
+    measures_in,
     numbers_in,
     said_in,
     sentences_of,
@@ -59,6 +61,8 @@ def problem_with_numbers(sentence: str, places: Sequence[Place]) -> NumberProble
         said = [stands_in(one, sentence, place) for place in places]
         if None not in said:
             return max((why for why in said if why), key=ORDER.index, default="wrong_number")
+    if goes_the_wrong_way(sentence):
+        return "wrong_way"
     if not (spans_in(sentence) <= spans_in(around) and dates_in(sentence) <= dates_in(around)):
         return "wrong_period"
     for word in WORD.findall(SPAN.sub(" ", THE_TWO.sub(" ", sentence))):
@@ -102,6 +106,9 @@ def text_problem(said: Said, held: Said, around: set[str]) -> NumberProblem | No
         return "wrong_way"
     if held.is_change and not said.way and not number.unit:
         return "wrong_name"  # by how much it moved, not how much it is
+    mine, theirs = measures_in(said.near), measures_in(held.near)
+    if mine and theirs and not mine & theirs:
+        return "wrong_name"  # sales told as a profit
     if {said.result, held.result} == {"loss", "profit"}:
         return "wrong_name"
     if sign_problem(said, there.negative):

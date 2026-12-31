@@ -259,6 +259,15 @@ function About({ page, file }: { page: FilePage; file: CompanyFile }) {
             )}
           </li>
         ))}
+        {file.unread.map(({ which, report }) => (
+          <li key={report.url} className="text-accent">
+            Without the{" "}
+            <a href={report.url} target="_blank" rel="noreferrer" className={LINK}>
+              {REPORT[which].toLowerCase()}
+            </a>
+            , {report.form}: the app had not read its text.
+          </li>
+        ))}
       </ul>
       {file.withheld > 0 && (
         <p className="text-accent">

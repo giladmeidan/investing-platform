@@ -676,6 +676,18 @@ export interface components {
       /** Url */
       url: string;
     };
+    /**
+     * ReportNotRead
+     * @description A newest report of a kind that this file lacks altogether, as things are now.
+     */
+    ReportNotRead: {
+      /**
+       * Which
+       * @enum {string}
+       */
+      which: "annual" | "quarterly";
+      report: components["schemas"]["ReportLink"];
+    };
     /** ReportUsed */
     ReportUsed: {
       /**
@@ -763,6 +775,8 @@ export interface components {
       cost: string;
       /** Reports */
       reports: components["schemas"]["ReportUsed"][];
+      /** Unread */
+      unread: components["schemas"]["ReportNotRead"][];
       /** Sections */
       sections: components["schemas"]["ShownSection"][];
       /** Newer Reports */

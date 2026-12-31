@@ -545,6 +545,17 @@ def test_a_newer_report_is_said_and_the_old_version_stays(
     assert client.get("/companies/AAPL/file?version=999").status_code == 404
 
 
+def test_a_report_whose_text_was_not_read_is_named(client: TestClient, reports: Reports) -> None:
+    reports.reports = (NEXT_YEAR,)
+    refresh(client)
+    assert write(client)["file"]["unread"] == []
+    later = report("10-Q", date(2027, 5, 1), date(2027, 3, 31))
+    reports.reports = (later, NEXT_YEAR)
+    ask(client, "POST", "/companies/AAPL/refresh")  # the list of reports, not their text
+    unread = page(client)["file"]["unread"]
+    assert [(one["which"], one["report"]["url"]) for one in unread] == [("quarterly", later.url)]
+
+
 def test_a_run_of_older_reports_does_not_go_on(
     client: TestClient, player: Player, reports: Reports
 ) -> None:

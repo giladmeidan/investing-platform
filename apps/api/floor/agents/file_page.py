@@ -17,7 +17,7 @@ from floor.agents.shapes import SECTIONS, Section
 from floor.companies.models import Company, ReportPart
 from floor.companies.page import ReportLink
 from floor.companies.text_page import finder_of, place_in
-from floor.companies.text_reading import Which
+from floor.companies.text_reading import Which, newest_reports
 from floor.core.settings import Settings
 from floor.llm.ledger import cost_of_run
 from floor.sources.company_reports import PartName, PassageKind
@@ -72,6 +72,13 @@ class ReportUsed(BaseModel):
     missing: list[PartName]  # parts that the app could not find, so the file lacks them
 
 
+class ReportNotRead(BaseModel):
+    """A newest report of a kind that this file lacks altogether, as things are now."""
+
+    which: Which
+    report: ReportLink
+
+
 class Version(BaseModel):
     id: int
     made_at: datetime
@@ -88,6 +95,7 @@ class ShownFile(BaseModel):
     withheld: int
     cost: Decimal
     reports: list[ReportUsed]
+    unread: list[ReportNotRead]
     sections: list[ShownSection]
     newer_reports: bool  # the app has read a later report than those of this file
 
@@ -205,6 +213,11 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
         reports=[
             ReportUsed(which=one.which, report=links[number], missing=one.missing)
             for number, one in reports.items()
+        ],
+        unread=[
+            ReportNotRead(which=which, report=ReportLink.model_validate(report))
+            for which, report in newest_reports(session, company).items()
+            if which not in {one.which for one in reports.values()}
         ],
         sections=[
             ShownSection(

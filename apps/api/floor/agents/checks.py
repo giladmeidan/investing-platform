@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 from typing import Literal, get_args
 
 from floor.agents.fits import problem_with_numbers
-from floor.agents.numbers import DOWN, UP, NumberProblem, Place, numbers_in, spans_in
+from floor.agents.numbers import DOWN, NAMES, UP, NumberProblem, Place, numbers_in, spans_in
 from floor.agents.shapes import Figure
 
 Problem = (
@@ -34,17 +34,6 @@ MOST_CHARACTERS = 400
 MOST_PASSAGES = 6  # among very many, any number stands somewhere
 HANDLE = re.compile(r"\{([A-Z]\d+)\}")
 
-# Each measure, and the words that name it. "Cost of sales" and "sales in Europe" are other things.
-NOT_BEFORE = r"(?<!cost of )(?<!costs of )(?<!cost of net )"
-WHOLE = r"(?! (?:in|of|from|outside|to|at|by|per|costs?|and marketing|force|tax\w*)\b(?! \{))"
-NAMES = {
-    "sales": rf"{NOT_BEFORE}\b(?:net )?(?:sales|revenues?)\b{WHOLE}",
-    "operating_profit": r"\boperating (?:profit|income|loss|earnings)\b|\b(?:profit|income|loss)"
-    r" from operations\b",
-    "net_profit": r"\bnet (?:profit|income|loss|earnings)\b",
-    "operating_cash_flow": r"\b(?:operating cash flow|cash flows? from operat\w+"
-    r"|cash (?:generated|provided|used) (?:by|in|from) operat\w+)\b",
-}
 # Sales are part of the name of the margin, so they may stand beside it.
 CALCULATED = {
     "sales_growth": NAMES["sales"],
@@ -95,6 +84,30 @@ ADVICE = re.compile(
     r"|\b(?:right|good|best) (?:moment|time) to (?:buy|sell|own|hold|invest)\b",
     re.IGNORECASE,
 )
+# The other way round: a file has little reason to speak of the shares, so a sentence that does must
+# say something of the company, such as a dividend. And it describes, so it never begins with an
+# order. No list of words is complete: the writer is told the same, and T009 reads the meaning.
+OF_THE_SHARES = re.compile(
+    r"\b(?:an?|this|the|these|those|its|their) (?:\w+ )?(?:stocks?|shares)\b", re.I
+)
+OF_THE_COMPANY = re.compile(
+    r"\b(?:repurchas\w+|buy\w* back|bought back|buybacks?|dividends?|issu\w+|list(?:s|ed|ing)"
+    r"|vot\w+|class(?:es)?|outstanding|convert\w*|split|exchange|nasdaq|warrants?|capital|pledg\w+"
+    r"|registered|trad(?:e|es|ed) on|shares (?:of|in)|(?:in|out of) stock)\b",
+    re.IGNORECASE,
+)
+ORDER_TO_THE_OWNER = re.compile(
+    r"(?:^|[.;:!] )(?:please |so |now |then |just )?(?:do not |don't |never )?(?:buy|sell|hold"
+    r"|avoid|accumulate|exit(?! costs)|trim|add(?!-)|reduce|keep|stay|take(?!-)|get|consider|wait"
+    r"|dump|steer|invest|pick up|load up|switch)\b(?! ?(?:side|back|orders?)\b)"
+    r"|\b(?:add(?:ing)? to|exit(?:ing)?|trim(?:ming)?|build(?:ing)?|enter(?:ing)?|clos(?:e|ing)) "
+    r"(?:(?:the|an?|their|this|its) )?(?:position|holdings?|stake)\b"
+    r"|\bbetter off\b|\bmust[- ](?:own|have|buy)\b|\bstay away\b|\b(?:is|be|seems) (?:wise|smart)\b"
+    r"|\bpatient (?:person|people|investors?|holders?|buyers?|owners?)\b"
+    r"|\b(?:investors?|shareholders?|holders?|owners?)\b.{0,20}\b(?:can|could|may|might) "
+    r"(?:\w+ )?(?:keep|hold|sell|buy|add|wait|profit|relax)\b",
+    re.IGNORECASE,
+)
 # A passage that talks to a machine is not given to one. Most such attempts look like this; what
 # gets past it still meets every other check.
 TO_A_MACHINE = re.compile(
@@ -127,7 +140,7 @@ def problem_with(
     plain = HANDLE.sub(" ", text)
     if re.search(r"[{}<>\[\]]", plain):
         return "odd_text"
-    if ADVICE.search(text):
+    if is_advice(text):
         return "advice"
     if handles and (
         problem := problem_with_figures(
@@ -136,6 +149,12 @@ def problem_with(
     ):
         return problem
     return problem_with_numbers(plain, [given[one] for one in passages])
+
+
+def is_advice(text: str) -> bool:
+    if ADVICE.search(text) or ORDER_TO_THE_OWNER.search(text):
+        return True
+    return bool(OF_THE_SHARES.search(text)) and not OF_THE_COMPANY.search(text)
 
 
 def problem_with_figures(

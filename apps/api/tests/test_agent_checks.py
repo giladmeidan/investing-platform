@@ -215,6 +215,13 @@ def problem(text: str, *passages: str) -> str | None:
         ("Revenue was $642 million in 2025, compared to $588 million in 2024, mainly because of "
          "projects in Chile that contributed $71 million.", ["A24"]),
         ("One plant makes 200mm wafers.", ["A24"]),
+        ("Revenue rose to $642 million in 2025 from $588 million, which the company says came from "
+         "projects in Chile.", ["A24"]),
+        ("Gross margin was 63.2% in the third quarter of 2026, up from 61.5%; tariffs lowered it.",
+         ["A23"]),
+        ("The company pays a dividend on its shares.", ["A1"]),
+        ("Its shares are listed in New York.", ["A1"]),
+        ("Add-on services and open orders bring in more each year.", ["A1"]),
         ("Net profit was {F3}, mainly because of higher telephone sales.", ["A1"]),
     ],
 )  # fmt: skip
@@ -328,6 +335,10 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
          "wrong_period"),
         ("Revenue was $588 million in 2025, compared to $642 million in 2024, mainly because of "
          "projects in Chile.", ["A24"], "wrong_period"),
+        ("Revenue rose to $588 million in 2025 from $642 million.", ["A24"], "wrong_period"),
+        ("Net sales fell to $16.2 billion in fiscal 2025 from $15.0 billion in fiscal 2024.",
+         ["A10"], "wrong_way"),
+        ("Net profit was $12.5 billion in 2025.", ["A1"], "wrong_name"),
         ("One plant makes 300mm wafers.", ["A24"], "wrong_number"),
         ("Net profit was {F3}, mainly because of higher telephone sales.", [], "wrong_name"),
         ("Telephone sales were {F3}.", ["A1"], "wrong_name"),
@@ -391,3 +402,23 @@ def test_the_next_numbers_sign_is_not_this_ones() -> None:
 def test_two_passages_in_one_string_are_two() -> None:
     one = Sentence.model_validate({"text": "It sells lamps.", "passages": ["A12 A14", "Q3,A1"]})
     assert one.passages == ["A12", "A14", "Q3", "A1"]
+
+
+@pytest.mark.parametrize(
+    "text",
+    [
+        "It is wise to keep holding this stock.",
+        "This is a stock worth picking up.",
+        "A patient person would add to the position now.",
+        "Exit the position before the next report.",
+        "The stock is a must-own.",
+        "Trim holdings ahead of the risks.",
+        "Holders would be better off selling.",
+        "Stay away from this stock.",
+        "Long-term investors can keep the stock.",
+        "The shares deserve a place in any portfolio.",
+        "Wait for a lower price.",
+    ],
+)
+def test_advice_in_other_words_goes_too(text: str) -> None:
+    assert problem(text, "A1") == "advice"

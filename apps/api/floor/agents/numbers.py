@@ -7,6 +7,7 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
+from itertools import pairwise
 from typing import Literal, get_args
 
 Unit = Literal["percent", "points"]
@@ -116,6 +117,17 @@ YEAR_BEFORE = re.compile(
     r"|(?:prior|previous|preceding|last)[ -]year)\b",
     re.IGNORECASE,
 )
+# Each measure, and the words that name it. "Cost of sales" and "sales in Europe" are other things.
+NOT_BEFORE = r"(?<!cost of )(?<!costs of )(?<!cost of net )"
+WHOLE = r"(?! (?:in|of|from|outside|to|at|by|per|costs?|and marketing|force|tax\w*)\b(?! \{))"
+NAMES = {
+    "sales": rf"{NOT_BEFORE}\b(?:net )?(?:sales|revenues?)\b{WHOLE}",
+    "operating_profit": r"\boperating (?:profit|income|loss|earnings)\b|\b(?:profit|income|loss)"
+    r" from operations\b",
+    "net_profit": r"\bnet (?:profit|income|loss|earnings)\b",
+    "operating_cash_flow": r"\b(?:operating cash flow|cash flows? from operat\w+"
+    r"|cash (?:generated|provided|used) (?:by|in|from) operat\w+)\b",
+}
 UNCLEAR = {"?"}  # no year fits it
 
 
@@ -240,6 +252,27 @@ class Said:
         return one_of(self.near, loss=LOSS, profit=PROFIT)
 
 
+def measures_in(text: str) -> set[str]:
+    return {name for name, words in NAMES.items() if re.search(words, text, re.IGNORECASE)}
+
+
+def goes_the_wrong_way(sentence: str) -> bool:
+    """ "It fell to 12 from 11": the two numbers say something else than the word."""
+    numbers = [one for one in said_in(sentence) if not one.number.is_year]
+    for now, then in pairwise(numbers):
+        a, b = now.number, then.number
+        same = (a.kind, a.scale) == (b.kind, b.scale) and not (a.negative or b.negative)
+        between = sentence[a.end : b.start]
+        if not same or not re.search(r"\bto\W*(?:[A-Z]{2,3}\W*)?$", now.before):
+            continue
+        if not re.search(r"\bfrom\W*(?:[A-Z]{2,3}\W*)?$", between) or re.search(r"[;]", between):
+            continue
+        change = float(a.digits.replace(",", "")) - float(b.digits.replace(",", ""))
+        if (now.way == "up" and change < 0) or (now.way == "down" and change > 0):
+            return True
+    return False
+
+
 def one_of(text: str, **kinds: re.Pattern[str]) -> str | None:
     """The only kind of word that stands there. None: no kind, or both."""
     found = [name for name, pattern in kinds.items() if pattern.search(text)]
@@ -328,7 +361,12 @@ def years_of(number: Number, numbers: Sequence[Number], text: str) -> set[str]:
             # "$5 in 2025, from $4 a year earlier, driven by $1 of new shops"
             return {main_year(numbers, text) or "?"}
         if than:  # "$5 in 2025, compared with $4, or 2% of sales, in 2024"
-            return {behind[0]} if behind else set(UNCLEAR)
+            if behind:
+                return {behind[0]}
+            # "$5 in 2025, up from $4" can only mean the year before.
+            about = main_year(numbers, text)
+            next_to_it = re.fullmatch(r"[^\w]*(?:[A-Z]{2,3}\W*)?", since[than.end() :])
+            return {str(int(about) - 1)} if about and next_to_it else set(UNCLEAR)
         around = since + re.split(r"[.;]\s", text[number.end : number.end + 40])[0]
         moved = UP.search(around) or DOWN.search(around) or REASON.search(since)
         if moved and COMPARED.search(text[: last.start]) and (about := main_year(numbers, text)):

@@ -6,7 +6,7 @@ One page, 60 lines at most. Rewritten, never appended to. Finished work is in gi
 
 Phase 1 is finished: the owner ran its demo on 30 December 2026 and accepted it. A company on the Companies screen opens to five years of figures from the SEC, each linked to its report, its share price in dollars or shekels, and recent headlines. The Refresh button or `make refresh` reads all three. What we learned is in `docs/plan/retro-phase-1.md`.
 
-The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. T006, the spending limit, is built and has made its one real call. T007 reads the text of the latest annual and quarterly report: the business, the risks and management's view, in numbered passages that open in the original. T008 writes the first company file from it: press "Write the file" on a company.
+The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. T006, the spending limit, is built and has made its one real call. T007 reads the text of the latest annual and quarterly report: the business, the risks and management's view, in numbered passages that open in the original. T008 writes the first company file from it: press "Write the file" on a company. It takes about a minute and 4 to 7 cents. Two readings of three real files found every number right, but some sentences leave out what matters: the list is under AC9 in its task file.
 
 ## What a new session would get wrong
 

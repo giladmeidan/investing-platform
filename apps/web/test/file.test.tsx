@@ -25,6 +25,7 @@ const file: NonNullable<FilePage["file"]> = {
   cost: "0.1623",
   newer_reports: false,
   reports: [{ which: "annual", report, missing: [] }],
+  unread: [],
   sections: [
     {
       name: "business",
@@ -110,12 +111,16 @@ test("it says what it did without", () => {
         left_out: 0,
         withheld: 1,
         reports: [{ which: "annual", report, missing: ["risks", "management"] }],
+        unread: [{ which: "quarterly", report: { ...report, form: "10-Q" } }],
       }}
     />,
   );
   expect(shown).toContain("An older version.");
   expect(shown).toContain("No sentence was left out.");
   expect(shown).toContain("Without its risks and management's discussion");
+  expect(shown).toContain(
+    "Without the quarterly report, 10-Q: the app had not read its text.",
+  );
   expect(shown).toContain("1 passage of the reports was not given to the models");
   const old = <FileText page={page} file={{ ...file, newer_reports: true }} />;
   expect(words(old)).toContain("A newer report is there.");
