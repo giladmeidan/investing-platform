@@ -72,7 +72,8 @@ function Look({ look, open }: { look: ShownLook; open: boolean }) {
     companies.filter((one) => one.state === state);
   const chosen = of("chosen");
   const passed = of("passed_over");
-  const notNow = of("not_now");
+  // An open idea is named below in one line, unless there is more to say.
+  const notNow = [...of("open_idea").filter((one) => one.why), ...of("not_now")];
   const rest = others(companies);
   return (
     <details open={open} className="border-t border-line">

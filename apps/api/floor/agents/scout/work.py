@@ -195,17 +195,17 @@ def sorted_out(session: Session, news: Sequence[News], rules: Rules | None = Non
     rules, none has news."""
     seen = []
     for one in news:
+        words = not_read(one.unread) if one.unread else ""
         if rules and one.company.id in rules.open_ideas:
-            seen.append(Seen(one, "open_idea"))
-        elif not one.is_new and one.unread:
-            words = not_read(one.unread)
+            seen.append(Seen(one, "open_idea", f"An idea is open. But {words}" if words else ""))
+        elif not one.is_new and words:
             seen.append(Seen(one, "not_now", words[0].upper() + words[1:]))
         elif not rules or not one.is_new:
             seen.append(Seen(one, "nothing_new"))
         elif one.company.id in rules.taken:
             seen.append(Seen(one, "not_now", "The floor chose it already this week."))
         elif why := why_not(session, one.company, rules.settings, rules.today):
-            seen.append(Seen(one, "not_now", why))
+            seen.append(Seen(one, "not_now", f"{why} But {words}" if words else why))
         else:
             seen.append(Seen(one, "passed_over"))
     return seen

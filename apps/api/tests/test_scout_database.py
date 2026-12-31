@@ -801,6 +801,34 @@ def test_a_later_idea_does_not_stand_for_a_choice_that_was_given_up(
     assert (old["idea"], old["said"]) == (None, "It was not worked out in its week.")
 
 
+def test_unread_is_said_beside_every_other_reason(ready: TestClient, world: World) -> None:
+    world.models.cases, world.models.against = [CASE], AGAINST
+    world.models.rulings = [ruling("stands"), ruling("rejected", "fails", "fails", "fails")]
+    world.file(APPLE, OTHER)
+    world.file(COKE, OTHER)
+    world.choose(("AAPL", "announcement"), ("KO", "announcement"))
+    world.wake()
+    world.now += 7 * DAY
+    world.prices.fell_on["KO"] = world.now.date() - DAY
+    world.wire.problem = "unreachable"
+    world.wake()
+    whys = {one["ticker"]: one["why"] for one in scout(ready)["looks"][0]["companies"]}
+    words = "But its announcements could not be read this time."
+    assert whys["AAPL"] == f"An idea is open. {words}"
+    assert "published nothing new since" in whys["KO"] and whys["KO"].endswith(words)
+
+
+def test_a_choice_that_left_the_list_says_so(ready: TestClient, world: World) -> None:
+    world.spend("4.50")
+    world.file(APPLE, OTHER)
+    world.choose(("AAPL", "announcement"))
+    world.wake()
+    with Session(world.engine) as session, session.begin():
+        take_in(session, [COKE, PEPSI, NIKE, BEZEQ])
+    old = scout(ready)["looks"][0]["companies"][0]
+    assert old["said"] == "It is no longer on your list, so it is not worked out."
+
+
 def test_without_a_key_it_waits(ready: TestClient, world: World) -> None:
     world.file(APPLE, OTHER)
     world.set(anthropic_api_key=type(world.settings.anthropic_api_key)(""))

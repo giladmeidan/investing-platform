@@ -150,4 +150,6 @@ def how_it_stands(
         return WORDS[run.problem]
     if run:
         return "It is being worked out."
+    if one.company.hidden_at:
+        return "It is no longer on your list, so it is not worked out."
     return "Not worked out yet." if this_week else "It was not worked out in its week."

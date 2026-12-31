@@ -32,7 +32,7 @@ export function others(companies: SeenCompany[]): string {
   ] as const;
   return groups
     .map(([state, words]) => {
-      const names = companies.filter((one) => one.state === state);
+      const names = companies.filter((one) => one.state === state && !one.why);
       return names.length > 0
         ? `${words}: ${names.map((one) => one.ticker).join(", ")}.`
         : "";

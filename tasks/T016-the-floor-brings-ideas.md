@@ -51,6 +51,7 @@ Built on T015's branch (PR 23), by the thread "Let the floor find ideas", 31 Dec
 - **Budget:** a real card with one revision cost 0.39 USD (T014), so two a week are at most about 3.40 a month, and the choices about 0.15. Inside the 7 USD with files, notes and Ask.
 - **Seen while building, fixed:** quarters compared by their place in the list set Q3 beside Q2 of the year before, because fourth quarters are not in it. Now by the last day.
 - **Accepted:** a stop of the app between the scout's answer and storing it pays about 2 cents again (`LATER.md`).
+- **After the verification,** its two small findings were fixed: unread is said beside an open idea and every other reason, and a choice that left the list says so.
 - **Not done:** the two baselines of the scout (AC5). They need the real model on the owner's Mac, so `test_scout_evals.py` fails until then.
 
 ## Review
@@ -66,7 +67,46 @@ Built on T015's branch (PR 23), by the thread "Let the floor find ideas", 31 Dec
 | 8 | minor | apps/api/floor/agents/scout/page.py:104 | The first idea made any time after a look is shown as "what came of it". A choice that was given up gets the idea of a later choice, or of the owner's button weeks later. `how_it_stands` does the same with a later run. | AAPL chosen in week 1 and given up, chosen and worked out in week 2: the look of week 1 links to the idea of week 2. Read in the code, not run. End it with the look's week. | fixed in cdfb736 |
 
 ## Verification
-Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
+By `verifier`, 31 December 2026, on e20ad5f. Throw-away copies (`scripts/test_stack.sh`): invented model, prices and news, SEC samples, example companies; weeks moved by SQL. Database runs used tests of my own, removed afterwards. No paid call. Screens: `/mnt/project-files/screens/T016/verify-1` to `6`.
+
+AC1: met. A quiet week makes no call and says so (KO off the list, everything read 30 days old).
+$ automatic on, then `GET /scout` and `select count(*) from ai_calls`
+ai_calls before/after: 29 29 · scout|-|done|scout_quiet · weekly quiet cost 0
+screen: "Nothing new at any company, so no AI was asked." (laptop and 390 px)
+With the SEC samples gone: "Nothing new at the companies that could be read", and each unread company is named.
+
+AC2: met. Never more than two a week.
+$ app: two choices, then large news again in the same week
+this_week 2 · scout|-|done|scout_used_up · switch off: no run and no call; on again: it chose
+$ database, 4 workable companies, all filing and all offered as choices daily for 10 days, a 24-day sleep, the owner's button twice
+floor ideas per week: [('2026-06-13', 2), ('2026-06-20', 2), ('2026-07-11', 2), ('2026-07-18', 2)] · all idea runs 10, by the floor 8
+after the sleep: one run, "missed 23", two ideas
+As designed: a sleep that ends on a Thursday gives 2 ideas then and 2 more on Saturday.
+
+AC3: met. The 5 USD stop holds; files, Ask and the owner's button work after it.
+$ database, spent before the run: 4.49 / 4.50 / 4.51 / 5.00
+4.49: 1 idea, month 4.4915 · 4.50: scout asked, idea "waits", month 4.5007 · 4.51 and 5.00: no call, stopped True
+$ app, 4.60 spent: POST /ask, POST /companies/AAPL/file, POST /companies/AAPL/idea
+spent 4.68, stopped True · Ask: state done, outcome partly · AAPL files 1 -> 2 · ideas 2 -> 3
+screen: "The search has stopped for this month. It ends at $5.00. ..."
+
+AC4: met. Code throws away a reason that rests on what is not in the list.
+$ database, the played scout answers with: another company's fact; a real id and N999; only an old fact; an unknown ticker; a real fact with "rise by 40 percent"
+chosen refused 4 · only NKE chosen, its words dropped (''), its facts shown
+The ids and numbers are checked by code; whether the words add something is the fact checker's (Haiku, played here; `test_words_that_do_not_stand_are_not_shown` passed).
+
+AC5: unverified. The 10 obvious and 5 quiet invented weeks need the real model on the owner's Mac. No baseline is stored.
+
+Also seen:
+- Open and rejected ideas: AAPL "An idea is open already", TSEM (set rejected by SQL) "The challenger rejected an idea on ..., nothing new since"; no call. 10 chosen tests of `test_scout_database.py` passed.
+- Keyboard: a look closes and opens with Tab and Enter. No sideways scroll at 1280 or 390. API stopped: "The app's API is not answering". Empty: "It has not looked yet." A loading state was not observed. Ideas has its line to Floor activity.
+- Migration 0018 on a database at 0017 with rows: version 0018, rows kept.
+- App killed during a run, then started: the run went on, TSEM chosen and worked out.
+- Found (minor): an unread source is not named for a company with an open or rejected idea or no file. With the SEC unreadable, such a week said only "Something was new, but at no company that could be worked out", and TSEM "has published nothing new since", which was not known.
+- Found (minor): a company taken off the list while its choice waits: the step ends `dropped`, the look keeps "Not worked out yet." and it still counts as 1 of 2.
+- CI `verify` on e20ad5f: **failed** at `test`, 1517 passed, 2 failed (`test_scout_evals.py`, no baseline). The stages after `test` did not run there.
+
+Definition of done, not met: every criterion (AC5) · `verify` green · AI change: evaluation against a baseline · Outcome is empty. Loading state: unverified.
 
 ## Outcome
 Ten lines at most: what works now, what was put in `LATER.md`, what we learned.

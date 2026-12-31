@@ -96,6 +96,9 @@ test("what was passed over, and what could not be worked out", () => {
   const passed = shown(of({ state: "passed_over", why: "", idea: null }));
   expect(passed).toContain("Passed overLAMP Northlight LampsIt won a contract.");
   const not = shown(of({ state: "not_now", why: "It has no company file yet." }));
+  const open = shown(of({ state: "open_idea", why: "An idea is open. But its price." }));
+  expect(open).toContain("Not possible nowLAMP Northlight Lamps: An idea is open. But");
+  expect(open).not.toContain("An idea is open already");
   expect(not).toContain("Not possible nowLAMP Northlight Lamps: It has no");
 });
 
@@ -108,8 +111,8 @@ test("what came of a look, in one sentence", () => {
   expect(others([company])).toBe("");
   expect(
     others([
-      { ...company, state: "nothing_new" },
-      { ...company, ticker: "PUMP", state: "open_idea" },
+      { ...company, why: "", state: "nothing_new" },
+      { ...company, why: "", ticker: "PUMP", state: "open_idea" },
     ]),
   ).toBe("An idea is open already: PUMP. Nothing new: LAMP.");
 });
