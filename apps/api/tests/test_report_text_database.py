@@ -15,7 +15,7 @@ from sqlalchemy.orm import Session
 from floor.app import create_app
 from floor.companies import text_reading
 from floor.companies.list_file import ListedCompany
-from floor.companies.routes import get_company_reports
+from floor.companies.routes import get_announcements, get_company_reports
 from floor.companies.store import take_in
 from floor.core.database import get_session
 from floor.prepare import migrate
@@ -30,6 +30,7 @@ from floor.sources.company_reports import (
     SourceError,
 )
 from floor.sources.report_parts import RULES
+from tests.no_announcements import NoAnnouncements
 
 pytestmark = pytest.mark.database
 
@@ -104,6 +105,7 @@ def client(engine: Engine, fake: Fake) -> Iterator[TestClient]:
 
     app.dependency_overrides[get_session] = one_session
     app.dependency_overrides[get_company_reports] = lambda: fake
+    app.dependency_overrides[get_announcements] = NoAnnouncements
     with TestClient(app, base_url="http://localhost") as one:
         yield one
 
@@ -305,5 +307,6 @@ def test_make_refresh_reads_the_text_too(
     assert capsys.readouterr().out.splitlines() == [
         "AAPL: updated",
         "AAPL report text: the SEC did not answer in time; the last text stays",
+        "AAPL announcements: updated, 0 new",
         "BEZQ.TA: limited, it files no reports with the SEC",
     ]

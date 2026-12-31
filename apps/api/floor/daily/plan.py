@@ -19,6 +19,7 @@ from floor.core.settings import Settings
 from floor.daily.models import FloorRun, FloorStep, FloorSwitch
 
 DAY = timedelta(days=1)
+OF_THE_SEC = ("reports", "announcements")  # steps that ask it
 
 
 def last_due(now: datetime, settings: Settings) -> datetime:
@@ -61,8 +62,8 @@ def make_daily(session: Session, settings: Settings, now: datetime) -> FloorRun:
     with_reports = [one for one in companies if one.reports != "none"]
     steps = [FloorStep(what="dollar")]
     for company in companies:
-        for what in ("reports", "prices", "news"):
-            if what != "reports" or company in with_reports:
+        for what in ("reports", "announcements", "prices", "news"):
+            if what not in OF_THE_SEC or company in with_reports:
                 steps.append(FloorStep(what=what, company_id=company.id))
     steps += [FloorStep(what="file", company_id=one.id) for one in with_reports]
     # Less than a day lies between them after a change of the hour.

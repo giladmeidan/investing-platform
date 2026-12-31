@@ -10,6 +10,8 @@ The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010,
 
 T011 fills two gaps in the figures: the cash flow of second and third quarters, and the operating profit of a company that names none. Such a figure is marked "calculated" on the company's page and opens to the two it comes from.
 
+T012 began phase 3: a company's page lists what it announced to the SEC since its last report (forms 8-K and 6-K), and opens the text. No AI reads it yet.
+
 ## What a new session would get wrong
 
 - **A model is asked only through `asker` in `apps/api/floor/llm/ask.py`,** which reserves the highest cost first (ADR-006). A test fails for any other way.
@@ -32,7 +34,7 @@ T011 fills two gaps in the figures: the cash flow of second and third quarters, 
 
 The end of phase 2: the owner's demo (`docs/demo-phase-2.md`). The security pass is done, without a blocker or major. The retro is in `docs/plan/retro-phase-2.md`, and its criteria 1 and 5 are filled in after the demo.
 
-Then phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other, once T010 and T011 are merged. Rules, marks and costs: `docs/plan/phase-3.md`.
+Then phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012 is merged. The owner's app stays at 5cb9dd9, the end of phase 2, until its demo. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
 
 ## Waiting on the owner
 

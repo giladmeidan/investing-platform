@@ -4,6 +4,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    ARRAY,
     BigInteger,
     CheckConstraint,
     DateTime,
@@ -259,3 +260,85 @@ class ReportTextTry(Base):
     report_id: Mapped[int] = mapped_column(ForeignKey("reports.id"), primary_key=True)
     tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
     problem: Mapped[str | None] = mapped_column(Text)  # empty when it worked
+
+
+class Announcement(Base):
+    """One filing between the reports (forms 8-K and 6-K). What the source said about it, and its
+    text once that was read, never change and are never deleted."""
+
+    __tablename__ = "announcements"
+    __table_args__ = (UniqueConstraint("company_id", "source", "sec_id", "number"),)
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"))
+    source: Mapped[str] = mapped_column(Text)
+    sec_id: Mapped[int] = mapped_column(BigInteger)
+    number: Mapped[str] = mapped_column(Text)
+    form: Mapped[str] = mapped_column(Text)
+    filed_on: Mapped[date]
+    items: Mapped[list[str]] = mapped_column(ARRAY(Text))  # such as 2.02; none: not stated
+    url: Mapped[str] = mapped_column(Text)  # its main page
+    listed_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    text_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    # Of the last try to read the text. `tries`: on so many days the answer was of no use.
+    tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
+    tries: Mapped[int]
+    problem: Mapped[str | None] = mapped_column(Text)  # empty when it worked
+
+    documents: Mapped[list[AnnouncementDocument]] = relationship(
+        order_by="AnnouncementDocument.position", lazy="selectin"
+    )
+
+
+class AnnouncementDocument(Base):
+    """The main page of an announcement, or a press release beside it."""
+
+    __tablename__ = "announcement_documents"
+    __table_args__ = (
+        CheckConstraint(
+            "why_not IN ('format', 'large', 'no_text', 'broken')", name="announcement_documents_why"
+        ),
+        UniqueConstraint("announcement_id", "position"),
+    )
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    announcement_id: Mapped[int] = mapped_column(ForeignKey("announcements.id"))
+    position: Mapped[int]
+    kind: Mapped[str] = mapped_column(Text)  # as the source calls it: 8-K, EX-99.1
+    description: Mapped[str] = mapped_column(Text)
+    url: Mapped[str] = mapped_column(Text)
+    why_not: Mapped[str | None] = mapped_column(Text)  # why its text is not here; empty: it is
+    title: Mapped[str] = mapped_column(Text)
+    pictures: Mapped[int]  # on the page, and not read
+    in_pictures: Mapped[bool]  # most of its words are, so only the lesser part was read
+
+
+class AnnouncementPassage(Base):
+    """A heading, a paragraph or a table, numbered through the whole announcement."""
+
+    __tablename__ = "announcement_passages"
+    __table_args__ = (
+        CheckConstraint("number > 0", name="announcement_passages_number"),
+        CheckConstraint("kind IN ('heading', 'text', 'table')", name="announcement_passages_kind"),
+        Index("announcement_passages_document", "document_id", "number"),
+    )
+
+    announcement_id: Mapped[int] = mapped_column(ForeignKey("announcements.id"), primary_key=True)
+    number: Mapped[int] = mapped_column(primary_key=True)
+    document_id: Mapped[int] = mapped_column(ForeignKey("announcement_documents.id"))
+    kind: Mapped[str] = mapped_column(Text)
+    text: Mapped[str] = mapped_column(Text)
+    anchor: Mapped[str] = mapped_column(Text)
+
+
+class AnnouncementReading(Base):
+    """How the last reading of a company's announcements went. One row per company."""
+
+    __tablename__ = "announcement_readings"
+
+    company_id: Mapped[int] = mapped_column(ForeignKey("companies.id"), primary_key=True)
+    sec_id: Mapped[int] = mapped_column(BigInteger)
+    since: Mapped[date | None]  # older ones were never asked for; empty: no list was read yet
+    read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # the list, last
+    tried_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+    problem: Mapped[str | None] = mapped_column(Text)  # what ended the last reading early

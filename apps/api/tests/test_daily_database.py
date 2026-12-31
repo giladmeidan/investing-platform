@@ -24,6 +24,7 @@ from floor.agents.routes import get_asker, get_start
 from floor.agents.saved import connect, make_tables
 from floor.app import create_app
 from floor.companies.list_file import ListedCompany
+from floor.companies.models import Announcement
 from floor.companies.models import ReportText as StoredText
 from floor.companies.store import shown as shown_in
 from floor.companies.store import take_in
@@ -46,6 +47,7 @@ from floor.sources.news_readers import news_reader
 from floor.sources.prices import History, PriceError, PriceProblem
 from floor.sources.yahoo import prices as prices_of
 from tests.llm_answers import claude
+from tests.test_announcements_database import Wire, filing
 from tests.test_company_file_database import (
     ANNUAL,
     APPLE,
@@ -137,6 +139,8 @@ class World:
         self.engine = engine
         self.now = START
         self.reports, self.player, self.market = Sources(), Player(), Market()
+        self.wire = Wire()
+        self.wire.filings = ()
         self.limits = Limits({"run": Decimal(7), "test": Decimal(3)}, Decimal("0.50"))
         self.settings = Settings(anthropic_api_key=SecretStr("key"))
         self.pauses: list[float] = []
@@ -160,7 +164,7 @@ class World:
     def floor(self) -> Floor:
         """A new one each time, as after a start of the app."""
         return Floor(
-            *(self.engine, self.settings, self.reports, self.market, self.market),
+            *(self.engine, self.settings, self.reports, self.wire, self.market, self.market),
             *(self.asker, self.tick, self.wait),
         )
 
@@ -924,3 +928,81 @@ def test_the_thread_goes_on_after_a_fault(caplog: pytest.LogCaptureFixture) -> N
         "the runs wait: the database is not answering",
         "the runs stopped, and are tried again",
     ]
+
+
+# --- Announcements
+
+
+def test_the_daily_run_reads_new_announcements_to_the_last_one(
+    client: TestClient, world: World
+) -> None:
+    world.wire.filings = tuple(filing(date(2026, 12, day)) for day in (1, 2, 3))
+    world.settings = world.settings.model_copy(update={"announcement_seconds": 0})  # one a time
+    world.wake()
+    run = page(client)["runs"][0]
+    assert said(run, "AAPL", "announcements") == ("done", "new ones were read")
+    assert run["announced"] == ["AAPL", "KO"]
+    assert len(world.wire.asked) == 6
+    world.wake(days=1)
+    run = page(client)["runs"][0]
+    assert said(run, "AAPL", "announcements") == ("done", "no new one")
+    assert (run["announced"], len(world.wire.asked), world.paid) == ([], 6, 0)
+
+
+def test_an_announcement_that_did_not_come_is_asked_for_in_the_next_round(
+    client: TestClient, world: World
+) -> None:
+    first, second = filing(date(2026, 12, 2)), filing(date(2026, 12, 1))
+    world.wire.filings = (first, second)
+    world.wire.pages[second.number] = "unreachable"
+    world.while_waiting = lambda: world.wire.pages.clear()
+    world.wake()
+    run = page(client)["runs"][0]
+    assert said(run, "AAPL", "announcements") == ("done", "new ones were read")
+
+
+def test_what_an_earlier_round_brought_is_still_new(client: TestClient, world: World) -> None:
+    only, odd = filing(date(2026, 12, 2)), filing(date(2026, 12, 1))
+    world.wire.filings = (only, odd)
+    world.wire.pages[odd.number] = "unreachable"
+
+    def withdrawn() -> None:
+        with Session(world.engine) as session, session.begin():
+            for row in session.scalars(select(Announcement).where(Announcement.tries == 0)):
+                row.tries = 99  # as if given up meanwhile
+
+    world.while_waiting = withdrawn
+    world.wake()
+    assert page(client)["runs"][0]["announced"] == ["AAPL", "KO"]
+
+
+def test_after_a_refusal_the_sec_is_asked_for_nothing_more(
+    client: TestClient, world: World
+) -> None:
+    world.wire.problem = "refused"
+    world.wake()
+    run = page(client)["runs"][0]
+    assert said(run, "AAPL", "announcements") == ("failed", "the SEC refused")
+    for what in ("reports", "announcements"):
+        assert said(run, "KO", what) == (
+            "put_off",
+            "not asked, because before that the SEC refused",
+        )
+    assert said(run, "KO", "news")[0] == "done"
+    assert len(world.wire.since) == 1
+
+
+def test_one_page_that_is_refused_stops_no_other_company(client: TestClient, world: World) -> None:
+    good, bad = filing(date(2026, 12, 2)), filing(date(2026, 12, 1))
+    world.wire.filings = (good, bad)
+    world.wire.pages[bad.number] = "refused"
+    world.wake()
+    run = page(client)["runs"][0]
+    told = ("failed", "new ones were read, but not all: the SEC refused")
+    assert said(run, "AAPL", "announcements") == said(run, "KO", "announcements") == told
+    assert said(run, "KO", "reports")[0] == "done"
+    assert run["announced"] == ["AAPL", "KO"]
+    world.wake(days=1)
+    run = page(client)["runs"][0]
+    assert said(run, "KO", "announcements") == ("failed", "one could not be read: the SEC refused")
+    assert run["announced"] == []

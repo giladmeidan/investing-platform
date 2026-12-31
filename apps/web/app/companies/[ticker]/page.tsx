@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { Announcements } from "../../../components/announcements";
 import { FilePanel } from "../../../components/company-file";
 import { FiguresChart } from "../../../components/figures-chart";
 import { News } from "../../../components/news";
@@ -12,6 +13,7 @@ import { Reading, Screen } from "../../../components/screen";
 import { Time } from "../../../components/time";
 import {
   type Currency,
+  readAnnouncements,
   readCompany,
   readFile,
   readNews,
@@ -54,12 +56,13 @@ export default async function Page(props: Props) {
   const ticker = await tickerOf(props);
   const asked = await props.searchParams;
   const { span, currency } = choiceOf(asked);
-  const [company, prices, news, texts, file] = await Promise.all([
+  const [company, prices, news, texts, file, announcements] = await Promise.all([
     readCompany(ticker),
     readPrices(ticker, span, currency),
     readNews(ticker),
     readTexts(ticker),
     readFile(ticker),
+    readAnnouncements(ticker),
   ]);
   if (!company.ok) {
     if (company.problem === "not_found") notFound();
@@ -98,7 +101,7 @@ export default async function Page(props: Props) {
         <p className="text-dim">
           {data.reports === "none"
             ? "Reads the prices and the news"
-            : "Reads the prices, the news and the company's reports. New reports can take a minute"}
+            : "Reads the prices, the news and the company's reports and announcements. New ones can take a minute"}
         </p>
       </div>
       {asked.refresh === "failed" && (
@@ -125,7 +128,8 @@ export default async function Page(props: Props) {
           <p>
             <strong className="font-semibold">Limited.</strong> {data.name} files no
             reports with the SEC, the only free source of company figures this app reads.
-            So there are no sales, profits or cash flows here.
+            So there are no sales, profits or cash flows here, and no announcements: those
+            stand at the Tel Aviv exchange, which this app does not read.
           </p>
         </Reading>
       ) : (
@@ -136,6 +140,13 @@ export default async function Page(props: Props) {
             <Note>
               The text of the reports cannot be read right now. Open the page again in a
               moment.
+            </Note>
+          )}
+          {announcements.ok ? (
+            <Announcements ticker={ticker} list={announcements.data} />
+          ) : (
+            <Note>
+              The announcements cannot be read right now. Open the page again in a moment.
             </Note>
           )}
           <Figures company={data} />

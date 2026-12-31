@@ -37,6 +37,8 @@ Each task had a separate reader, and in each one that reader found something aft
 
 **Two tasks beside each other took the same migration number.** `workflow.md` already says never two with a database change at once. It cost one more round, and no data.
 
+**The first task of phase 3 was merged before the demo of phase 2,** although `workflow.md` says that nothing the demo shows is merged in between. The app on the owner's Mac stayed at the end of phase 2 (5cb9dd9), so the demo there is unchanged.
+
 ## What changes
 
 | Change | Where | State |

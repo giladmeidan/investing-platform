@@ -23,6 +23,7 @@ export const STATE: Record<Run["state"], string> = {
 export const WHAT: Record<Step["what"], string> = {
   dollar: "Dollar in shekels",
   reports: "Reports",
+  announcements: "Announcements",
   prices: "Prices",
   news: "News",
   file: "Company file",
@@ -38,9 +39,10 @@ export function byCompany(steps: Step[]): { ticker: string | null; steps: Step[]
 
 /** What a run brought: "New reports: KO. Files written: KO. 1 step failed." */
 export function broughtBy(run: Run): string {
-  const { new_reports: reports, written, failed, put_off: putOff } = run;
+  const { new_reports: reports, announced, written, failed, put_off: putOff } = run;
   const parts = [
     ...(reports.length > 0 ? [`New reports: ${reports.join(", ")}.`] : []),
+    ...(announced.length > 0 ? [`New announcements: ${announced.join(", ")}.`] : []),
     ...(written.length > 0 ? [`Files written: ${written.join(", ")}.`] : []),
     ...(failed > 0 ? [failed === 1 ? "1 step failed." : `${failed} steps failed.`] : []),
     ...(putOff > 0 ? [putOff === 1 ? "1 file waits." : `${putOff} files wait.`] : []),

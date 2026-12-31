@@ -10,7 +10,7 @@ Open http://127.0.0.1:3100 and choose **Floor activity**.
 
 - **Automatic runs** is on, and says when the next run is.
 - Under **Runs,** the newest one says when it was due and when it really ran. It began by itself after the app started.
-- Each company has a line: reports, prices, news and file. None had a file written that you did not ask for. `make refresh` makes no line here: it is the button, not the daily run.
+- Each company has a line: reports, prices, news and file. After an update to phase 3 it also names announcements, and the first run takes longer. None had a file written that you did not ask for. `make refresh` makes no line here: it is the button, not the daily run.
 
 ## 2. Have the files written (2 minutes, then waiting; costs money)
 
@@ -38,7 +38,7 @@ Open a company and look at **Operating cash flow** in the quarters. A second or 
 
 ## 6. The next morning (2 minutes)
 
-Let the Mac sleep over night. When you open it, a new run appears on Floor activity within some minutes. Without a new report it says **Nothing new.** and cost nothing.
+Let the Mac sleep over night. When you open it, a new run appears on Floor activity within some minutes. Without a new report no file is written and it cost nothing. It then says **Nothing new.**, or, after an update to phase 3, which companies announced something.
 
 ## Is phase 2 done?
 
