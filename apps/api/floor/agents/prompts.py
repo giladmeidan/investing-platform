@@ -276,10 +276,15 @@ def lines_of(place: Place, mark: str) -> list[str]:
 
 
 def question_for_checker(
-    plan: Plan, sentence: Checked, given: Mapping[str, Given], model: str = CHECKER
+    plan: Plan,
+    sentence: Checked,
+    given: Mapping[str, Given],
+    model: str = CHECKER,
+    names: Mapping[str, str] | None = None,
 ) -> Question[Verdict]:
-    """One sentence and its passages. Neither the facts nor any other sentence of the file."""
-    reports = {one.letter: named(one) for one in plan.texts}
+    """One sentence and its passages. Neither the facts nor any other sentence of the file.
+    `names` says what the first letter of a passage stands for, when it is no report."""
+    reports = names or {one.letter: named(one) for one in plan.texts}
     lines = [
         f"Company: {plan.company}",
         "",

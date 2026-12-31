@@ -211,6 +211,69 @@ for (const width of [1280, 390]) {
 }
 
 for (const width of [1280, 390]) {
+  // Its company file is there since the test above.
+  test(`look for an idea and read both sides, ${width} wide`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height: 800 });
+    const fits = async () => {
+      const wider = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(wider, "the page is wider than the window").toBe(false);
+    };
+    await page.goto("/companies/KO");
+    const main = page.getByRole("main");
+    const panel = main.getByRole("region", { name: "Ideas", exact: true });
+    await expect(panel.getByText(/^No new idea now\./)).toBeVisible();
+    await expect(panel.getByRole("button")).toHaveCount(0);
+
+    await page.goto("/companies/AAPL");
+    await panel.getByRole("button", { name: "Look for an idea" }).click();
+    // The invented model answers at once. The page shows the end by itself.
+    const idea = panel.getByRole("link", { name: "What it sells keeps its customers" });
+    await expect(idea).toHaveCount(width === 1280 ? 1 : 2, { timeout: 60_000 });
+    await expect(panel.getByText("Looking for an idea.")).toBeHidden();
+    await fits();
+    await idea.first().click();
+    await heading(page, "Apple: idea");
+
+    // The invented challenger had doubts at first, so the analyst revised it once.
+    await expect(main.getByText("Stands", { exact: true })).toBeVisible();
+    await expect(main.getByText(/revised the case once/)).toBeVisible();
+    const pro = main.getByRole("region", { name: "The case for" });
+    const contra = main.getByRole("region", { name: "The case against" });
+    for (const side of [pro, contra]) {
+      await side
+        .getByText(/^Sources?:/)
+        .first()
+        .click();
+      await expect(side.getByText(/passage \d+\./).first()).toBeVisible();
+    }
+    await expect(pro.getByText("Holds up.").first()).toBeVisible();
+    await expect(contra.getByText("The challenger:")).toHaveCount(0);
+    await expect(
+      main.getByText(/^The closing price is below USD [\d,.]+ by \d{1,2} \w+ \d{4} /),
+    ).toBeVisible();
+    // The invented analyst plants a sentence that only the fact checker can refuse.
+    await main.getByText(/taken out after the check$/).click();
+    await expect(main.getByText("Everybody likes the company.").first()).toBeVisible();
+    await expect(pro.getByText("Everybody likes the company.")).toHaveCount(0);
+    await fits();
+
+    await main.getByRole("link", { name: "All ideas" }).click();
+    await heading(page, "Ideas");
+    const all = main.getByRole("list", { name: "All ideas" });
+    await expect(all.getByRole("listitem")).toHaveCount(width === 1280 ? 1 : 2);
+    await fits();
+
+    await page.goto("/activity");
+    const calls = main.getByRole("region", { name: "AI calls" });
+    await calls.getByText("Look for an idea on AAPL").first().click();
+    await expect(calls.getByText(/challenger/).first()).toBeVisible();
+  });
+}
+
+for (const width of [1280, 390]) {
   test(`read what a company announced, and open the original, ${width} wide`, async ({
     page,
   }) => {

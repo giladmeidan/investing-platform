@@ -116,6 +116,35 @@ class Settings(BaseSettings):
     # tokens. Over 100,000 tokens a question would cost five times as much.
     file_piece_characters: int = Field(default=120_000, ge=1000, le=250_000)
 
+    # Ideas (T014). A short one ends after so many days, a long one after so many.
+    idea_short_days: int = Field(default=92, gt=0)
+    idea_long_days: int = Field(default=1096, gt=0)
+    # A rejected one is not looked at again for so many days, unless something new was published.
+    idea_rest_days: int = Field(default=30, ge=0)
+    # A sentence for which the fact checker gives no answer that can be used does not stand. With
+    # more such sentences than this, in percent, nobody checked the card, and there is none.
+    idea_most_unanswered: int = Field(default=20, ge=0, le=100)
+    # So many of the newest announcements since the last report are read. One with more characters
+    # than this is made into facts first.
+    idea_announcements: int = Field(default=12, ge=0, le=21)
+    idea_news_characters: int = Field(default=6_000, gt=0)
+    # The analyst and the challenger read so many characters of passages, about 8,000 tokens. The
+    # marks around a passage count, and a table counts twice. With more, a revision does not fit
+    # into the limit of one run.
+    idea_characters: int = Field(default=30_000, gt=0)
+    # A "wrong if" has so many days at least, and lies at most so many percent below the newest
+    # value, and at most so many widths of the company's own past below that past.
+    idea_test_least_days: int = Field(default=7, gt=0)
+    idea_test_least_fall: int = Field(default=2, gt=0)
+    idea_test_most_fall: int = Field(default=50, gt=0, le=100)
+    idea_test_reach: Decimal = Field(default=Decimal("0.5"), ge=0)
+    idea_price_past_days: int = Field(default=1826, gt=0)
+    # A report is there so many days after its period at the latest.
+    idea_report_days: int = Field(default=120, gt=0)
+    # Today's price is divided by the profit of the last full year, and each past price by that of
+    # its own year. When the last one ended longer ago than this, a card says so.
+    idea_old_profit_days: int = Field(default=120, gt=0)
+
     # The most that one question to the floor may cost, below the limit of any run.
     ask_one_question_usd: Decimal = Field(default=Decimal("0.15"), ge=0)
     # A question of the owner has at most so many characters, and an answer so many sentences.
