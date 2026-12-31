@@ -34,7 +34,7 @@ T012 began phase 3: a company's page lists what it announced to the SEC since it
 
 The end of phase 2: the security pass over all that was merged in it, the owner's demo, and the retro.
 
-Then phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other, once T010 and T011 are merged. Rules, marks and costs: `docs/plan/phase-3.md`. T012 may be merged only after the owner ran the demo of phase 2. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
+Then phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other, once T010 and T011 are merged. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
 
 ## Waiting on the owner
 

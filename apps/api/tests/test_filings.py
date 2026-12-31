@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import json
+import time
 from datetime import date
 from pathlib import Path
 from typing import Any
@@ -184,6 +185,30 @@ def test_the_envelope_of_the_sec_is_no_text(body: bytes) -> None:
     around = b"<DOCUMENT>\n<TYPE>EX-99.1\n<FILENAME>d1.htm\n<TEXT>\n%b\n</TEXT>\n</DOCUMENT>\n"
     found = document_of(NEWS, "u", around % body, 1, 10, 200)
     assert [one.text for one in found.passages] == [WORDS.strip()]
+
+
+def test_plain_text_in_the_envelope_of_the_sec_is_read() -> None:
+    body = f"<DOCUMENT><TYPE>EX-99.1<TEXT><PRE>{WORDS}</PRE></TEXT></DOCUMENT>".encode()
+    found = document_of(NEWS, "u", body, 1, 10, 200)
+    assert [one.text for one in found.passages] == [WORDS.strip()]
+
+
+@pytest.mark.parametrize(
+    "body",
+    [
+        html(" " * 400_000 + WORDS),
+        html("<DOCUMENT><TYPE>" * 20_000 + WORDS),
+        b"<DOCUMENT><TYPE>" * 20_000,
+        html(WORDS + "</TEXT>" + " " * 400_000),
+        html(f"<p><b>{'1' * 100_000}</b></p>{WORDS}"),
+        html(f"<p><b>{'(20-F ' * 20_000}</b></p>{WORDS}"),
+        html(f"<p>{'20-F ' * 20_000}</p>{WORDS}"),
+    ],
+)
+def test_no_page_takes_long(body: bytes) -> None:
+    begun = time.monotonic()
+    document_of(NEWS, "u", body, 1, 10, 200)
+    assert time.monotonic() - begun < 2
 
 
 def test_a_short_text_without_a_picture_is_a_text() -> None:

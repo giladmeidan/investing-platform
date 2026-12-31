@@ -36,9 +36,13 @@ PRESS_RELEASE = re.compile(r"EX-99(\W.*)?", re.I)
 OF_THE_SITE = re.compile(rb"<title>\s*SEC\.gov\s*\|([^<]*)", re.I)
 A_REFUSAL = re.compile(rb"rate|threshold|undeclared|automated|denied|blocked", re.I)
 # The SEC can put a page into an envelope: what it is, before it, and two words of its own after.
-ENVELOPE = re.compile(rb"\s*<DOCUMENT>\s*<TYPE>.*?<TEXT>", re.I | re.S)
-ITS_END = re.compile(rb"</TEXT>\s*</DOCUMENT>\s*\Z", re.I)
-A_PAGE = re.compile(rb"<(html|body)\b", re.I)
+# Each pattern is tried at one place only: a search through a long page could take minutes.
+ENVELOPE = re.compile(
+    rb"<DOCUMENT>\s*<TYPE>[^<]*(<(SEQUENCE|FILENAME|DESCRIPTION)>[^<]*)*<TEXT>", re.I
+)
+ITS_END = re.compile(rb"</TEXT>\s*</DOCUMENT>", re.I)
+A_PAGE = re.compile(rb"<(html|body|div|p|pre|table|font|center|br)\b", re.I)
+A_FILE = re.compile(rb"\s*(<pdf>\s*)?(%PDF|begin \d{3} )", re.I)  # also written out as letters
 
 
 # --- Which announcements there are
@@ -186,17 +190,28 @@ def refuse_page_of_the_site(body: bytes, what: str) -> None:
 # --- The text of one
 
 
+def without_envelope(body: bytes) -> tuple[bytes, bool]:
+    """The page itself, and whether the end of an envelope stood behind it."""
+    body = body.strip()
+    if begun := ENVELOPE.match(body):
+        body = body[begun.end() :]
+    at = body.upper().rfind(b"</TEXT>", len(body) - 100 if len(body) > 100 else 0)
+    if at >= 0 and ITS_END.fullmatch(body, at):
+        return body[:at], True
+    return body, False
+
+
 def document_of(
     listed: Listed, url: str, body: bytes, first: int, seconds: float, least: int
 ) -> Document:
     """`first`: the number of its first passage. With pictures, fewer than `least` signs are only
     their label. A page without its end was cut off, and is asked for again."""
-    if b"\0" in body or not A_PAGE.search(body):  # a PDF, a picture: only its name says "page"
-        return Document(listed.kind, listed.description, url, "format")
-    body, enveloped = ENVELOPE.sub(b"", body, count=1), ITS_END.search(body)
+    body, enveloped = without_envelope(body)
+    if b"\0" in body or A_FILE.match(body) or not A_PAGE.search(body):
+        return Document(listed.kind, listed.description, url, "format")  # only named like a page
     pictures = len(re.findall(rb"<img\b", body, re.I))
     try:
-        page = page_of(ITS_END.sub(b"", body), seconds)
+        page = page_of(body, seconds)
     except ValueError:
         return Document(listed.kind, listed.description, url, "broken", pictures=pictures)
     if not page.whole and not enveloped:
@@ -262,10 +277,13 @@ GOES_BEFORE = re.compile(r"(and|as|at|by|for|from|in|of|on|or|to|with)\b|[a-z]{3
 ONE_SENTENCE = re.compile(r"on .{5,20}, the registrant\b", re.I)
 A_PARAGRAPH = 300  # signs. The headline stands before the first one.
 LOOK_FOR_TITLE = 40  # blocks from the start; further down it is the name of a chapter
+LONGEST_TITLE = 500  # signs. More is no headline, and slow to compare with the patterns above.
 LEAST_WORDS = 4  # with fewer it is a name or a label
 
 
 def is_headline(text: str) -> bool:
+    if len(text) > LONGEST_TITLE:
+        return False
     if NO_TITLE.match(text) or A_DATE.fullmatch(text) or AN_ADDRESS.fullmatch(text):
         return False
     said = A_TICKER.sub(" ", text)
@@ -297,7 +315,7 @@ def headline_in(blocks: list[Block]) -> str:
         if block.kind == "heading":
             if is_headline(block.text):
                 return with_next_lines(block.text, blocks[at + 1 : at + 4])
-        elif len(block.text) >= A_PARAGRAPH and not NO_TITLE.match(block.text):
+        elif len(block.text) >= A_PARAGRAPH and not NO_TITLE.match(block.text[:LONGEST_TITLE]):
             break
     return ""
 
@@ -305,7 +323,9 @@ def headline_in(blocks: list[Block]) -> str:
 def with_next_lines(title: str, after: list[Block]) -> str:
     whole = ONE_SENTENCE.match(title)
     for block in after:
-        if block.kind != "heading" or NO_TITLE.match(block.text) or THE_END.match(block.text):
+        if block.kind != "heading" or len(title) + len(block.text) > LONGEST_TITLE:
+            break
+        if NO_TITLE.match(block.text) or THE_END.match(block.text):
             break
         if not (whole or GOES_ON.fullmatch(title) or GOES_BEFORE.match(block.text)):
             break
