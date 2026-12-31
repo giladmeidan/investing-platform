@@ -287,12 +287,29 @@ NEXT_MAY, NEXT_AUGUST = date(2026, 5, 1), date(2026, 8, 1)
             "-3",
             None,
         ),
-        # Only the half year is restated: the first quarter was never given that way.
+        # Only the half year is restated. The next year's report repeats the first quarter.
         (
-            [cash(3, 5, MAY), cash(6, 3, AUGUST, current=False), cash(6, 1, NEXT_AUGUST)],
+            [
+                cash(3, 5, MAY, NEXT_MAY),
+                cash(6, 3, AUGUST, current=False),
+                cash(6, 1, NEXT_AUGUST),
+            ],
             None,
             None,
         ),
+        # Only the first quarter is, and the half year is repeated as it was.
+        (
+            [
+                cash(3, 5, MAY, current=False),
+                cash(3, -5, NEXT_MAY),
+                cash(6, 3, AUGUST, NEXT_AUGUST),
+                cash(9, 10, NOVEMBER),
+            ],
+            None,
+            "7",
+        ),
+        # Neither is: both are only repeated.
+        ([cash(3, 5, MAY, NEXT_MAY), cash(6, 3, AUGUST, NEXT_AUGUST)], "-2", None),
     ],
 )
 def test_a_quarters_cash_flow_from_the_months_before(

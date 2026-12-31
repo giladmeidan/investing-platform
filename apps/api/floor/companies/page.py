@@ -223,14 +223,15 @@ def near(one: date, other: date) -> bool:
 def of_one_season(whole: Value, before: Value) -> bool:
     """Whether the longer time counts the shorter one as it is counted alone.
 
-    Reports of the next year repeat both, and may restate them one after the other. The shorter
-    one must have been known when the longer one was last given, and the longer one be no newer
-    than the season in which the shorter one was last given.
+    Reports of the next year repeat both, one after the other, and may restate one or both. The
+    shorter one must have been given first, and in the same season. A longer one that was
+    restated needs a shorter one that was restated too: nobody says where the change belongs.
     """
     return (
         whole.currency == before.currency
-        and before.report.filed_on <= whole.stated_until
+        and before.report.filed_on <= whole.report.filed_on
         and whole.report.filed_on - before.stated_until <= ONE_SEASON
+        and (before.corrected or not whole.corrected)
     )
 
 

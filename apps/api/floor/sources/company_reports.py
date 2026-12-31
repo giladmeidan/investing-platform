@@ -13,7 +13,7 @@ Measure = Literal[
     "net_profit",
     "operating_cash_flow",
     # Only where a report names no operating profit, and its own costs prove that the first
-    # without the second is one: see `profit_parts` in sec_answers.py.
+    # without the second is one: see `unnamed_profits` in sec_answers.py.
     "profit_before_tax",
     "other_income",
 ]

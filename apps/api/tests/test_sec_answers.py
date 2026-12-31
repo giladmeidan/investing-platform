@@ -453,6 +453,7 @@ def test_the_parts_of_an_operating_profit_need_the_costs_as_proof() -> None:
     "changes",
     [
         {"InterestExpense": 8, "before_tax": 27},  # interest stands between them
+        {"InterestExpense": 1, "before_tax": 34},  # also a little of it
         {"RestructuringCharges": 4},  # a cost that is already in another line, or in none
         {"other": None},
         {"before_tax": None},
@@ -463,6 +464,24 @@ def test_the_parts_of_an_operating_profit_need_the_costs_as_proof() -> None:
 def test_without_that_proof_there_are_no_parts(changes: dict[str, int | None]) -> None:
     reading = read(statement(**changes))
     assert shown(reading, "profit_before_tax") == shown(reading, "other_income") == {}
+
+
+def test_a_later_report_in_round_millions_is_no_other_profit() -> None:
+    """Both parts come from one report. Taken from two, they give 40.8 or 40.1."""
+    rows = {
+        name: [year(2023, int(value * 1_000_000))]
+        for name, value in (STATEMENT | {SALES: 100.4, BEFORE_TAX: 35.4, OTHER: -5.0}).items()
+    }
+    for name, value in {**STATEMENT, OTHER: -4.7, BEFORE_TAX: 35.7}.items():
+        rows[name].append(year(2023, int(value * 1_000_000), 2025))
+    rows[SALES][-1]["val"] = 100_400_000
+    reading = read(rows)
+    kept = [one for one in reading.figures if one.measure in ("profit_before_tax", "other_income")]
+    assert [(int(one.value), one.current) for one in kept] == [
+        (35_400_000, True),
+        (-5_000_000, True),
+    ]
+    assert len({one.report.number for one in kept}) == 1
 
 
 def test_a_later_report_that_moves_an_amount_without_proof_leaves_it_missing() -> None:

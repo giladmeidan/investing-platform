@@ -379,43 +379,48 @@ def profits_of(names: tuple[str, ...], periods: list[Said]) -> list[list[Stateme
     return found
 
 
-def profit_parts(
-    stated: list[list[Statement]], sales: list[list[Statement]], periods: list[Said]
-) -> dict[Measure, list[list[Statement]]]:
-    """The profit before tax and the other income of a company that names no operating profit.
+type Pair = tuple[Row, Row]  # the profit before tax, and the other income
 
-    The first without the second is the operating profit only if nothing else stands between
-    them, such as interest. So a report counts when its sales without its costs give the same
-    amount. A report that gives other values and does not prove them makes both unclear.
+
+def unnamed_profits(
+    stated: list[list[Statement]], sales: list[list[Statement]], periods: list[Said]
+) -> tuple[list[list[Statement]], list[dict[str, Pair]]]:
+    """The operating profit of a company that names none, and what each report gives it from.
+
+    The profit before tax without the other income is the operating profit only if nothing else
+    stands between them, such as interest. So a report counts when its sales without its costs
+    give the same amount. A report with other values that does not prove them makes the profit
+    unclear.
     """
-    before_tax: list[list[Statement]] = []
-    other_income: list[list[Statement]] = []
+    found: list[list[Statement]] = []
+    proofs: list[dict[str, Pair]] = []
     for named, of_sales, one in zip(stated, sales, periods, strict=True):
-        before_tax.append([])
-        other_income.append([])
+        found.append([])
+        proofs.append({})
         if named:
             continue
-        pairs = {accn: parts_in(values) for accn, values in one.reports.items()}
         whole = {accn: row for _, accn, row in of_sales}
-        proven = {
-            accn: pair
-            for accn, pair in pairs.items()
-            if (row := whole.get(accn))
-            and all(pair)
-            and not any(accn == unclear for unclear, _ in one.unclear)
-            and costs_prove(row, pair, one.reports[accn])
-        }
-        for accn, pair in pairs.items():
-            for place, held in enumerate((before_tax[-1], other_income[-1])):
-                row = pair[place]
-                if accn in proven and row:
-                    held.append((row.filed, accn, row))
-                elif proven and any(
-                    mine and all(differs(mine, known[at]) for known in proven.values())
-                    for at, mine in enumerate(pair)
-                ):
-                    held.append((next(mine for mine in pair if mine).filed, accn, None))
-    return {"profit_before_tax": before_tax, "other_income": other_income}
+        unproven = []
+        for accn, values in one.reports.items():
+            before_tax, other = parts_in(values)
+            row = whole.get(accn)
+            is_clear = not any(accn == unclear for unclear, _ in one.unclear)
+            costs = costs_of(values)
+            if before_tax and other and row and is_clear and len(costs) > 1:
+                profit = before_tax.val - other.val
+                if row.val - sum(costs) == profit:  # a statement adds up to the last digit
+                    proofs[-1][accn] = (before_tax, other)
+                    result = before_tax.model_copy(update={"val": profit})
+                    found[-1].append((row.filed, accn, result))
+                    continue
+            unproven.append((accn, before_tax, other))
+        for accn, before_tax, other in unproven:
+            known = proofs[-1].values()
+            for place, given in enumerate((before_tax, other)):
+                if given and known and all(differs(given, pair[place]) for pair in known):
+                    found[-1].append((given.filed, accn, None))
+                    break
+    return found, proofs
 
 
 def parts_in(values: dict[str, Row]) -> tuple[Row | None, Row | None]:
@@ -424,20 +429,15 @@ def parts_in(values: dict[str, Row]) -> tuple[Row | None, Row | None]:
     return only, values.get(OTHER_INCOME)
 
 
-def differs(row: Row, known: Row | None) -> bool:
-    return known is None or not (
-        row.val == known.val or is_rounding(row.val, known.val) or is_rounding(known.val, row.val)
-    )
+def differs(one: Row, other: Row) -> bool:
+    """More than by rounding to millions."""
+    is_rounded = one.val % 1_000_000 == 0 or other.val % 1_000_000 == 0
+    return abs(one.val - other.val) > (500_000 if is_rounded else 0)
 
 
-def costs_prove(sales: Row, pair: tuple[Row | None, Row | None], values: dict[str, Row]) -> bool:
-    before_tax, other_income = pair
+def costs_of(values: dict[str, Row]) -> list[Decimal]:
     lines = [next((values[name] for name in line if name in values), None) for line in COSTS]
-    costs = [row.val for row in lines if row]
-    if before_tax is None or other_income is None or len(costs) < 2:
-        return False
-    profit = before_tax.val - other_income.val
-    return abs(sales.val - sum(costs) - profit) <= allowed(sales.val)
+    return [row.val for row in lines if row]
 
 
 def all_sales(values: dict[str, Row]) -> Row | None:
@@ -642,7 +642,7 @@ def reading_of(
         return reading("none")
     labels = labels_of(year_periods, every)
 
-    figures = []
+    figures: list[Figure] = []
     own_quarters = without_side_quarters([row for row in every if in_span(row, "quarter")])
     quarter_periods = periods_of(own_quarters, "quarter", quarters)
     cash = [row for name in NAMES["operating_cash_flow"] for row in rows[name]]
@@ -668,26 +668,35 @@ def reading_of(
                 stated[measure] = sales_of(said) if measure == "sales" else profits_of(names, said)
             elif measure == "operating_cash_flow":  # the rest have quarters of their own
                 stated[measure] = profits_of(names, said)
+        proofs: list[dict[str, Pair]] = [{} for _ in periods]
         if span != "to_date":
-            stated |= profit_parts(stated["operating_profit"], stated["sales"], said)
+            profits, proofs = unnamed_profits(stated["operating_profit"], stated["sales"], said)
+            # Where a report names one, the others are empty.
+            named = stated["operating_profit"]
+            stated["operating_profit"] = [a or b for a, b in zip(named, profits, strict=True)]
         for measure, statements in stated.items():
-            for (start, end), some_statements in zip(periods, statements, strict=True):
-                versions = versions_of(some_statements)
+            for (start, end), of_period, pairs in zip(periods, statements, proofs, strict=True):
                 label = (
                     str(labels[end])
                     if span == "year"
                     else quarter_label((start, end), year_periods, labels)
                 )
-                for row, until, is_current in versions:
-                    report = reports.get(row.accn) or Report(
-                        row.accn, row.form, row.filed, None, report_url(sec_id, row.accn)
+                for first, until, is_current in versions_of(of_period):
+                    report = reports.get(first.accn) or Report(
+                        first.accn, first.form, first.filed, None, report_url(sec_id, first.accn)
                     )
-                    figures.append(
+                    given: list[tuple[Measure, Row]] = [(measure, first)]
+                    if measure == "operating_profit" and first.accn in pairs:
+                        # Kept are the two that the report gives. The page calculates again.
+                        before_tax, other_income = pairs[first.accn]
+                        given = [("profit_before_tax", before_tax), ("other_income", other_income)]
+                    figures += [
                         Figure(
-                            *(measure, span, label, start, end),
+                            *(name, span, label, start, end),
                             *(row.val, currency, report, is_current, until),
                         )
-                    )
+                        for name, row in given
+                    ]
     return reading("figures", tuple(figures))
 
 

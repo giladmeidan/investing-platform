@@ -419,6 +419,8 @@ export interface components {
       name: string;
       /** Shown */
       shown: string;
+      /** Calculated */
+      calculated: string | null;
       /**
        * Start
        * Format: date
