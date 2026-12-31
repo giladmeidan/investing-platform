@@ -6,7 +6,7 @@ track: full
 depends: T015
 status: review
 branch: task/T016-the-floor-brings-ideas
-pr:
+pr: 24
 done:
 waits:
 spend:
