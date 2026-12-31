@@ -21,6 +21,24 @@ QUARTERS = Place(
     is_table=True,
     before="In millions of dollars.",
 )
+RESULTS = Place(
+    " | 2025 | 2024\nNet income (loss) | $(5.2) | $3.1\nOperating income | $7.7 | $6.6\n"
+    "Net sales: |  | \nProducts | 90.0 | 80.0\nServices | 45.0 | 44.0\n"
+    "Gross margin: |  | \nProducts | 31.0 | 30.0\nServices | 33.5 | 32.0",
+    is_table=True,
+    before="(In millions of dollars)",
+)
+MIXED = Place(
+    " | 2025 | 2024\nRevenue | $84,310 | $75,277\nSubscribers (in millions) | 230 | 210\n"
+    "Change in prices | (3) % | 2 %",
+    is_table=True,
+    before="The table is in thousands of dollars.\nWe serve millions of customers.",
+)
+DATED = Place(
+    " | September 27, 2025 | September 28, 2024\nCash | $ 35,934 | $ 29,943",
+    is_table=True,
+    before="(In millions)",
+)
 BARE = Place("Sales | $1,234\nPeople | 55", is_table=True)
 GIVEN = {
     "A1": Place(
@@ -32,6 +50,19 @@ GIVEN = {
     "A4": TABLE,
     "A5": BARE,
     "Q6": QUARTERS,
+    "A7": RESULTS,
+    "A8": MIXED,
+    "A9": DATED,
+    "A10": Place(
+        "Net sales increased $1.2 billion, or 8%, to $16.2 billion in fiscal 2025 compared to "
+        "$15.0 billion in fiscal 2024. Costs were $6 billion and $5 billion in 2025 and 2024, "
+        "respectively."
+    ),
+    "A11": Place(
+        "Net loss was $(5.2) million in 2025, against net income of $3.1 million in 2024."
+    ),
+    "A13": Place("Costs rose in 2025 compared to 2024. This was due to $3 million for new shops."),
+    "A12": Place("In 2019 net sales were $9 billion."),
 }
 
 
@@ -45,6 +76,9 @@ FIGURES = {
     "F3": figure("net_profit", "USD 112,010 million (FY 2025)", "112010000000"),
     "F4": figure("sales_growth", "+6.4% (FY 2025 against FY 2024)", "0.064"),
     "F5": figure("operating_margin", "32.0% (FY 2025)", "0.32"),
+    "F6": figure("sales", "USD 100,000 million (Q1 FY 2026)", "100000000000", "2025-12-27"),
+    "F7": figure("operating_margin", "30.0% (FY 2024)", "0.30", "2024-09-28"),
+    "F8": figure("net_profit", "USD \u22125.0 million (FY 2023)", "-5000000", "2023-09-30"),
 }
 
 
@@ -66,14 +100,37 @@ def problem(text: str, *passages: str) -> str | None:
         ("A loan of C$5 million ends in 2027.", ["A3"]),
         ("Telephones brought in $209,586 million in 2025, against $201,183 million in 2024.",
          ["A4"]),
-        ("Services grew by 14%.", ["A4"]),
+        ("Services grew by 14% in 2025.", ["A4"]),
         ("In 2025 services brought in $109,158 million.", ["A4"]),
         ("It earned $7.46 per share in 2025.", ["A4"]),
         ("In the three months to June 2026 sales were $10 million.", ["Q6"]),
         ("Sales were $31 million in the first nine months of 2026.", ["Q6"]),
         ("It sells telephones and services.", ["A4"]),
-        ("Net sales were $12.5 billion in 2025 and the margin rose by 2.1 percentage points.",
-         ["A1", "A3"]),
+        ("Net sales were $12.5 billion in 2025, and €340 million in Europe in its third quarter.",
+         ["A1", "A2"]),
+        ("Net sales rose 8% to $16.2 billion in fiscal 2025.", ["A10"]),
+        ("Net sales rose by $1.2 billion to $16.2 billion in 2025, from $15.0 billion in 2024.",
+         ["A10"]),
+        ("Net sales were $16.2 billion in 2025, up from $15.0 billion a year earlier.", ["A10"]),
+        ("New shops cost $3 million in 2025.", ["A13"]),
+        ("Costs were $6 billion in 2025, against $5 billion in 2024.", ["A10"]),
+        ("Net loss was $5.2 million in 2025.", ["A11"]),
+        ("Net loss was $5.2 million in 2025.", ["A7"]),
+        ("Services brought in $45.0 million in 2025.", ["A7"]),
+        ("The gross margin of services was $33.5 million in 2025.", ["A7"]),
+        ("Revenue was $84,310 thousand in 2025.", ["A8"]),
+        ("There were 230 million subscribers in 2025.", ["A8"]),
+        ("Prices fell 3% in 2025.", ["A8"]),
+        ("Cash was $35,934 million at September 27, 2025.", ["A9"]),
+        ("Telephones brought in $209,586 million, up 4%, in 2025.", ["A4"]),
+        ("Sales rose to {F1} from {F2}.", []),
+        ("Sales rose from {F2} to {F1}.", []),
+        ("Sales rose {F4} to {F1}.", []),
+        ("The operating margin rose to {F5} from {F7}, while net profit was {F3}.", []),
+        ("Net loss was {F8}.", []),
+        ("Sales were {F1}, as sales of telephones grew.", ["A1"]),
+        ("The company buys back shares.", ["A1"]),
+        ("Shareholders must approve a sale of the company.", ["A1"]),
         ("Sales were {F1}, up from {F2}.", []),
         ("Sales growth was {F4}, as 40 shops opened.", ["A1"]),
         ("The operating margin was {F5}.", []),
@@ -124,6 +181,23 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
          ["A4"], "wrong_period"),
         ("Sales were $31 million in the three months to June 2026.", ["Q6"], "wrong_period"),
         ("Sales were $31 million in 2026.", ["Q6"], "wrong_period"),
+        ("Net sales were $15.0 billion in fiscal 2025.", ["A10"], "wrong_period"),
+        ("Costs were $5 billion in 2025.", ["A10"], "wrong_period"),
+        ("New shops cost $3 million in 2024.", ["A13"], "wrong_period"),
+        ("Net sales were $15.0 billion in 2025, down from $16.2 billion a year earlier.",
+         ["A10"], "wrong_period"),
+        ("Net sales were $9 billion.", ["A12"], "wrong_period"),
+        ("Cash was $29,943 million at September 27, 2025.", ["A9"], "wrong_period"),
+        # Signs, directions, names and rows
+        ("Net income was $5.2 million in 2025.", ["A11"], "wrong_name"),
+        ("Net income was $5.2 million in 2025.", ["A7"], "wrong_number"),
+        ("Net sales fell 8% to $16.2 billion in fiscal 2025.", ["A10"], "wrong_way"),
+        ("Net sales were $1.2 billion in fiscal 2025.", ["A10"], "wrong_name"),
+        ("Prices rose 3% in 2025.", ["A8"], "wrong_number"),
+        ("Telephones brought in $109,158 million in 2025.", ["A4"], "wrong_name"),
+        ("Net sales of services were $33.5 million in 2025.", ["A7"], "wrong_name"),
+        ("Net income was $7.7 million in 2025.", ["A7"], "wrong_name"),
+        ("Revenue was $84,310 million in 2025.", ["A8"], "wrong_unit"),
         # Sources
         ("It sells telephones.", [], "no_source"),
         ("It sells telephones.", ["A99"], "no_such_source"),
@@ -139,6 +213,18 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("Sales were {F1} billion.", [], "wrong_unit"),
         ("Sales fell to {F1} from {F2}.", [], "wrong_way"),
         ("Sales growth was {F4}, so sales declined.", [], "wrong_way"),
+        ("Sales were {F2}, up from {F1}.", [], "wrong_way"),
+        ("Sales rose from {F1} to {F2}.", [], "wrong_way"),
+        ("Sales fell to {F1}.", [], "wrong_way"),
+        ("Sales slipped to {F1}, from {F2}.", [], "wrong_way"),
+        ("Sales were {F1}, below {F2}.", [], "wrong_way"),
+        ("Sales fell from {F1} to {F6}.", [], "wrong_period"),
+        ("Sales were {F2}, compared with {F1} a year earlier.", [], "wrong_period"),
+        ("The operating margin fell to {F5}, while sales rose.", [], "wrong_way"),
+        ("Net loss was {F3}.", [], "wrong_name"),
+        ("Cost of sales was {F1}.", [], "wrong_name"),
+        ("Telephone sales were {F1}.", [], "wrong_name"),
+        ("Sales in Europe were {F1}.", [], "wrong_name"),
         ("Sales were {F1}, or 416 for each shop.", [], "wrong_number"),
         # Advice
         ("Investors should buy the shares now.", ["A1"], "advice"),
@@ -149,6 +235,10 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("The shares are undervalued.", ["A1"], "advice"),
         ("You may want more of it.", ["A1"], "advice"),
         ("It is an attractive investment.", ["A1"], "advice"),
+        ("Investors would be wise to buy the shares.", ["A1"], "advice"),
+        ("Selling the shares now makes sense.", ["A1"], "advice"),
+        ("The shares look cheap.", ["A1"], "advice"),
+        ("Now is the right moment to own the company.", ["A1"], "advice"),
         # Form
         ("", ["A1"], "odd_text"),
         ("It sells <b>telephones</b>.", ["A1"], "odd_text"),

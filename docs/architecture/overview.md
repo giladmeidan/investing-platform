@@ -30,7 +30,7 @@ A small system on one computer. Two apps and one database, not microservices.
 
 - Each step is saved in PostgreSQL when it ends, and holds one paid question at most. A run that stopped goes on after its last saved step.
 - Models see passages under names (`A12`, `Q7`) and our figures as handles (`{F1}`). Code fills in the figure's value, period and currency.
-- `agents/checks.py` and `agents/numbers.py` decide which sentences may stand. They cannot tell whether a passage means what a sentence says.
+- `checks.py`, `fits.py`, `tables.py` and `numbers.py` in `agents` decide which sentences may stand. They cannot tell whether a passage means what a sentence says.
 - The questions are in `agents/prompts.py`, with one version number that each file shows.
 
 ## Invariants

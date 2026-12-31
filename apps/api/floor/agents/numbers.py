@@ -1,8 +1,5 @@
-"""The numbers in a text, and whether a sentence's numbers stand in the passages it points at.
-
-Pure: no network, no database, no model. A number is compared letter for letter, together with
-its currency, its scale ("million") and its period. When it is not clear, the answer is no: a
-sentence that is left out costs little, and a wrong number costs the owner's trust.
+"""The numbers in a text, and what the words around each one say about it: its currency, scale,
+sign, period and direction. Pure. `fits.py` compares them with a source.
 """
 
 from __future__ import annotations
@@ -10,12 +7,14 @@ from __future__ import annotations
 import re
 from collections.abc import Sequence
 from dataclasses import dataclass
-from typing import Literal
+from typing import Literal, get_args
 
 Unit = Literal["percent", "points"]
-NumberProblem = Literal["wrong_number", "wrong_currency", "wrong_unit", "wrong_period"]
+NumberProblem = Literal[
+    "wrong_number", "wrong_name", "wrong_way", "wrong_currency", "wrong_unit", "wrong_period"
+]
 # From far off to nearly right. The nearest one is what is said about a number.
-ORDER: tuple[NumberProblem, ...] = ("wrong_number", "wrong_currency", "wrong_unit", "wrong_period")
+ORDER: tuple[NumberProblem, ...] = get_args(NumberProblem)
 
 DIGITS = re.compile(r"\d+(?:[.,]\d+)*")
 # A raised figure beside a value, as the report reader writes it, and the names of quarters.
@@ -40,9 +39,8 @@ SCALE = re.compile(r"\)?[\s-]*(thousand|million|billion|trillion)\b", re.IGNOREC
 SHORT = re.compile(r"\s?(bn|mm|[KMBT])\b")  # "$5M", but "5M" alone can be anything
 SHORT_FOR = {"K": "thousand", "M": "million", "mm": "million", "B": "billion"}
 SHORT_FOR |= {"bn": "billion", "T": "trillion"}
-SCALES = re.compile(r"\b(thousand|million|billion)s\b", re.IGNORECASE)  # "(in millions)"
 POINTS = re.compile(r"[\s-]*(?:percentage|basis) points?\b|\s*pts?\b", re.IGNORECASE)
-PERCENT = re.compile(r"\s*%|[\s-]*per ?cent\b", re.IGNORECASE)
+PERCENT = re.compile(r"\)?\s*%|[\s-]*per ?cent\b", re.IGNORECASE)
 EACH = re.compile(r"[^.,;]{0,24}\b(?:per|each)\b|[^.,;]{0,24}\ba (?:share|unit|year|day)\b", re.I)
 
 # Numbers in words. "One" and "second" are far too common in other meanings.
@@ -66,7 +64,47 @@ SPAN = re.compile(
     re.IGNORECASE,
 )
 QUARTERS = {"1": "first", "2": "second", "3": "third", "4": "fourth"}
-MONTHS = re.compile(r"\b(three|six|nine|twelve)[ -]months?\b|\b(year|quarter)s? ended\b", re.I)
+# "27" in "September 27, 2025" is no number of its own.
+MONTH = r"(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\.?"
+DATE = re.compile(rf"\b({MONTH}) (\d{{1,2}})(?![\d%.,]*\d|%)|\b(\d{{1,2}}) ({MONTH})(?![a-z])")
+# "8% from 2024": that year is what it is compared with.
+BASE = re.compile(
+    r"\b(?:from|over|against|than|versus|vs\.?|(?:compared|comparison) (?:to|with))"
+    r"(?: (?:that|those|the|in|of|for|fiscal|full|year|prior|level))*\s*$",
+    re.IGNORECASE,
+)
+UP = re.compile(
+    r"\b(?:up|rose|risen|rises?|rising|grew|grown|grows?|growing|growth|increas\w+|higher"
+    r"|improv\w+|climb\w*|gain(?:ed|s)?|above|exceed\w*|more than|jump\w*|expand\w*|surg\w+"
+    r"|advanced|accelerat\w+|doubl\w+|tripl\w+)\b",
+    re.IGNORECASE,
+)
+DOWN = re.compile(
+    r"\b(?:down|fell|fallen|falls?|falling|declin\w+|decreas\w+|lower\w*|dropp?\w*|shr[aiu]nk\w*"
+    r"|slip\w*|below|less than|reduc\w+|slid|contract(?:ed|ion)|weakened|slow(?:ed|er|s)"
+    r"|halv\w+|plung\w+|eased)\b",
+    re.IGNORECASE,
+)
+MOVED = re.compile(
+    rf"(?:{UP.pattern}|{DOWN.pattern})"
+    r"(?: (?:by|of|about|approximately|nearly|over))*[\s$€£₪]*(?:\w+ )?$",
+    re.IGNORECASE,
+)
+OR = re.compile(r"\W*(?:\w+illion|percent)?\W*or\W*")
+LOSS = re.compile(r"\b(?:loss|losses|lost)\b", re.IGNORECASE)
+PROFIT = re.compile(r"\b(?:profits?|income|earn\w*|gains?)\b", re.IGNORECASE)
+# Words with which an amount in brackets can stand in a sentence without its minus sign.
+LESS = re.compile(
+    rf"{LOSS.pattern}|{DOWN.pattern}|\b(?:negative|minus|deficit|out ?flows?|used|costs?|expens\w+"
+    r"|charges?|paid|pay\w*|spen[dt]\w*|repurchas\w+|dividends?|tax\w*|headwinds?|unfavou?rable)\b",
+    re.IGNORECASE,
+)
+# "43% a year earlier", "$5 million in the prior year"
+YEAR_BEFORE = re.compile(
+    r"\b(?:(?:a|one|the) year (?:earlier|before|ago)|(?:prior|previous|preceding|last)[ -]year)\b",
+    re.IGNORECASE,
+)
+UNCLEAR = {"?"}  # no year fits it
 
 
 @dataclass(frozen=True)
@@ -77,6 +115,7 @@ class Number:
     currency: str | None = None
     scale: str | None = None
     unit: Unit | None = None
+    negative: bool = False
 
     @property
     def is_year(self) -> bool:
@@ -105,8 +144,26 @@ def currency_of(words: str) -> str:
     return words.upper()  # another country's dollar
 
 
+def blank(match: re.Match[str]) -> str:
+    return " " * len(match[0])
+
+
+def is_negative(text: str, start: int, end: int) -> bool:
+    """A minus sign, or brackets of its own as in accounts: "$(5.2)", "(3)%". In a sentence "(8%)"
+    is only an aside."""
+    before = re.sub(rf"(?:{SIGNS})\s*$", "", text[max(0, start - 12) : start], flags=re.I)
+    if re.search(r"(?:^|[\s($|])[-\u2212]\s?$", before):
+        return True
+    return text[start - 1 : start] == "(" and text[end : end + 1] == ")"
+
+
+def dates_in(text: str) -> set[tuple[str, str]]:
+    return {((m1 or m2)[:3], d1 or d2) for m1, d1, d2, m2 in DATE.findall(text)}
+
+
 def numbers_in(text: str) -> list[Number]:
-    text = NOTE.sub(lambda note: " " * len(note[0]), text)
+    text = NOTE.sub(blank, text)
+    text = DATE.sub(lambda date: re.sub(r"\d", " ", date[0]), text)
     found: list[Number] = []
     for one in DIGITS.finditer(text):
         currency, scale = None, None
@@ -126,7 +183,8 @@ def numbers_in(text: str) -> list[Number]:
             unit = "points"
         elif PERCENT.match(text, one.end()):
             unit = "percent"
-        found.append(Number(one[0], one.start(), one.end(), currency, scale, unit))
+        negative = is_negative(text, one.start(), one.end())
+        found.append(Number(one[0], one.start(), one.end(), currency, scale, unit, negative))
     return found
 
 
@@ -141,167 +199,121 @@ def spans_in(text: str) -> set[str]:
     return found
 
 
-def problem_with_numbers(sentence: str, places: Sequence[Place]) -> NumberProblem | None:
-    """The first thing wrong with a number, a number in words or a period of the sentence."""
-    numbers = numbers_in(sentence)
-    everything = "\n".join(place.text for place in places)
-    around = "\n".join([everything, *(place.before for place in places if place.is_table)])
-    held = {one.digits for one in numbers_in(everything)}
-    years = {one.digits for one in numbers_in(around)}
-    words = set(re.findall(r"\w+", everything.lower()))
-    digits = {number: word for word, number in WORDS.items()}
-    for number in numbers:
-        if number.is_year:
-            if number.digits not in years:
-                return "wrong_period"
-            continue
-        period = period_of(number, numbers)
-        if number.digits in digits and not number.is_amount and digits[number.digits] in words:
-            continue  # "5 countries" for "five countries"
-        said = [stands_in(number, period, sentence, place) for place in places]
-        if None not in said:
-            return max((one for one in said if one), key=ORDER.index, default="wrong_number")
-    if not spans_in(sentence) <= spans_in(around):
-        return "wrong_period"
-    for word in WORD.findall(SPAN.sub(" ", sentence)):
-        if word.lower() not in words and WORDS.get(word.lower()) not in held:
-            return "wrong_number"
-    return None
+@dataclass(frozen=True)
+class Said:
+    """A number, and what the words around it say about it."""
+
+    number: Number
+    years: frozenset[str]  # that it can be of; empty: none is named
+    span: str | None  # "third quarter", when that is clear
+    before: str
+    near: str  # the words between the number before it and this one, and those right after it
+
+    @property
+    def way(self) -> str | None:
+        return one_of(self.near, up=UP, down=DOWN)
+
+    @property
+    def is_change(self) -> bool:
+        """ "It rose by $1 billion" says nothing about how much it is."""
+        return MOVED.search(self.before) is not None
+
+    @property
+    def result(self) -> str | None:
+        return one_of(self.near, loss=LOSS, profit=PROFIT)
 
 
-def period_of(number: Number, numbers: Sequence[Number]) -> str | None:
+def one_of(text: str, **kinds: re.Pattern[str]) -> str | None:
+    """The only kind of word that stands there. None: no kind, or both."""
+    found = [name for name, pattern in kinds.items() if pattern.search(text)]
+    return found[0] if len(found) == 1 else None
+
+
+def said_in(text: str) -> list[Said]:
+    numbers = numbers_in(text)
+    return [
+        Said(
+            one,
+            frozenset(years_of(one, numbers, text)),
+            span_of(one, numbers, text),
+            text[: one.start],
+            words_near(at, numbers, text),
+        )
+        for at, one in enumerate(numbers)
+    ]
+
+
+def words_near(at: int, numbers: Sequence[Number], text: str) -> str:
+    number = numbers[at]
+    before = [one.end for one in numbers[:at] if not one.is_year]
+    # "It rose $1 billion, or 8%": both rose.
+    if before and OR.fullmatch(text[before[-1] : number.start]):
+        before.pop()
+    after = re.match(r"\W*(?:\w+ ?){0,1}\W*(?:higher|lower|less|more|increase|decrease|decline"
+                     r"|growth|loss|profit)?", text[number.end :])  # fmt: skip
+    return f"{text[before[-1] if before else 0 : number.start]} {after[0] if after else ''}"
+
+
+def years_of(number: Number, numbers: Sequence[Number], text: str) -> set[str]:
     """The year a reader takes a number to be of: "5 in 2025, from 4 in 2024"."""
     at = numbers.index(number)
-    if at + 1 < len(numbers) and numbers[at + 1].is_year:
-        return numbers[at + 1].digits
-    before = [one.digits for one in numbers[:at] if one.is_year]
-    return before[-1] if before else None
+    years = [one for one in numbers if one.is_year]
+    if number.is_year or not years:
+        return set()
+    if re.search(r"\brespectively\b", text, re.IGNORECASE):
+        names = list(dict.fromkeys(one.digits for one in years))
+        peers = [one for one in numbers if not one.is_year and one.is_amount == number.is_amount]
+        in_turn = len(peers) % len(names) == 0 and len(names) > 1
+        return {names[peers.index(number) % len(names)]} if in_turn else set(UNCLEAR)
+    before, after = numbers[:at], numbers[at + 1 :]
+    next_one = next((one.start for one in after), len(text))
+    if YEAR_BEFORE.search(text[number.end : next_one]):
+        return {str(int(main_year(numbers, text) or 1) - 1)}
+    compared = None
+    if after and after[0].is_year:
+        if not BASE.search(text[number.end : after[0].start]):
+            return {after[0].digits}
+        compared = after[0].digits
+    if earlier := [one for one in before if one.is_year]:
+        listed = len(before) > 1 and before[-1].is_year and before[-2].is_year
+        return set(UNCLEAR) if listed else {earlier[-1].digits}
+    later = [one.digits for one in after if one.is_year and one.digits != compared]
+    return {later[0]} if later else set(UNCLEAR) if number.is_amount else set()
 
 
-def stands_in(
-    number: Number, period: str | None, sentence: str, place: Place
-) -> NumberProblem | None:
-    """None when the place has this number, meaning the same."""
-    here = [one for one in numbers_in(place.text) if one.digits == number.digits]
-    said: list[NumberProblem | None] = [
-        table_problem(number, period, sentence, one, place)
-        if place.is_table
-        else text_problem(number, period, one, place.text)
-        for one in here
-    ]
-    if None in said:
-        return None
-    return max((one for one in said if one), key=ORDER.index, default="wrong_number")
+def main_year(numbers: Sequence[Number], text: str) -> str | None:
+    """The year a sentence is about: the first one that is not what it is compared with."""
+    years = [one for one in numbers if one.is_year]
+    about = [one.digits for one in years if not BASE.search(text[: one.start])]
+    return about[0] if about else None
 
 
-def text_problem(
-    number: Number, period: str | None, held: Number, text: str
-) -> NumberProblem | None:
-    if number.currency != held.currency:
-        return "wrong_currency"
-    if (number.scale, number.unit) != (held.scale, held.unit):
-        return "wrong_unit"
-    if not number.is_amount:
-        return None
-    # Which year of a sentence belongs to which number is for a reader to judge. But a year that
-    # its sentence does not name at all, while it names others, is a wrong one.
-    near = {one.digits for one in numbers_in(sentence_around(text, held.start)) if one.is_year}
-    return "wrong_period" if period and near and period not in near else None
+def span_of(number: Number, numbers: Sequence[Number], text: str) -> str | None:
+    """The part of a year that stands nearest: up to the next amount, or before it."""
+    names = spans_in(text)
+    if len(names) < 2:
+        return next(iter(names), None)
+    after = [one.start for one in numbers if one.start > number.start and not one.is_year]
+    behind = spans_in(text[number.end : after[0] if after else len(text)])
+    if len(behind) == 1:
+        return next(iter(behind))
+    before = [one[0] for one in SPAN.finditer(text[: number.start])]
+    return next(iter(spans_in(before[-1])), None) if before and not behind else None
 
 
-def sentence_around(text: str, at: int) -> str:
+def sentences_of(text: str) -> list[tuple[int, int]]:
     ends = [one.end() for one in re.finditer(r"[.;!?]\s+(?=[A-Z(])", text)]
-    start = max((end for end in ends if end <= at), default=0)
-    return text[start : min((end for end in ends if end > at), default=len(text))]
-
-
-def table_problem(
-    number: Number, period: str | None, sentence: str, held: Number, place: Place
-) -> NumberProblem | None:
-    text = place.text
-    own = {one.currency for one in numbers_in(text) if one.currency}
-    near = own or {one for one in CURRENCIES if names_currency(place.before, one)}
-    if number.currency:
-        if held.currency not in (None, number.currency):
-            return "wrong_currency"
-        if held.currency is None and number.currency not in near:
-            return "wrong_currency"
-    elif held.currency or (number.scale and own):
-        return "wrong_currency"
-
-    if number.unit != held.unit:
-        # Often only the title of the column has the sign.
-        has_sign = number.unit == "percent" and re.search(r"%|per ?cent", text, re.IGNORECASE)
-        if held.unit or not has_sign:
-            return "wrong_unit"
-    if number.unit is None:
-        each = EACH.match(sentence, number.end) and re.search(r"\bper\b", text, re.IGNORECASE)
-        scale = held.scale or scale_of(place)
-        if number.scale != (None if each and not number.scale else scale):
-            return "wrong_unit"
-        if number.currency and not (scale or each):
-            return "wrong_unit"  # it may well be in millions, and the table does not say so
-
-    if not number.is_amount:
-        return None
-    year, months = titles_of(text, held.start)
-    if year and period != year:
-        return "wrong_period"
-    if months and months not in spans_in(sentence):
-        in_words = {"three months": r"\bquarter", "twelve months": r"\byear|\bannual"}
-        if not re.search(in_words.get(months, r"(?!)"), sentence, re.IGNORECASE):
-            return "wrong_period"
-    return None
-
-
-def names_currency(text: str, currency: str) -> bool:
-    return (
-        re.search(rf"(?<![A-Za-z])(?:{CURRENCIES[currency]})(?![A-Za-z])", text, re.I) is not None
-    )
-
-
-def scale_of(place: Place) -> str | None:
-    """What a table's numbers are in: its own words, or the nearest ones above it."""
-    if own := SCALES.search(place.text):
-        return own[1].lower()
-    above = SCALES.findall(place.before)
-    return above[-1].lower() if above else None
-
-
-def titles_of(table: str, at: int) -> tuple[str | None, str | None]:
-    """The year above a cell or at the beginning of its line, and its months if that matters."""
-    lines = table.split("\n")
-    row = table.count("\n", 0, at)
-    start = table.rfind("\n", 0, at) + 1
-    column = table.count(" | ", start, at)
-    grid = [line.split(" | ") for line in lines]
-
-    year = None
-    for cells in reversed(grid[:row]):
-        if len(cells) > column and (found := years_alone(cells[column])):
-            # A title with two years, such as "2025 against 2024", names no single one.
-            year = found[0] if len(set(found)) == 1 else None
-            break
-    if year is None and column and len(found := years_alone(grid[row][0])) == 1:
-        year = found[0]
-
-    spans: list[tuple[int, int, str]] = []
-    for at_row, cells in enumerate(grid):
-        for at_column, cell in enumerate(cells):
-            if title := MONTHS.search(cell):
-                name = f"{title[1].lower()} months" if title[1] else "twelve months"
-                if (title[2] or "").lower() == "quarter":
-                    name = "three months"
-                spans.append((at_row, at_column, name))
-    months = None
-    if len({name for _, _, name in spans}) > 1:  # one table with quarters and longer times
-        above = [one for one in spans if one[0] < row and one[1] <= column]
-        if above:
-            last = max(one[0] for one in above)
-            months = max(one for one in above if one[0] == last)[2]
-    return year, months
+    ends = [end for end in ends if not re.search(r"\b(?:U\.S|vs|approx|No|Inc|Corp|Ltd|Co)\.\s+$",
+                                                  text[:end])]  # fmt: skip
+    return list(zip([0, *ends], [*ends, len(text)], strict=True))
 
 
 def years_alone(cell: str) -> list[str]:
     """The years of a title. An amount that looks like a year is not one."""
     return [one.digits for one in numbers_in(cell) if one.is_year]
+
+
+def sign_problem(said: Said, negative: bool) -> bool:
+    if negative:
+        return not (said.number.negative or LESS.search(said.near))
+    return said.number.negative
