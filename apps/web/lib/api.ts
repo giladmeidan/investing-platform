@@ -123,6 +123,26 @@ export function writeFile(ticker: string): Promise<Result<Answer<FilePath, "post
   return known(ask("POST", path, timeoutMs()));
 }
 
+type IdeaPath = "/companies/{ticker}/idea";
+
+/** Whether the floor can look for an idea on this company, and what came of the last looks. */
+export function readIdeaPanel(ticker: string): Promise<Result<Answer<IdeaPath, "get">>> {
+  const path = `/companies/${encodeURIComponent(ticker)}/idea`;
+  return known(ask("GET", path, timeoutMs()));
+}
+
+/** Starts a look for an idea, which costs money, and does not wait for its end. */
+export function lookForIdea(ticker: string): Promise<Result<Answer<IdeaPath, "post">>> {
+  const path = `/companies/${encodeURIComponent(ticker)}/idea`;
+  return known(ask("POST", path, timeoutMs()));
+}
+
+export function readIdea(
+  number: number,
+): Promise<Result<Answer<"/ideas/{number}", "get">, Problem | "not_found">> {
+  return ask("GET", `/ideas/${number}`, timeoutMs());
+}
+
 /** Turns the daily runs on or off. */
 export function setAutomatic(
   on: boolean,

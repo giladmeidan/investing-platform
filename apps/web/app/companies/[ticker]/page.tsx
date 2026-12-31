@@ -4,6 +4,7 @@ import type { ReactNode } from "react";
 import { Announcements } from "../../../components/announcements";
 import { FilePanel } from "../../../components/company-file";
 import { FiguresChart } from "../../../components/figures-chart";
+import { IdeasPanel } from "../../../components/ideas";
 import { News } from "../../../components/news";
 import { Prices } from "../../../components/prices";
 import { RefreshButton } from "../../../components/refresh";
@@ -17,6 +18,7 @@ import {
   readAnnouncements,
   readCompany,
   readFile,
+  readIdeaPanel,
   readNews,
   readPrices,
   readTexts,
@@ -58,7 +60,7 @@ export default async function Page(props: Props) {
   const ticker = await tickerOf(props);
   const asked = await props.searchParams;
   const { span, currency } = choiceOf(asked);
-  const [company, prices, valuation, news, texts, file, announcements] =
+  const [company, prices, valuation, news, texts, file, announcements, idea] =
     await Promise.all([
       readCompany(ticker),
       readPrices(ticker, span, currency),
@@ -67,6 +69,7 @@ export default async function Page(props: Props) {
       readTexts(ticker),
       readFile(ticker),
       readAnnouncements(ticker),
+      readIdeaPanel(ticker),
     ]);
   if (!company.ok) {
     if (company.problem === "not_found") notFound();
@@ -121,6 +124,11 @@ export default async function Page(props: Props) {
         <FilePanel page={file.data} />
       ) : (
         <Note>The company&apos;s file cannot be read right now.</Note>
+      )}
+      {idea.ok ? (
+        <IdeasPanel page={idea.data} failed={asked.look === "failed"} />
+      ) : (
+        <Note>The ideas on this company cannot be read right now.</Note>
       )}
       {prices.ok ? (
         <Prices prices={prices.data} span={span} linkTo={linkTo} />

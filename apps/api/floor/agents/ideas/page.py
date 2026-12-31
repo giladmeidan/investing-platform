@@ -32,6 +32,7 @@ from floor.companies.text_reading import Which
 from floor.core.settings import Settings
 from floor.llm.ledger import cost_of_run
 from floor.sources.company_reports import PassageKind
+from floor.sources.prices import Currency
 
 Outcome = Verdict | Literal["none"]
 
@@ -120,7 +121,7 @@ class ShownTest(BaseModel):
 
 class LoggedAt(BaseModel):
     value: Decimal
-    currency: str
+    currency: Currency
     day: date
     source: str
 
@@ -255,7 +256,7 @@ def card_of(session: Session, idea: Idea) -> IdeaCard:
         event_on=idea.event_on,
         price=LoggedAt(
             value=idea.price,
-            currency=idea.price_currency,
+            currency=idea.price_currency,  # type: ignore[arg-type]  # as in the prices
             day=idea.price_day,
             source=idea.price_source,
         ),
