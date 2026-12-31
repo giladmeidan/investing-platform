@@ -81,6 +81,7 @@ REASON = re.compile(r"\b(?:because|due|since|which|where|driven|resulting|caused
 # "Fab 5": the number is a name.
 NAMED = re.compile(r"\b[A-Z][A-Za-z]+ $")
 COMPARED = re.compile(r"\b(?:compared|versus|vs|against|from)\b", re.IGNORECASE)
+FROM = re.compile(r"\s*,?\s*from\s*(?:[A-Z]{0,3}[$€£₪¥]?\s*)$")
 RANGE = re.compile(r"\s*(?:through|to|until|[-\u2013])\s*", re.IGNORECASE)
 UP = re.compile(
     r"\b(?:up|rose|risen|rises?|rising|grew|grown|grows?|growing|growth|increas\w+|higher"
@@ -307,6 +308,8 @@ def years_of(number: Number, numbers: Sequence[Number], text: str) -> set[str]:
         return {str(int(main_year(numbers, text) or 1) - 1)}
     compared = None
     if after and after[0].is_year:
+        if len({one.digits for one in years}) == 1 and is_the_old_one(number, before, text):
+            return {str(int(after[0].digits) - 1)}
         if not BASE.search(text[number.end : after[0].start]):
             return {after[0].digits}
         compared = after[0].digits
@@ -321,15 +324,28 @@ def years_of(number: Number, numbers: Sequence[Number], text: str) -> set[str]:
         # "$5 in 2025, compared to $4 in 2024, an increase of 25%" is of 2025.
         since = text[last.end : number.start]
         behind = [one.digits for one in after if one.is_year]
-        if COMPARED.search(since):  # "$5 in 2025, compared with $4, or 2% of sales, in 2024"
+        if (than := COMPARED.search(since)) and REASON.search(since, than.end()):
+            # "$5 in 2025, from $4 a year earlier, driven by $1 of new shops"
+            return {main_year(numbers, text) or "?"}
+        if than:  # "$5 in 2025, compared with $4, or 2% of sales, in 2024"
             return {behind[0]} if behind else set(UNCLEAR)
         around = since + re.split(r"[.;]\s", text[number.end : number.end + 40])[0]
-        moved = UP.search(around) or DOWN.search(around)
+        moved = UP.search(around) or DOWN.search(around) or REASON.search(since)
         if moved and COMPARED.search(text[: last.start]) and (about := main_year(numbers, text)):
             return {about}
         return {last.digits}
     later = [one.digits for one in after if one.is_year and one.digits != compared]
     return {later[0]} if later else set(UNCLEAR) if number.is_amount else set()
+
+
+def is_the_old_one(number: Number, before: Sequence[Number], text: str) -> bool:
+    """In "it rose to 5% from 4% in 2025" the 4% is of the year before."""
+    if not before or before[-1].kind != number.kind:
+        return False
+    last = before[-1]
+    to = re.search(r"\bto [^\w]*$", text[: last.start])
+    between = re.sub(r"^(?:\W*(?:\w+illion|per ?cent)\b)?[%)]*", "", text[last.end : number.start])
+    return bool(to and FROM.fullmatch(between))
 
 
 def main_year(numbers: Sequence[Number], text: str) -> str | None:

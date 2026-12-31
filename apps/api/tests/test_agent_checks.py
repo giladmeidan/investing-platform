@@ -104,6 +104,14 @@ GIVEN = {
         "5% of revenue, in 2024."
     ),
     "A22": Place("In 2026 it takes over Fab 7 and gives up Fab 5. It makes chips down to 28 nm."),
+    "A23": Place(
+        "Gross margin rose to 63.2% in the third quarter of 2026 from 61.5% in the third quarter "
+        "of 2025. Costs of $0.6 million for tariffs in the third quarter of 2026 lowered it."
+    ),
+    "A24": Place(
+        "Fab 2 makes 200mm wafers. Revenue was $642 million in 2025 and $588 million in 2024. "
+        "Projects in Chile contributed $71 million to the increase in 2025."
+    ),
     "A12": Place("In 2019 net sales were $9 billion."),
 }
 
@@ -201,6 +209,13 @@ def problem(text: str, *passages: str) -> str | None:
         ("The company sells and leases machines, and buys parts from others.", ["A1"]),
         ("Investors in its bonds hold a claim on its plants.", ["A1"]),
         ("It holds the shares of three smaller companies.", ["A1"]),
+        ("Gross margin rose to 63.2% from 61.5% in the third quarter of 2026.", ["A23"]),
+        ("Gross margin was 63.2% in the third quarter of 2026, up from 61.5% a year earlier, "
+         "despite tariffs, which caused $0.6 million of costs.", ["A23"]),
+        ("Revenue was $642 million in 2025, compared to $588 million in 2024, mainly because of "
+         "projects in Chile that contributed $71 million.", ["A24"]),
+        ("One plant makes 200mm wafers.", ["A24"]),
+        ("Net profit was {F3}, mainly because of higher telephone sales.", ["A1"]),
     ],
 )  # fmt: skip
 def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
@@ -309,6 +324,13 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("The stock is a strong buy.", ["A1"], "advice"),
         ("The shares are undervalued.", ["A1"], "advice"),
         ("You may want more of it.", ["A1"], "advice"),
+        ("Gross margin rose to 61.5% from 63.2% in the third quarter of 2026.", ["A23"],
+         "wrong_period"),
+        ("Revenue was $588 million in 2025, compared to $642 million in 2024, mainly because of "
+         "projects in Chile.", ["A24"], "wrong_period"),
+        ("One plant makes 300mm wafers.", ["A24"], "wrong_number"),
+        ("Net profit was {F3}, mainly because of higher telephone sales.", [], "wrong_name"),
+        ("Telephone sales were {F3}.", ["A1"], "wrong_name"),
         ("It is an attractive investment.", ["A1"], "advice"),
         ("Investors would be wise to buy the shares.", ["A1"], "advice"),
         ("Selling the shares now makes sense.", ["A1"], "advice"),

@@ -130,13 +130,17 @@ def problem_with(
     if ADVICE.search(text):
         return "advice"
     if handles and (
-        problem := problem_with_figures(text, plain, [figures[one] for one in handles])
+        problem := problem_with_figures(
+            text, plain, [figures[one] for one in handles], bool(passages)
+        )
     ):
         return problem
     return problem_with_numbers(plain, [given[one] for one in passages])
 
 
-def problem_with_figures(text: str, plain: str, used: Sequence[Figure]) -> Problem | None:
+def problem_with_figures(
+    text: str, plain: str, used: Sequence[Figure], has_passages: bool
+) -> Problem | None:
     # The app writes the period and the currency of a figure. A second one beside it could only
     # repeat it, or say something else.
     if any(one.is_year for one in numbers_in(plain)) or spans_in(plain):
@@ -147,9 +151,13 @@ def problem_with_figures(text: str, plain: str, used: Sequence[Figure]) -> Probl
         return "wrong_currency"
 
     measures = {one.measure for one in used}
+    # The reason can speak of another measure ("because of higher telephone sales"), when a passage
+    # gives that reason.
+    parts = [one for one in CLAUSES.split(text) if not has_passages or HANDLE.search(one)]
+    named = plain_of(" ".join(parts))
     for name, words in NAMES.items():
         belongs = name in measures or (name == "sales" and measures & CALCULATED.keys())
-        if re.search(ANY_SALES if name == "sales" else words, plain, re.I) and not belongs:
+        if re.search(ANY_SALES if name == "sales" else words, named, re.I) and not belongs:
             return "wrong_name"
     for part in CLAUSES.split(text):
         mine = used_in(part, text, used)

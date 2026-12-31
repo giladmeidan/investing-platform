@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from floor.companies.text_page import Finder
 from floor.sources import report_parts
 from floor.sources.company_reports import Part, SourceError
 from floor.sources.report_page import page_of
@@ -1136,3 +1137,11 @@ def test_a_part_does_not_begin_in_the_contents_when_its_heading_has_no_number() 
     body = [b(f"Item {number}. {title}") + words(f"Body{number}") for number, title in items[1:]]
     found = parts("10-K", contents, "<hr>", b("Business") + words("Body1"), *body)
     assert states(found) == {"business": "not_found", "risks": "found", "management": "found"}
+
+
+def test_a_link_uses_enough_words_to_pass_an_earlier_passage_that_starts_the_same() -> None:
+    same = "The company sells its products in many countries through its own"
+    finder = Finder([(1, f"{same} shops."), (2, f"{same}  Web site."), (3, "Risks"), (4, "Risks")])
+    assert finder.words(1, f"{same} shops.") == "The company sells its products in many countries"
+    assert finder.words(2, f"{same}  Web site.") == f"{same} Web"
+    assert finder.words(4, "Risks") == "Risks"

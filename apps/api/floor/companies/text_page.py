@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Iterable
 from datetime import datetime
 from urllib.parse import quote
 
@@ -128,19 +129,22 @@ def text_page_of(
             name=name,
             state=rows[name].state,  # type: ignore[arg-type]  # checked by the database
             heading=rows[name].heading,
-            url=place_in(url, rows[name].anchor, rows[name].heading),
+            url=place_in(url, rows[name].anchor, short(rows[name].heading)),
             passages=counts.get(rows[name].id, 0),
         )
         for name in names
     ]
     with_text = [name for name in names if rows[name].state == "found"]
     page.part = wanted if wanted in names else (with_text or names)[0]
+    finder = finder_of(session, held.id)
     page.passages = [
         ShownPassage(
             number=row.number,
             kind=row.kind,  # type: ignore[arg-type]
             text=row.text,
-            url=place_in(url, row.anchor, "" if row.kind == "table" else row.text),
+            url=place_in(
+                url, row.anchor, "" if row.kind == "table" else finder.words(row.number, row.text)
+            ),
         )
         for row in session.scalars(
             select(ReportPassage)
@@ -154,9 +158,45 @@ def text_page_of(
 WORDS = 8
 
 
+def short(text: str) -> str:
+    return " ".join(text.split()[:WORDS])
+
+
+class Finder:
+    """How many of a passage's first words a browser needs to find it, and not an earlier one that
+    starts the same way."""
+
+    def __init__(self, passages: Iterable[tuple[int, str]]) -> None:
+        self._starts: dict[int, int] = {}
+        texts, at = [], 0
+        for number, text in passages:
+            plain = " ".join(text.split()).lower()
+            self._starts[number] = at
+            texts.append(plain)
+            at += len(plain) + 1
+        self._all = "\n".join(texts)
+
+    def words(self, number: int, text: str) -> str:
+        words = text.split()
+        for count in range(WORDS, len(words)):
+            first = " ".join(words[:count])
+            if self._all.find(first.lower(), 0, self._starts[number]) < 0:
+                return first
+        return " ".join(words)
+
+
+def finder_of(session: Session, text_id: int) -> Finder:
+    rows = session.execute(
+        select(ReportPassage.number, ReportPassage.text)
+        .where(ReportPassage.text_id == text_id)
+        .order_by(ReportPassage.number)
+    )
+    return Finder((number, text) for number, text in rows)
+
+
 def place_in(url: str, anchor: str, text: str) -> str:
     """The original, at the nearest place its page has a name for. Browsers that can also look
-    for the passage's first words; the others ignore that and stay at the place."""
-    words = " ".join(text.split()[:WORDS])
+    for these words; the others ignore that and stay at the place."""
+    words = " ".join(text.split())
     find = f":~:text={quote(words, safe='').replace('-', '%2D')}" if words else ""
     return f"{url}#{anchor}{find}" if anchor or find else url

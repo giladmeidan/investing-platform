@@ -16,7 +16,7 @@ from floor.agents.runs import WORDS, can_go_on, is_running, last_run, why_not
 from floor.agents.shapes import SECTIONS, Section
 from floor.companies.models import Company, ReportPart
 from floor.companies.page import ReportLink
-from floor.companies.text_page import place_in
+from floor.companies.text_page import finder_of, place_in
 from floor.companies.text_reading import Which
 from floor.core.settings import Settings
 from floor.llm.ledger import cost_of_run
@@ -164,6 +164,8 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
     reports = {one.text_id: used(session, one.text) for one in file.texts}
     links = {one.text_id: ReportLink.model_validate(one.text.report) for one in file.texts}
 
+    finders = {one.text_id: finder_of(session, one.text_id) for one in file.texts}
+
     def source_of(source: FileSource) -> PassageSource | FigureSource:
         if source.figure:
             figure = source.figure
@@ -179,7 +181,7 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
         if held is None:  # the database allows no such row
             raise ValueError("a source that is nothing")
         which = reports[held.text_id].which
-        words = "" if held.kind == "table" else held.text
+        words = "" if held.kind == "table" else finders[held.text_id].words(held.number, held.text)
         return PassageSource(
             name=f"{LETTERS[which]}{held.number}",
             which=which,

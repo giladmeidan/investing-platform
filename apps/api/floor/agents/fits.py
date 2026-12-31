@@ -51,6 +51,11 @@ def problem_with_numbers(sentence: str, places: Sequence[Place]) -> NumberProble
         if not number.is_amount and (name := NAMED.search(one.before)):
             if re.search(rf"\b{name[0]}{number.digits}\b", everything):
                 continue
+        if size := re.match(r"\s?(?:mm|nm)\b", sentence[number.end :]):  # "300mm wafers" is a name
+            if re.search(
+                rf"(?<![\d.,]){re.escape(number.digits)}\s?{size[0].strip()}\b", everything
+            ):
+                continue
         said = [stands_in(one, sentence, place) for place in places]
         if None not in said:
             return max((why for why in said if why), key=ORDER.index, default="wrong_number")

@@ -12,7 +12,7 @@ from floor.agents.material import MEASURES, Given, Piece, Plan, TextUsed
 from floor.agents.shapes import Fact, Facts, Written
 from floor.llm.model import Question
 
-VERSION = 2
+VERSION = 3
 READER, WRITER = "claude-haiku-5-5", "claude-sonnet-5-6"
 # Thinking counts too. What is not used is not paid for, but it is set aside before the call.
 READER_TOKENS, WRITER_TOKENS = 16_000, 16_000
@@ -42,8 +42,8 @@ Take the facts that matter most for these four questions, at most 25 from this p
 
 Rules for each fact:
 - One statement in one plain sentence of your own, at most 300 characters. It must be clear \
-without the report: name the thing, and the period if the passage gives one. Never add a date, a \
-year or the name of the report that is not in the passages.
+without the report: name the thing, and beside every amount its period, if the passage gives one. \
+Never add a date, a year or the name of the report that is not in the passages.
 - At most one amount and the one it is compared with in a fact, each with its own period. Several \
 things measured make several facts.
 - `passages` holds the ids of the passages it comes from, usually one, at most three. Everything \
@@ -55,7 +55,15 @@ yourself, and do not write a word such as "doubled" unless the passage does.
 gives, such as "$1,234 million", and always the year of its column. If the table does not make \
 clear what a number means, leave it out.
 - A risk is something that could happen. Do not write it as if it had happened.
-- What the company says about itself is its claim: "The company says that ...".
+- What the company says about itself, its market, its rivals or the reason for a change is its \
+claim: "The company says that ...".
+- When something that happens once moved an amount, such as a large payment, a charge, a tax \
+ruling or the sale of a business, that is a fact too, with its amount and period. Without it \
+the change misleads.
+- Keep what limits a statement: "in part", "shared with", "still needs approval", "no such \
+trouble so far".
+- For a lawsuit or a dispute say who is against whom, what was decided, what is still open and \
+what the company expects. Those against the company itself come first among the risks.
 - No opinion and no advice about the share."""
 
 WRITE = f"""\
@@ -77,13 +85,21 @@ Rules for each sentence:
 word does.
 - `passages` holds the ids of the facts it rests on, taken from `from`. Everything in the sentence \
 must be in those facts. Say no more than they do: keep "may", "about" and "the company says".
+- A reason for a change, and a judgement of the company on itself, its market or its rivals, is \
+its view. Say so: "the company says".
+- When facts say that something that happens once explains much of a change, say it in the same \
+sentence or in the next one. A change without it misleads.
+- Keep what limits a fact: "in part", "shared with", "still needs approval", what is still open, \
+and what the company expects of a dispute. Do not shorten the outcome of a lawsuit to something it \
+does not say. A lawsuit against the company itself comes before general risks.
 - Copy a number from a fact exactly, with its currency, scale and period. Never calculate, round \
 or convert, and do not write a word such as "doubled" or "half" unless the fact does.
 - For the figures of the accounts, write the id in braces, such as "Sales were {{F1}}, up from \
 {{F5}}." The app puts the amount, currency and period there, for example "USD 1,234.5 million \
 (FY 2025)". So write no amount, no currency, no year and no quarter in such a sentence. Name the \
 figure as the list does: sales, operating profit, net profit, operating cash flow, sales growth, \
-operating margin. Write growth as "Sales growth was {{F6}}." `passages` can be empty then.
+operating margin. Put no amount from a fact in the same sentence. Write growth as "Sales \
+growth was {{F6}}." `passages` can be empty then.
 - When a figure of the accounts and a fact say the same, use the figure.
 - Describe. Never say or hint what to do with the share, or whether it is cheap, dear, good \
 or bad."""

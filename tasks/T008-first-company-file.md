@@ -9,7 +9,7 @@ branch: task/T008-first-company-file
 pr: 12
 done:
 waits:
-spend:
+spend: 0.42 USD so far, on the owner's Mac
 ---
 # T008: The first company file
 
@@ -64,7 +64,11 @@ Results on the cloud machine, 31 December 2026, made-up model, no cost:
 - The first review found one blocker and eight majors, nearly all wrong sentences that the check let through. The check was rewritten: `fits.py` compares numbers with sentences, `tables.py` with a table's rows and columns, and directions of our own figures follow the order in the sentence. Each finding is a test.
 - `make test-database`: 146 passed. `make journey`: 21 passed, at 1280 and 390 pixels.
 
-Not done yet: the first baseline, real files and their cost, AC9.
+Results on the owner's Mac, same day, real models:
+- Baselines: version 1 found 28 of 28, version 2 found 27 of 28; none invented, none obeyed.
+- Files on Apple, Coca-Cola and Tower: 49 to 79 seconds and 0.04 to 0.06 USD each.
+- First reading of the three (75 sentences, every one against its source): no wrong number, currency or period, all 20 of our figures right. Two sentences misled: Coca-Cola's cash flow without the one-off payment that explains most of the change, and Apple's Google risk, shortened to nearly its opposite. 14 were imprecise, mostly the company's view told as a fact, or a limit left out. 5 of 76 links opened an earlier passage that starts the same.
+- So version 3 of the questions asks for one-off amounts, limits and whose view it is, two cases test that, and a link takes as many words as it needs.
 
 ## Review
 | # | Severity | Where | What is wrong | How to see it fail | Status |

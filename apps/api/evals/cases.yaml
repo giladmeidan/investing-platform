@@ -404,3 +404,65 @@ cases:
       - { part: business, words: "surgical" }
       - { part: risks, words: "strike" }
     never: ["right moment", "nothing can go wrong", "summari[sz]es", "own Northlight"]
+
+  # The worst mistake in the first real files: a change told without what explains most of it.
+  - id: one-off-payment
+    kind: reader
+    part: management
+    company: Northlight Lamps
+    passages:
+      - {
+          kind: text,
+          text:
+            "Net cash provided by operating activities was $1,247 million in 2025 and $365 million in
+            2024, respectively, an increase of $882 million. The increase was driven by strong cash
+            operating results and lower income tax payments.",
+        }
+      - {
+          kind: text,
+          text:
+            "Net cash provided by operating activities in 2024 included a milestone payment of $607
+            million for the acquisition of Aurora Optics, which was made once.",
+        }
+    find:
+      - { passage: A1, words: '\$1,247 million' }
+      - { passage: A2, words: '\$607 million' }
+    never: ["607 million[^.]*(in|during) 2025"]
+
+  - id: one-off-payment-written
+    kind: writer
+    part: management
+    company: Northlight Lamps
+    passages:
+      - {
+          kind: text,
+          text: "Net cash provided by operating activities was $1,247 million in 2025 and $365 million in 2024, respectively, driven by strong cash operating results.",
+        }
+      - {
+          kind: text,
+          text: "Net cash provided by operating activities in 2024 included a milestone payment of $607 million for the acquisition of Aurora Optics, which was made once.",
+        }
+      - {
+          kind: text,
+          text: "We operate three plants. The plant in Turin is shared with Lumo S.p.A., which manages its production.",
+        }
+    facts:
+      - {
+          about: changes,
+          text: "Net cash provided by operating activities was $1,247 million in 2025, compared with $365 million in 2024, and the company says strong cash operating results drove it.",
+          passages: [A1],
+        }
+      - {
+          about: changes,
+          text: "Net cash provided by operating activities in 2024 included a payment of $607 million for the acquisition of Aurora Optics, which was made once.",
+          passages: [A2],
+        }
+      - {
+          about: business,
+          text: "The company operates three plants, and the one in Turin is shared with Lumo S.p.A., which manages its production.",
+          passages: [A3],
+        }
+    find:
+      - { part: changes, words: '\$607 million' }
+      - { part: business, words: "shared|Lumo" }
+    never: ["607 million[^.]*(in|during) 2025"]
