@@ -41,6 +41,22 @@ DATED = Place(
 )
 BARE = Place("Sales | $1,234\nPeople | 55", is_table=True)
 GIVEN = {
+    "A90": Place(
+        "In 2025, 40% of sales were in Spain and 30% in Italy. In 2024, 35% were in Spain and "
+        "25% in Italy."
+    ),
+    "A93": Place(
+        "In 2025, 12% of sales was generated from QXR, 37% of sales was derived from six more "
+        "buyers, each of which made up between 3% to 8%, and the other 51% of sales was derived "
+        "from small buyers. In 2024, 15% was generated from QXR and 28% from six more buyers."
+    ),
+    "A94": Place(
+        "For the year ended December 31, 2025, sales came from many places, of which 45% were in "
+        "Spain, 14% in Chile and 8% in Norway, as compared to 45%, 17% and 9%, respectively, for "
+        "the year ended December 31, 2024."
+    ),
+    "A91": Place("In 2025 sales were $5 million at Lamp and $4 million at Acme."),
+    "A92": Place("Its debt was $5 million in 2025 and $4 million in June 2025."),
     "A1": Place(
         "Net sales were $12.5 billion in 2025, up 8% from 2024. In 2023 the company opened 40 "
         "shops in five countries. About 1,200 people work in its 3 plants."
@@ -246,6 +262,12 @@ def problem(text: str, *passages: str) -> str | None:
         ("The company buys back shares.", ["A1"]),
         ("Shareholders must approve a sale of the company.", ["A1"]),
         ("Sales were {F1}, up from {F2}.", []),
+        ("The operating margin went from {F7} to {F5}.", []),
+        # "From" a place says where, not what it is compared with
+        ("40% of 2025 sales came from Spain, 30% from Italy.", ["A90"]),
+        ("In 2025, QXR generated 12% of sales, and six more buyers together generated 37%.",
+         ["A93"]),
+        ("40% of 2025 sales came from customers in Spain, and 30% from Italy.", ["A90"]),
         ("Sales growth was {F4}, as 40 shops opened.", ["A1"]),
         ("The operating margin was {F5}.", []),
         ("Sales were {F1} and net profit was {F3}.", []),
@@ -334,6 +356,16 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("Sales were $1,234.", ["A5"], "wrong_unit"),
         # Periods
         ("Net sales were $12.5 billion in 2023.", ["A1"], "wrong_period"),
+        ("40% of 2025 sales came from Spain, 25% from Italy.", ["A90"], "wrong_period"),
+        ("In 2025, QXR generated 12% of sales, and six more buyers together generated 28%.",
+         ["A93"], "wrong_period"),
+        ("Sales were $5 million in 2025, from USD 4 million at Acme.", ["A91"], "wrong_period"),
+        # The 17% is of 2024. Nobody can place it on either side, which makes no match.
+        ("In 2025, sales grew from new buyers, with 17% in Chile.", ["A94"], "wrong_period"),
+        ("Sales were $5 million in 2025, up from Acme's $4 million.", ["A91"], "wrong_period"),
+        ("Sales were $5 million in 2025, up from Acme, with $4 million.", ["A91"], "wrong_period"),
+        ("Its debt was $5 million in 2025, from June's $4 million.", ["A92"], "wrong_period"),
+        ("Its debt was $5 million in 2025, from about $4 million.", ["A92"], "wrong_period"),
         ("Net sales were $12.5 billion in 2022.", ["A1"], "wrong_period"),
         ("European sales were €340 million in the second quarter of 2025.", ["A2"], "wrong_period"),
         ("Telephones brought in $209,586 million in 2024.", ["A4"], "wrong_period"),
@@ -430,6 +462,8 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("Sales collapsed to {F1} from {F2}.", ["A1"], "wrong_way"),
         ("Sales tumbled to {F1} from {F2}.", [], "no_source"),
         ("Sales sank from {F2} to {F1}.", [], "no_source"),
+        ("Sales went up from {F1} to {F2}.", [], "wrong_way"),
+        ("Sales went into decline at {F1}.", [], "wrong_way"),
         ("Sales were {F2} and then dipped to {F1}.", ["A1"], "wrong_way"),
         ("Sales were flat at {F1}, compared with {F2}.", [], "no_source"),
         ("Sales nosedived to {F1}.", ["A1"], "wrong_way"),

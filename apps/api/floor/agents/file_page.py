@@ -44,6 +44,7 @@ class PassageSource(BaseModel):
     which: Which
     part: PartName
     number: int
+    period_end: date | None = None  # of the report, where the screen does not say it already
     passage_kind: PassageKind
     text: str
     url: str  # opens the original at or just before it

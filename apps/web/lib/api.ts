@@ -144,6 +144,25 @@ export function writeFiles(
   return known(ask("POST", `/floor/files?${choice}`, timeoutMs()));
 }
 
+/** The last questions with their answers, or the hidden ones. */
+export function readQuestions(hidden: boolean): Promise<Result<Answer<"/ask", "get">>> {
+  return known(ask("GET", `/ask?hidden=${hidden}`, timeoutMs()));
+}
+
+/** Starts an answer, which costs money, and does not wait for it. */
+export function askTheFloor(question: string): Promise<Result<Answer<"/ask", "post">>> {
+  return known(ask("POST", "/ask", timeoutMs(), { question }));
+}
+
+/** Out of sight or back. Nothing is deleted. */
+export function hideQuestion(
+  id: string,
+  hidden: boolean,
+): Promise<Result<Answer<"/ask/{number}/hidden", "post">>> {
+  const path = `/ask/${encodeURIComponent(id)}/hidden?hidden=${hidden}`;
+  return known(ask("POST", path, timeoutMs()));
+}
+
 /**
  * Waits for the outside sources, so it may take much longer than reading. A problem with one
  * source never stops the others. False: the API never said how one of them went.
@@ -183,11 +202,20 @@ async function ask<Body>(
   method: string,
   path: string,
   waitMs: number,
+  sent?: unknown,
 ): Promise<Result<Body, Problem | "not_found">> {
   try {
     const response = await fetch(
       `${process.env.API_URL ?? "http://127.0.0.1:8100"}${path}`,
-      { method, cache: "no-store", signal: AbortSignal.timeout(waitMs) },
+      {
+        method,
+        cache: "no-store",
+        signal: AbortSignal.timeout(waitMs),
+        ...(sent !== undefined && {
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(sent),
+        }),
+      },
     );
     const body: unknown = await response.json();
     if (response.ok) return { ok: true, data: body as Body };

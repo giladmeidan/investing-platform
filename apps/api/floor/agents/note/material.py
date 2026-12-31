@@ -11,6 +11,7 @@ from datetime import date
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
+from floor.agents.ask.search import names_a_time
 from floor.agents.checks import TO_A_MACHINE
 from floor.agents.material import LEADS_TO, figures_of
 from floor.agents.note.models import DailyNote
@@ -102,7 +103,7 @@ def add_page(
         .order_by(AnnouncementPassage.number)
     )
     origin = f"{page.kind} of a form {announcement.form} filed {announcement.filed_on:%d %B %Y}"
-    used, above = 0, list[str]()
+    used, above, heading = 0, list[str](), ""
     for row in rows:
         if TO_A_MACHINE.search(row.text):
             material.withheld += 1
@@ -111,15 +112,24 @@ def add_page(
             material.cut = True
             break
         used += len(row.text)
-        is_table = row.kind == "table"
-        before = "\n".join(above[-LEADS_TO:]) if is_table else ""
         material.passages[f"P{len(material.passages) + 1}"] = Found(
             *(company.ticker, announcement.id, row.number, origin, row.kind),
-            Place(row.text, is_table, before),
+            place_of(row.text, row.kind, above, heading),
         )
-        if not is_table:
+        if row.kind != "table":
             above.append(row.text)
+        if row.kind == "heading":
+            heading = row.text
     return used
+
+
+def place_of(text: str, kind: str, above: list[str], heading: str) -> Place:
+    """With what leads to it: for a table the lines above it, and for a text without a time the
+    heading that gives one, as in `agents/ask/search.py`."""
+    if kind == "table":
+        return Place(text, True, "\n".join(above[-LEADS_TO:]))
+    timed = kind == "text" and names_a_time(heading) and not names_a_time(text)
+    return Place(text, False, heading if timed else "")
 
 
 def add_figures(

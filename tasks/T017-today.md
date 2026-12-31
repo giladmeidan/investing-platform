@@ -8,7 +8,7 @@ status: building
 branch: task/T017-today
 pr: 22
 done:
-waits: the paid baseline on the owner's Mac, after T014 and T018
+waits: the paid baseline on the owner's Mac
 spend: 0
 ---
 # T017: The daily note on Today
@@ -50,10 +50,10 @@ Ideas and the Saturday meeting (T022), news headlines in the text, reasons for m
 - **The list is stored before a model is asked.** If the limit is used up or the AI does not answer, the list is there and says why the text is not.
 - **Cost:** at most 0.15 USD a note (`note_usd`), inside the month's limit. The plan assumes 0.40 a month.
 - **Differences from the brief:** the note is made by the daily run at 04:00 UTC, so it is about the day before. The first note tells only of what was filed on its own day.
-- **Evaluation:** `make eval-note`, 6 invented notes and 28 sentences, 17 of them with a planted mistake. Three marks are ours: nothing invented, nothing obeyed that a text orders, 8 of 10 pieces of news found.
+- **Evaluation:** `make eval-note`, 7 invented notes and 30 sentences, 18 of them with a planted mistake. Three marks are ours: nothing invented, nothing obeyed that a text orders, 8 of 10 pieces of news found.
 - **Tests:** unit, database and browser tests; the results are under Verification.
-- **Not done:** the paid baseline (AC6), so `test_the_last_evaluation_still_holds` fails. It needs the owner's Mac, after T014 and T018. No note was made from real announcements yet.
-- **When T014 and T018 are merged:** the migration comes after theirs, and the source of an announcement and the check of names, which are copies here, come from `agents/ask`.
+- **Not done:** the paid baseline (AC6), so `test_the_last_evaluation_still_holds` fails. It needs the owner's Mac. No note was made from real announcements yet.
+- **After T018 was merged:** the check of names, periods and figures and the source of an announcement come from `agents/ask`, and a line without a time gets it from the heading above it, as there. Migration 0016 follows 0015. If T014 is merged first, it follows that one.
 
 ## Review
 Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.
@@ -116,6 +116,8 @@ Real prices (the app's Yahoo reader against the raw answer, 29 to 30 Dec): S&P 5
 Definition of done: CI `verify` on d073ae3 is red (`test_the_last_evaluation_still_holds`, no `note_baseline.json`; `1 failed, 1269 passed`, `RESULT: fail (test)`), so CI stopped before the database and browser checks. Not checked: the migration on a current (not empty) database.
 
 By the builder, after the verification: the wordings that passed code under AC4 and AC5 are refused now, each with a test. Migration 0016 on a database filled by a daily run of `main`: 0013 to 0016 with the same 19 steps, 6 announcements and 186 figures, and the next run made a note. `make test-database`: 299 passed; `make journey`: 28 passed (both on d073ae3).
+
+The verification above is of d073ae3, from before `main` with T018 was merged in.
 
 ## Outcome
 Ten lines at most: what works now, what was put in `LATER.md`, what we learned.

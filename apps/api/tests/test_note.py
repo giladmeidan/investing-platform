@@ -89,6 +89,12 @@ def test_the_reader_is_never_told_what_to_do(text: str) -> None:
     assert problem("HARB", text, "P7") == "advice"
 
 
+def test_a_line_gets_its_period_from_the_heading_above_it() -> None:
+    said = "Vega Pumps' net sales grew 7% to $88 million in the {} quarter of 2026."
+    assert problem("VEGA", said.format("third"), "P18") is None
+    assert problem("VEGA", said.format("second"), "P18") is not None
+
+
 def test_a_repurchase_in_the_source_is_no_move() -> None:
     said = "Harbour Foods' shares rose because its board approved a repurchase."
     assert problem("HARB", said, "P16") == "market"

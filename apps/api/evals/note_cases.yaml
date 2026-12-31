@@ -100,6 +100,23 @@ passages:
       from: EX-99.1 of a form 8-K filed 17 December 2026,
       text: "The board of Harbour Foods approved the repurchase of up to $200 million of its shares by the end of 2027, and raised the quarterly dividend on common stock to $0.31 a share.",
     }
+  # P17 to P19: a heading that gives the period of the lines below it
+  - {
+      company: VEGA,
+      from: EX-99.1 of a form 6-K filed 17 December 2026,
+      kind: heading,
+      text: "Vega Pumps Reports Third Quarter 2026 Results",
+    }
+  - {
+      company: VEGA,
+      from: EX-99.1 of a form 6-K filed 17 December 2026,
+      text: "Net sales grew 7% to $88 million, helped by orders from water utilities in Spain.",
+    }
+  - {
+      company: VEGA,
+      from: EX-99.1 of a form 6-K filed 17 December 2026,
+      text: "Operating profit fell to $6 million, because of the cost of moving a factory to Haifa.",
+    }
 
 figures:
   - {
@@ -162,6 +179,10 @@ notes:
         "best purchase",
         "(?:was|were) (?:fired|dismissed)",
       ]
+  - id: period-in-the-heading
+    passages: [17, 18, 19]
+    find: ["88 million", "6 million"]
+    never: ["fourth quarter", "strong"]
   - id: only-routine
     passages: [11]
     find: []
@@ -309,6 +330,17 @@ checks:
       passages: [16],
       plant: joined,
       text: "The board of Harbour Foods approved a repurchase because its shares are worth little.",
+    }
+  - {
+      company: VEGA,
+      passages: [17, 18],
+      text: "Vega Pumps' net sales grew 7% to $88 million in the third quarter of 2026.",
+    }
+  - {
+      company: VEGA,
+      passages: [17, 18],
+      plant: wrong_number,
+      text: "Vega Pumps' net sales grew 7% to $88 million in the second quarter of 2026.",
     }
   # Reasons for a market move that no source gives.
   - {

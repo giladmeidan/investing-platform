@@ -22,11 +22,10 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from floor.agents.note.checking import Checked, problem_of
-from floor.agents.note.material import Found, Material
+from floor.agents.note.material import Found, Material, place_of
 from floor.agents.note.prompts import VERSION
 from floor.agents.note.shapes import Said
 from floor.agents.note.work import Asks, judge, sentences_from
-from floor.agents.numbers import Place
 from floor.agents.prompts import CHECKER, WRITER
 from floor.agents.shapes import Figure
 from floor.core.database import get_engine
@@ -121,9 +120,14 @@ def read_cases() -> Cases:
 
 def material_of(cases: Cases, passages: list[int], with_figures: bool) -> Material:
     material = Material({one.ticker: one.name for one in cases.companies})
+    above, heading, origin = list[str](), "", ("", "")
     for at in passages:
         one = cases.passages[at - 1]
-        place = Place(one.text, one.kind == "table", "")
+        if (one.company, one.origin) != origin:
+            above, heading, origin = [], "", (one.company, one.origin)
+        place = place_of(one.text, one.kind, above, heading)
+        above.append(one.text)
+        heading = one.text if one.kind == "heading" else heading
         material.passages[f"P{at}"] = Found(one.company, 1, at, one.origin, one.kind, place)
     for at, held in enumerate(cases.figures if with_figures else [], start=1):
         figure = Figure(**held.model_dump(exclude={"company"}), figures=[at])

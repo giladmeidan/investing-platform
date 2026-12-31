@@ -9,12 +9,12 @@ from __future__ import annotations
 
 from collections.abc import Sequence
 
+from floor.agents.ask.prompts import words_for
 from floor.agents.checks import HANDLE
-from floor.agents.material import MEASURES
 from floor.agents.note.material import Material
 from floor.agents.note.shapes import Edited
 from floor.agents.prompts import CHECK, CHECKER, CHECKER_TOKENS, DATA, WRITER, safe
-from floor.agents.shapes import Figure, Verdict
+from floor.agents.shapes import Verdict
 from floor.llm.model import Question
 
 VERSION = 1
@@ -50,8 +50,8 @@ or the reason for a change is its view: "the company says".
 Numbers:
 - Copy a number of a passage exactly, with its currency, scale and period. Never calculate, round, \
 convert or compare, and write no word such as "doubled" unless the passage does.
-- Beside every amount and every percentage stands its own period, as the passage gives it. If it \
-gives none, leave the amount out.
+- Beside every amount and every percentage stands its own period, as the passage or the heading \
+above it gives it. If neither does, leave the amount out.
 - For the figures of a report, write the id in braces: "The company's sales were {{F1}}, up from \
 {{F5}}." The app puts the amount, the currency and the period there. So write no amount, no \
 currency, no year and no quarter in such a sentence. Call the company "the company" in it, name \
@@ -63,10 +63,6 @@ Never:
 - Say how a share price or a market moved, or why, unless a passage says it in so many words.
 - Say or hint what to do with a share, or whether it is cheap, dear, good, safe or bad, or whether \
 the news is good or bad for it."""
-
-
-def words_for(figure: Figure) -> str:
-    return f"{MEASURES.get(figure.measure, figure.measure).replace('_', ' ')}, {figure.shown}"
 
 
 def question_for_editor(material: Material) -> Question[Edited]:
@@ -110,7 +106,7 @@ def question_for_checker(
         lines.append("")
     for name in passages:
         one = material.passages[name]
-        if one.place.is_table and one.place.before:
+        if one.place.before:
             lines.append(f"<above>\n{safe(one.place.before)}\n</above>")
         mark = f'from="{one.origin}" kind="{one.kind}"'
         lines.append(f"<passage {mark}>\n{safe(one.place.text)}\n</passage>")

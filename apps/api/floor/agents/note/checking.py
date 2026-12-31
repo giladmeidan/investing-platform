@@ -6,25 +6,21 @@ The rules for numbers, periods, figures and advice are those of a company file (
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Sequence
 
 from pydantic import BaseModel
 
-from floor.agents.checks import CLAUSES, HANDLE, Problem, filled, problem_with
-from floor.agents.judging import CODE_SAYS
+from floor.agents.ask.checking import REASONS as OF_AN_ANSWER
+from floor.agents.ask.checking import problem_of as of_an_answer
+from floor.agents.ask.checking import ticker_of
+from floor.agents.checks import HANDLE, Problem, filled
 from floor.agents.note.material import Material
 from floor.agents.note.shapes import Said
-from floor.agents.numbers import DOWN, UP
 from floor.agents.shapes import Finding
 
 REASONS: dict[str, str] = {
-    **{str(name): said for name, said in CODE_SAYS.items()},
-    "no_source": "It names no source for what it says.",
-    "no_such_source": "It names a source that it was not given, or one of another company.",
-    "too_many_sources": "It names too many sources to check it.",
-    "advice": "It reads as advice about the shares, which the floor never gives.",
-    "too_long": "It is too long to be one sentence.",
-    "odd_text": "Its text is not usable.",
+    **OF_AN_ANSWER,
     "whose": "It is about no company with news.",
     "market": "It speaks of how a price or a market moved, and its source does not.",
 }
@@ -76,11 +72,6 @@ TO_THE_READER = re.compile(
     r"|^(?-i:Watch|Buy|Sell|Hold|Consider|Avoid|Keep|Add|Wait|Take)\b",
     re.IGNORECASE,
 )
-# What may be left out of a company's name.
-FORM = re.compile(
-    r"(?:,? (?:Inc|Corp|Corporation|Co|Company|Ltd|Limited|plc|LLC|N\.?V|S\.?A|A/?S|AG|SE)\.?)+$",
-    re.IGNORECASE,
-)
 
 
 class Checked(BaseModel):
@@ -99,7 +90,11 @@ class Checked(BaseModel):
 def checked(said: Sequence[Said], material: Material, most: int) -> list[Checked]:
     """The first ones, each with what code has against it. Of two that say the same, one."""
     kept: list[Checked] = []
-    for one in said[:most]:
+    for raw in said[:most]:
+        # Marks that nobody sees say nothing. Of any other strange sign the check speaks.
+        text = "".join(sign for sign in raw.text if unicodedata.category(sign) != "Cf").strip()
+        ticker = ticker_of(raw.company, material.names) or raw.company
+        one = raw.model_copy(update={"company": ticker, "text": text})
         problem = problem_of(one, material)
         handles = [name for name in HANDLE.findall(one.text) if name in material.figures]
         numbers = [number for name in handles for number in material.figures[name].figures]
@@ -123,64 +118,15 @@ def checked(said: Sequence[Said], material: Material, most: int) -> list[Checked
 
 
 def problem_of(one: Said, material: Material) -> Problem | str | None:
-    """All its sources must be of the company it is about."""
+    """What a note may not say, and then all that an answer to a question may not say either."""
     if one.company not in material.names:
         return "whose"
     if not one.text or not one.text.isprintable():
         return "odd_text"
-    places = {
-        name: found.place
-        for name, found in material.passages.items()
-        if found.company == one.company
-    }
-    figures = {
-        name: figure
-        for name, figure in material.figures.items()
-        if material.figure_of[name] == one.company
-    }
-    text = one.text
-    own = [places[name] for name in one.passages if name in places]
-    said = " ".join(f"{place.before} {place.text}" for place in own)
-    for ticker, name in material.names.items():
-        # Another company of the list may be named only when the passage itself names it.
-        if ticker != one.company and calls(text, ticker, name):
-            if HANDLE.search(text) or not calls(said, ticker, name):
-                return "wrong_name"
-    if TO_THE_READER.search(text):
+    if TO_THE_READER.search(one.text):
         return "advice"
-    if OF_A_MARKET.search(text) and not OF_A_MARKET.search(said):
+    found = [material.passages[name] for name in one.passages if name in material.passages]
+    said = " ".join(item.place.text for item in found if item.company == one.company)
+    if OF_A_MARKET.search(one.text) and not OF_A_MARKET.search(said):
         return "market"
-    if HANDLE.search(text):
-        text = without_name(text, one.company, material.names[one.company])
-    if problem := problem_with(text, one.passages, places, figures):
-        return problem
-    # No fact checker reads a sentence without a passage, so a direction needs a figure beside it.
-    if not one.passages and any(
-        not HANDLE.search(part) and moves(part) for part in CLAUSES.split(text)
-    ):
-        return "wrong_way"
-    return None
-
-
-def moves(part: str) -> bool:
-    part = re.sub(r"\bsales growth\b", " ", part, flags=re.IGNORECASE)
-    return bool(UP.search(part) or DOWN.search(part))
-
-
-def names_of(ticker: str, name: str) -> re.Pattern[str]:
-    """A ticker counts only as it is written, because some are words ("ON", "NET"). A name counts
-    in capitals or not, but begins with one."""
-    names = sorted({name, FORM.sub("", name)}, key=len, reverse=True)
-    either = "|".join(re.escape(one) for one in names)
-    return re.compile(rf"(?<!\w)(?:{re.escape(ticker)}|(?=[^a-z])(?i:{either}))(?!\w)")
-
-
-def calls(text: str, ticker: str, name: str) -> bool:
-    return names_of(ticker, name).search(text) is not None
-
-
-def without_name(text: str, ticker: str, name: str) -> str:
-    """Beside our own figures the check allows only words it knows, so the name goes."""
-    names = names_of(ticker, name).pattern
-    text = re.sub(rf"{names}['\u2019]s?(?!\w)", "the company's", text)
-    return re.sub(names, "the company", text)
+    return of_an_answer(one, material)

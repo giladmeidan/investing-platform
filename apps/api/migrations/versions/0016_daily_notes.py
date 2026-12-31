@@ -5,7 +5,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0016"
-down_revision = "0013"
+down_revision = "0015"  # 0014 belongs to T014, which is not merged yet
 
 STEPS = "'dollar', 'reports', 'prices', 'news', 'file', 'announcements', 'indexes'"
 OF_ALL = "'dollar', 'indexes'"

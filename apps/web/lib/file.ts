@@ -8,7 +8,7 @@ export type FilePage = Schemas["FilePage"];
 export type CompanyFile = Schemas["ShownFile"];
 export type Run = Schemas["RunState"];
 export type Sentence = Schemas["ShownSentence"];
-export type Source = Sentence["sources"][number] | Schemas["AnnouncementSource"];
+export type Source = Schemas["AnswerSentence"]["sources"][number];
 export type Finding = Schemas["ShownFinding"];
 type SectionName = Schemas["ShownSection"]["name"];
 
@@ -76,5 +76,7 @@ export function sourceName(source: Source): string {
   if (source.kind === "figure") return "our figures";
   if (source.kind === "announcement")
     return `announcement of ${day(source.filed_on)}, ${source.passage}`;
-  return `${REPORT[source.which].toLowerCase()} ${source.number}`;
+  const name = REPORT[source.which].toLowerCase();
+  const until = source.period_end ? ` to ${day(source.period_end)},` : "";
+  return `${name}${until} ${source.number}`;
 }

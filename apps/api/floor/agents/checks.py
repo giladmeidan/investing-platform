@@ -59,7 +59,7 @@ KNOWN = set(
     "a an the its it their this that these those of to from in on at for by with than and or but"
     " while whereas although though even as when both was were is are be been being had has have"
     " made reported total overall group company company's year years quarter quarters earlier"
-    " before prior previous same period then against compared comparison versus vs s".split()
+    " before prior previous same period then went against compared comparison versus vs s".split()
 )
 # Words of time that code can compare with the figure beside them.
 LATEST = re.compile(r"\b(?:latest|last|most recent)\b", re.IGNORECASE)

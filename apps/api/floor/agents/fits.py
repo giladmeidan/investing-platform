@@ -150,7 +150,12 @@ def text_problem(said: Said, held: Said, around: set[str]) -> NumberProblem | No
     if sign_problem(said, there.negative):
         return "wrong_number"
     if held.years:
-        if not said.years <= held.years or (number.is_amount and not said.years):
+        # Two that nobody can place are not the same.
+        if (
+            "?" in said.years
+            or not said.years <= held.years
+            or (number.is_amount and not said.years)
+        ):
             return "wrong_period"
     elif said.years and around != said.years:
         return "wrong_period"

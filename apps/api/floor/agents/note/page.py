@@ -10,6 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from floor.agents.ask.page import AnnouncementSource
 from floor.agents.file_page import FigureSource, figure_source
 from floor.agents.note.models import DailyNote, NoteEvent, NoteLine, NoteSentence
 from floor.agents.note.work import STOPPED
@@ -23,7 +24,6 @@ from floor.companies.price_page import is_old
 from floor.companies.price_reading import INDEX
 from floor.core.settings import Settings
 from floor.llm.ledger import cost_of_run
-from floor.sources.company_reports import PassageKind
 from floor.sources.prices import Currency
 
 SAID = {**WORDS, STOPPED: "The app stopped in the middle of it."}
@@ -54,19 +54,6 @@ class NewAnnouncement(BaseModel):
     announcement: AnnouncementRow
     ticker: str
     name: str
-
-
-class AnnouncementSource(BaseModel):
-    kind: Literal["announcement"] = "announcement"
-    name: str  # its number at the SEC and the passage: unique in a note
-    ticker: str
-    number: str  # opens it in the app
-    form: str
-    filed_on: date
-    passage: int
-    passage_kind: PassageKind
-    text: str
-    url: str  # opens the original at or just before the passage
 
 
 class NoteText(BaseModel):
