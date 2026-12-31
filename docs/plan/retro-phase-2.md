@@ -10,9 +10,9 @@
 | 2 | Every sentence opens its passage or figure | T008, T009, on the files of the separate copy |
 | 3 | No file is called checked unless it was, and the marks are met | T009: 13 of 13 wrong numbers, 51 of 52 other planted mistakes, 1 of 33 true sentences lost |
 | 4 | No call can pass the limits, and the spending is shown | T006, and the security pass: 40 calls at once, 9 sent, 31 stopped, inside the limit. The ledger was never compared with the Console |
-| 5 | A new report is picked up without the owner, also after sleep, and nothing new costs nothing | **Shown in part.** On a test copy with invented reports. On the owner's Mac the first daily run began by itself, read every company in 24 seconds without a failure, and cost nothing. Not seen there: a run after a real sleep, and a new report |
+| 5 | A new report is picked up without the owner, also after sleep, and nothing new costs nothing | **Shown in part.** On a test copy with invented reports. It never slept: its stored times were moved back (T010, Verification). On the owner's Mac the first daily run began by itself, read every company in 24 seconds without a failure, and cost nothing. Not seen there: a run after a real sleep, and a new report |
 
-The security pass found no blocker or major, and four minor points.
+The security pass found no blocker or major, and four minor points: files that the merge check did not know (below), a slow check and a short-lived package (both in `tasks/LATER.md`), and push protection on GitHub, which is still off and is the owner's setting.
 
 ## What went well
 

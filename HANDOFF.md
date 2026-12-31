@@ -36,4 +36,4 @@ Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, on
 
 ## Waiting on the owner
 
-Nothing.
+Push protection on GitHub (Settings, Code security) is off. It would stop a key from being pushed to this public repository.
