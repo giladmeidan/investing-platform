@@ -6,6 +6,7 @@ The rules for numbers, periods, figures and advice are those of a company file (
 from __future__ import annotations
 
 import re
+import unicodedata
 from collections.abc import Mapping, Sequence
 from datetime import date
 from itertools import pairwise
@@ -33,11 +34,15 @@ CANNOT: dict[Beyond, str] = {
     "prices": "Share prices, and what is worked out from them. They are on each company's page.",
     "forecasts": "What analysts, banks or anybody else expect. Only what a company itself says "
     "about its future can be found.",
-    "ideas": "Ideas and how they did. The floor has none yet.",
+    "ideas": "Ideas and how they did. Ask cannot read them yet.",
     "other": "Things that do not stand in the reports, announcements or figures of your companies.",
 }
 MOST_NOT_FOUND = 4
 MOST_NOTE = 120  # characters
+UNUSED = (
+    "A part of what was written. It did not say which company of yours it was about, or the answer "
+    "was too long."
+)
 A_PART = "A part of the question. Nothing about it was found in what was searched."
 # A note may hold these beside the words of the question.
 GLUE = set(
@@ -58,6 +63,9 @@ APART = (
     ),
     (re.compile(r"\b(?:previous|prior)(?: \w+)? year\b", re.I), [range(350, 381)]),
     (re.compile(r"\bquarter (?:before|earlier|prior|ago)\b", re.I), [range(80, 101)]),
+    # Only behind the older figure: "last year" can also be the time of the newer one.
+    (re.compile(r"\}[^{}]*\blast(?: \w+)? year\b[^{}]*$", re.I), [range(350, 381)]),
+    (re.compile(r"\}[^{}]*\blast(?: \w+)? quarter\b[^{}]*$", re.I), [range(80, 101)]),
     (re.compile(r"\b(?:previous|prior)(?: \w+)? quarter\b", re.I), [range(80, 101)]),
     (
         re.compile(r"\b(?:before|earlier|previous|prior)\b", re.I),
@@ -81,17 +89,27 @@ class Checked(BaseModel):
     quotes: list[str] = []
 
 
-def checked(said: Sequence[Said], material: Material, advice: bool, most: int) -> list[Checked]:
+def checked(
+    said: Sequence[Said], material: Material, advice: bool, most: int
+) -> tuple[list[Checked], int]:
     """All of them, each with what code has against it. A sentence that says the same of the same
-    company as one before is left out, unless the one before did not stand."""
+    company as one before is left out, unless the one before did not stand. Then how many could
+    not even be shown as refused, because nobody can say whose they are, or were too many."""
     kept: list[Checked] = []
-    for one in said[:most]:
-        if one.company not in material.names or not one.text.isprintable() or not one.text:
-            continue  # nobody could say whose it is, or read it
+    lost = len(said[most:])
+    for raw in said[:most]:
+        ticker = ticker_of(raw.company, material.names)
+        # Marks that nobody sees say nothing. Of any other strange sign the check speaks.
+        text = "".join(sign for sign in raw.text if unicodedata.category(sign) != "Cf").strip()
+        if ticker is None or not text:
+            lost += 1
+            continue
+        one = raw.model_copy(update={"company": ticker, "text": text})
         problem = problem_of(one, material)
         handles = [name for name in HANDLE.findall(one.text) if name in material.figures]
         numbers = [number for name in handles for number in material.figures[name].figures]
         text = one.text if problem in ("no_such_source", "odd_text") else shown(one, material)
+        text = "".join(sign if sign.isprintable() else " " for sign in text)
         new = Checked(
             company=one.company,
             side=one.side if advice else "none",
@@ -107,7 +125,32 @@ def checked(said: Sequence[Said], material: Material, advice: bool, most: int) -
             kept.append(new)
         elif kept[same[0]].finding and not new.finding:
             kept[same[0]] = new
-    return kept
+    return kept, lost
+
+
+def ticker_of(said: str, names: Mapping[str, str]) -> str | None:
+    """The writer must give the ticker, and may give the name."""
+    for ticker, name in names.items():
+        if said.casefold() in (ticker.casefold(), name.casefold(), FORM.sub("", name).casefold()):
+            return ticker
+    return None
+
+
+def silent(sentences: Sequence[Checked], material: Material) -> list[str]:
+    """Asked about several companies, silence on one reads as "no". So it is said what it is."""
+    spoken = {one.company for one in sentences}
+    if len(material.names) < 2:
+        return []
+    quiet = [name for ticker, name in material.names.items() if ticker not in spoken]
+    known = {one.company for one in material.passages.values()} | set(material.figure_of.values())
+    without = [name for ticker, name in material.names.items() if ticker not in known]
+    found = [name for name in quiet if name not in without]
+    notes = []
+    if without:
+        notes.append(f"{', '.join(without)}. Nothing that fits was found in what is stored.")
+    if found:
+        notes.append(f"{', '.join(found)}. Not mentioned in the answer, which does not mean no.")
+    return notes
 
 
 def shown(one: Said, material: Material) -> str:

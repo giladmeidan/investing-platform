@@ -2,7 +2,7 @@
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
 import { Ask, type Pressed, pressedOf } from "../components/ask";
-import { type AskPage, progress, type Question } from "../lib/ask";
+import { type AskPage, ending, progress, type Question } from "../lib/ask";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), redirect: vi.fn() }));
 vi.mock("next/cache", () => ({ revalidatePath: vi.fn() }));
@@ -119,6 +119,7 @@ test("whether to buy gets both sides, also when one is empty", () => {
   expect(shown).toContain("The floor does not say what to do with a share.");
   expect(shown).toMatch(/What speaks for it.*It applied.*What speaks against it/);
   expect(shown).toContain("That does not mean there is nothing.");
+  expect(ending({ ...question, advice: true, answer })).toBe("one side only");
 });
 
 test("what the checks took out is marked as such", () => {

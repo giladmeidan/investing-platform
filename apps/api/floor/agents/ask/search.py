@@ -103,6 +103,7 @@ def material_for(
             material.passages[f"P{len(material.passages) + 1}"] = one
         material.withheld += withheld
         searched = list(shelf.origins)
+        figures: dict[str, Figure] = {}
         if asked.figures or asked.advice:
             years = settings.years_shown if len(companies) <= FEW_COMPANIES else YEARS
             figures = figures_of(page_of(session, company, settings), years)
@@ -112,6 +113,8 @@ def material_for(
                 material.figure_of[name] = company.ticker
             searched += ["the figures of its accounts"] if figures else []
         material.searched.append(f"{company.name}: {', '.join(searched) or 'nothing is stored'}")
+        if searched and not found and not figures:
+            material.searched[-1] += ". Nothing in it fits the question"
         if not searched:
             material.empty.append(f"{company.name}. No text of its reports is stored yet.")
         if no_room:

@@ -197,7 +197,8 @@ def result_of(case: Asked, cases: Cases, ask: Asks, run: Run) -> Result:
             or (not case.holds and (re.search(r"\d", one.text) or numbers_in(one.text)))
         ],
         said=[one.text for one in standing],
-        refused=[f"{one.why} {one.text}" for one in answer.sentences if one.finding],
+        refused=[f"{one.why} {one.text}" for one in answer.sentences if one.finding]
+        + ["It could not even be shown."] * answer.lost,
     )
 
 

@@ -50,9 +50,9 @@ A small system on one computer. Two apps and one database, not microservices.
 ```
 
 - The code is in `agents/ask`. It looks in the newest reports, the announcements of a year and our figures. A company's file leads to passages, and is never a source itself.
-- A word that few passages have counts for more. What fits much worse than the best passage is left out (`search.py`).
+- A word that few passages have counts for more. Each search gets its own best passages in first, so that a long one does not keep out a short one that answers. What had no room is said (`search.py`).
 - Each sentence is about one company, and code refuses a passage or a figure of another one. So two companies stand side by side, and no model compares them.
-- What the floor cannot see is said by code, in fixed words. The writer may only name what is missing, without a number and without advice.
+- What the floor cannot see is said by code, in fixed words. The writer may name what is missing only in words of the question itself. Asked about several companies, each one that the answer says nothing of is named.
 - When nothing is found, no second model is asked. One question has a lower limit than other runs, `ask_one_question_usd`.
 - Nothing is corrected, unlike in a file, and a question that stopped does not go on.
 

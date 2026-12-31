@@ -29,8 +29,8 @@ The owner can ask "What did this company say about China?" and get a short answe
 - "Should I buy?" gets both sides from the card or the file, and no advice.
 
 ### Changed on 31 December 2026
-The owner asked to go faster, so this task was brought forward, before T014 to T017.
-- Ideas and their record do not exist yet. An answer says that it cannot see them, and the follow-up is in `LATER.md`.
+The owner asked to go faster ("lets start moving faster"). That this task came forward, before T014 to T017, and without its ideas part, was decided by the sessions that plan and build, not by the owner.
+- Ideas and their record did not exist when this was built. An answer says that it cannot see them, and the follow-up is in `LATER.md`.
 - "Should I buy?" gets both sides from the company's file and reports. A company without a file gets them from the reports alone.
 - Share prices and price against profit are on the company's page and not for Ask, as the brief says of prices.
 - The highest cost stands beside the button for every question, not only for the first of a day.
@@ -55,6 +55,7 @@ Built in `apps/api/floor/agents/ask/`, the Ask screen, migration 0015 and `make 
 - **Money:** 0.15 USD a question at most, one question at a time.
 - **Not built:** the ideas part. It follows after T014 and T015 (LATER.md); until then an answer says that it cannot see ideas.
 - **After the review:** all 14 findings are fixed, each with a test, except that 3(a) is told and not avoided: a passage longer than its company's share of the room is not read. The page says so under "Where the floor looked", and also in the answer when it is not a whole one.
+- **After the separate reader's first pass (R1 to R7):** a sentence that cannot be used, or a company that the answer is silent on, is said and makes the answer a partial one. "Last year" behind an older figure is checked.
 - **Speed of the search:** 2.1 s over 10 invented companies with 52,000 passages.
 - **Not done yet:** anything on real models. `evals/ask_baseline.json` needs a paid run on the owner's Mac, so one test fails until then.
 

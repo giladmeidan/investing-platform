@@ -194,8 +194,8 @@ function Body({ question }: { question: Question }) {
       )}
       {question.outcome === "nothing_stood" && (
         <p className="max-w-[72ch] text-sm">
-          It wrote something, but no sentence passed the checks. What was taken out stands
-          below.
+          It wrote something, but no sentence passed the checks.
+          {question.refused.length > 0 && " What was taken out stands below."}
         </p>
       )}
       {question.advice && question.answer.length > 0 && (

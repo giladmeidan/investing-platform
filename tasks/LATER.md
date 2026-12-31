@@ -11,7 +11,7 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Hooks that refuse risky commands.** When sessions often run on the owner's Mac.
 - **Splitting CI into parallel parts.** When the gate takes longer than 10 minutes.
 - **Traces and dashboards for agent runs (OpenTelemetry, Grafana).** When Floor activity does not show why a run was slow or failed.
-- **Ideas in Ask.** Ask answers "Ideas and how they did. The floor has none yet." (`CANNOT` in `agents/ask/checking.py`). When T014 and T015 are merged: search the cards and their record, take both sides of "Should I buy?" from the card, and add cases to `ask_cases.yaml`.
+- **Ideas in Ask.** Ask answers "Ideas and how they did. Ask cannot read them yet." (`CANNOT` in `agents/ask/checking.py`). When T014 and T015 are merged: search the cards and their record, take both sides of "Should I buy?" from the card, and add cases to `ask_cases.yaml`.
 - **Correcting a sentence of an answer.** Ask takes out what does not stand; a company file gets one new try. When good answers lose their main sentence.
 - **Comparing two companies in one sentence.** Ask puts them side by side. When the owner misses the comparison: code would do it, from our figures.
 - **Search by meaning (pgvector).** When Ask cannot find what is in the files.

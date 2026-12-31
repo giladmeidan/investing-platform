@@ -21,11 +21,13 @@ from sqlalchemy.orm import Session
 from floor.agents.ask.checking import (
     A_PART,
     CANNOT,
+    UNUSED,
     Checked,
     beyond,
     checked,
     not_found,
     outside,
+    silent,
 )
 from floor.agents.ask.models import AskQuestion, AskSentence, AskSource, Doing
 from floor.agents.ask.prompts import (
@@ -85,6 +87,7 @@ class Answer:
     outcome: Outcome
     unseen: list[str]
     sentences: list[Checked]
+    lost: int = 0  # sentences that could not even be shown as refused
 
 
 def is_running(session: Session) -> bool:
@@ -271,7 +274,8 @@ def answer_from(
         unseen += missing or ([A_PART] if said.extent == "part" else [])
     if said.extent == "nothing" or not said.sentences:
         return Answer("unseen", [*(unseen or [NOTHING_FOUND]), *unread], [])
-    sentences = checked(said.sentences, material, advice, most)
+    sentences, lost = checked(said.sentences, material, advice, most)
+    unseen += [*silent(sentences, material), *([UNUSED] if lost else [])]
     # One without a passage holds only our own figures and words that code knows.
     waiting = [one for one in sentences if one.finding is None and one.passages]
     for at, one in enumerate(waiting):
@@ -281,10 +285,10 @@ def answer_from(
         if found.finding != "supported":
             one.finding, one.why = found.finding, found.why
     if all(one.finding for one in sentences):
-        return Answer("nothing_stood", [*unseen, *unread], sentences)
+        return Answer("nothing_stood", [*unseen, *unread], sentences, lost)
     is_whole = said.extent == "all" and not unseen and not any(one.finding for one in sentences)
     unseen += unread if not is_whole else []
-    return Answer("answered" if is_whole or advice else "partly", unseen, sentences)
+    return Answer("answered" if is_whole or advice else "partly", unseen, sentences, lost)
 
 
 def judge(ask: Asks, run: Run, one: Checked, material: Material) -> Judged:

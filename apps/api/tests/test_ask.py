@@ -7,14 +7,25 @@ from typing import Any
 
 import pytest
 
-from floor.agents.ask.checking import A_PART, calls, checked, not_found, outside, problem_of
+from floor.agents.ask.checking import (
+    A_PART,
+    UNUSED,
+    calls,
+    checked,
+    not_found,
+    outside,
+    problem_of,
+    silent,
+)
 from floor.agents.ask.prompts import question_for_reader, question_for_writer
 from floor.agents.ask.search import Found, Material, Row, above_of, fitting, leaders_of, weights_of
-from floor.agents.ask.shapes import Said, Understood
-from floor.agents.ask.work import UNCLEAR, sorted_out
+from floor.agents.ask.shapes import Answered, Said, Understood
+from floor.agents.ask.work import UNCLEAR, Answer, answer_from, sorted_out
 from floor.agents.numbers import Place
-from floor.agents.shapes import Figure
+from floor.agents.shapes import Figure, Verdict
 from floor.companies.models import Company
+from floor.llm.ledger import Run
+from floor.llm.model import Question
 
 
 def passage(company: str, text: str, number: int = 1) -> Found:
@@ -80,6 +91,8 @@ def said(company: str, text: str, *passages: str, side: Any = "none") -> Said:
             )
             for then in ("the year prior", "in the prior period", "in the previous full year")
         ),
+        (said("LAMP", "The company's sales were {F1}, up from {F4} last year."), "wrong_period"),
+        (said("LAMP", "The company's sales were {F1}, up from {F2} last year."), None),
         (said("LAMP", "The company's sales were {F1}, but growth slowed."), "wrong_way"),
         (
             said("LAMP", "The company's sales were {F1}, and sales were the same as before."),
@@ -101,21 +114,68 @@ def test_a_refused_sentence_is_kept_with_its_reason_and_no_strange_source() -> N
         said("LAMP", "It is in P7.", "P7"),
         said("GONE", "China brought in 12% of net sales in 2025.", "P1"),
     ]
-    first, unknown, strange = checked(all_of_them, MATERIAL, advice=False, most=10)
+    (first, unknown, strange), lost = checked(all_of_them, MATERIAL, advice=False, most=10)
+    assert lost == 1  # of a company that is not in the material
     assert first.text == "The company's sales were USD 100.0 million (FY 2025)."
     assert (first.finding, first.figures, first.side) == (None, [100], "none")
     assert (unknown.finding, unknown.text) == ("by_code", "The company's sales were {F9}.")
     assert (strange.finding, strange.passages) == ("by_code", [])
     assert "source" in strange.why
-    assert len(checked(all_of_them, MATERIAL, advice=False, most=1)) == 1
+    assert [
+        len(checked(all_of_them, MATERIAL, False, 1)[0]),
+        checked(all_of_them, MATERIAL, False, 1)[1],
+    ] == [1, 4]
 
 
 def test_the_same_words_of_two_companies_are_two_sentences() -> None:
     words = "The company has no other supplier."
-    both = checked([said("LAMP", words, "P1"), said("PUMP", words, "P2")], MATERIAL, False, 10)
+    both, _ = checked([said("LAMP", words, "P1"), said("PUMP", words, "P2")], MATERIAL, False, 10)
     assert [(one.company, one.finding) for one in both] == [("LAMP", None), ("PUMP", None)]
-    [one] = checked([said("LAMP", words, "P2"), said("LAMP", words, "P1")], MATERIAL, False, 10)
+    [one], _ = checked([said("LAMP", words, "P2"), said("LAMP", words, "P1")], MATERIAL, False, 10)
     assert (one.finding, one.passages) == (None, ["P1"])
+
+
+def test_a_company_by_its_name_and_signs_that_nobody_sees() -> None:
+    words = "The company has no\u200b other supplier."
+    all_of_them = [said("northlight lamps", words, "P1"), said("pump", "Odd \x00 sign.", "P2")]
+    (first, odd), lost = checked(all_of_them, MATERIAL, False, 10)
+    assert (first.company, first.finding, first.text) == (
+        *("LAMP", None),
+        "The company has no other supplier.",
+    )
+    assert (odd.company, odd.finding, lost) == ("PUMP", "by_code", 0)
+    assert odd.text.isprintable()
+
+
+def test_silence_on_a_company_is_named() -> None:
+    sentences, _ = checked([said("LAMP", "It has no other supplier.", "P1")], MATERIAL, False, 10)
+    [note] = silent(sentences, MATERIAL)
+    assert note.startswith("Galil Pumps. Not mentioned in the answer")
+    only = {"P1": MATERIAL.passages["P1"]}
+    [note] = silent(sentences, Material(MATERIAL.names, only))
+    assert note.startswith("Galil Pumps. Nothing that fits was found")
+    assert silent(sentences, Material({"LAMP": "Northlight Lamps"}, only)) == []
+
+
+def test_an_answer_that_lost_a_sentence_is_no_whole_one() -> None:
+    material = Material({"LAMP": "Northlight Lamps"}, {"P1": MATERIAL.passages["P1"]})
+    good = said("LAMP", "China brought in 12% of net sales in 2025.", "P1")
+    answer = answer_with([good, said("Somebody", "It has 9 shops.", "P1")], material)
+    assert (answer.outcome, answer.unseen, answer.lost) == ("partly", [UNUSED], 1)
+    answer = answer_with([said("Somebody", "It has 9 shops.", "P1")], material)
+    assert (answer.outcome, answer.unseen) == ("nothing_stood", [UNUSED])
+
+
+def answer_with(sentences: list[Said], material: Material) -> Answer:
+    class Says:
+        def ask(self, run: Run, question: Question[Any]) -> Any:
+            if question.shape is Answered:
+                return Answered(extent="all", sentences=sentences, not_found=[])
+            quotes = ["China brought in 12%"]
+            return Verdict(quotes=quotes, why="", judgement="supported", advice=False)
+
+    day = date(2026, 12, 31)
+    return answer_from(Says(), Run("test"), "China?", understood(), material, [], day, 10)
 
 
 def test_a_ticker_that_is_a_word_and_a_short_name() -> None:

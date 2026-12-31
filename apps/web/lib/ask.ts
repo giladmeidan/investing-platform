@@ -32,7 +32,12 @@ export function headline(question: Question): string | null {
 export function ending(question: Question): string {
   if (question.state === "running") return "being answered";
   if (question.state !== "done") return "not answered";
-  if (question.advice && question.outcome === "answered") return "both sides";
+  if (question.advice && question.outcome === "answered") {
+    const sides = new Set(
+      question.answer.flatMap((about) => about.sentences.map((one) => one.side)),
+    );
+    return sides.has("for") && sides.has("against") ? "both sides" : "one side only";
+  }
   return {
     answered: "answered",
     partly: "answered in part",
