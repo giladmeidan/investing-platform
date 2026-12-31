@@ -55,7 +55,7 @@ The most dangerous figure so far: a wrong split gives a number that looks right.
 - **Migration 0013.** After an update the app needs one refresh; until then the page says so.
 - **Tried on 150 real companies** (real figures and prices from this machine, a made-up first page): 131 have a number today; the rest say why (7 a loss, 3 more than 200 years, 3 an unsure split, 2 no profit, 4 no figures or prices). The other figures of these companies did not change.
 - **After the verification** at `fbcc8f3`: marks inside marks are read, the text around the names of the shares counts and not the start of the file, the heading "American Depositary Shares" in every 20-F's contents does not count, "Depositary Receipts" and "CDIs" do, and a last price from before the year ended gives no number.
-- **Tried on real first pages of 68 companies**, on the owner's Mac. One was dangerous: a foreign company that marks its sign beside its own share, though the traded one stands for five. Now such a page gives no number. A word split by code is read whole now. Several foreign companies stay without a number, because their pages do not say it clearly.
+- **Tried on real first pages of 124 companies**, on the owner's Mac. One was dangerous: a foreign company that marks its sign beside its own share, though the traded one stands for five. Now such a page gives no number. A word split by code is read whole now. Several foreign companies stay without a number, because their pages do not say it clearly. In the last run no ADR for another number of shares was taken for one share.
 
 ## Review
 | # | Severity | Where | What is wrong | How to see it fail | Status |
@@ -103,7 +103,7 @@ AC3: met. A row added to `price_splits` for KO.
 page: "Something like a split happened on 12 Jun 2023, and this app cannot match it to the reports for certain. ... So the years before it have no number."
 ```
 
-AC4: met for the titles tried; on real first pages unverified here (see above). TSEM's stored first page changed.
+AC4: met. Real first pages are in the block below; the other lines are from the throw-away copy. TSEM's stored first page changed.
 ```
 ADS each representing ten / one hundred / one and one-half / one-fifth  -> why several, no number
 "American Depositary Shares" alone                                      -> unknown_share
@@ -112,9 +112,19 @@ plain title, but the page's text speaks of ADSs                         -> unkno
 two kinds: 113,633,000 shares on the page -> 44.8; 1,000,000 -> two_kinds
 sign not on the page -> unknown_share; no first page -> no_cover
 ```
-Limit, seen only with invented pages (`cover_of` and `share_of`): a plain title gives `one` when the footnote says only "Depositary Receipts, each for five Common Shares" or "CDIs, each equal to ten", or stands after more than 9,000 characters of text. Whether real pages do so is not known. No number is shown for an ADR even if its report gave the profit per ADS.
+Added by the builder from the last run on the owner's Mac, 31 December 2026 at `f1a4b45`, newest 10-K or 20-F of 124 companies:
+```
+one      84: 72 shares listed directly, 12 ADRs for exactly one share. No ADR for another number.
+several  11: ADRs for another number.
+unknown  29: 26 ADRs whose marked name does not say it, and 3 plain shares without marks. No number is shown.
+```
+The limits that the verifier found with invented pages ("Depositary Receipts", "CDIs", a page far into the file) were closed after `fbcc8f3` and have tests. No number is shown for an ADR even if its report gave the profit per ADR.
 
 AC5: met as "shown beside the number"; the price itself opens nothing. Each row has the price, its day, the profit per share and its year. The profit per share links to its report (6 rows, 6 links, `title="From the 10-K of 3 Nov 2026"`, a click opened a new tab at sec.gov; after a split the link is on the figure "in the report"). The top number names the price day and the year; lowest and highest name their year, which is a row. The price and its day are text, not a link.
+```
+KO, Today: USD 86.90 (30 Dec 2026) | USD 3.04 of 2025, link to its report | 28.6
+KO, End of 2021: USD 124.85 (31 Dec 2021) | USD 2.25 of 2021, link | 55.5
+```
 
 AC6: not met yet, open. 60 companies against a second source is done by a separate reader, later. The verifier compared no value with a second source.
 
