@@ -34,6 +34,7 @@ GUARDED_FOLDERS = (
     "apps/api/floor/companies/",
     "apps/api/floor/daily/",
     "apps/api/floor/llm/",
+    "apps/api/floor/record/",
     "apps/api/floor/sources/",
 )
 # Among them are files that would quietly replace a check or hide files from one.

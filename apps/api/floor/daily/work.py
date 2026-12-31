@@ -33,6 +33,7 @@ from floor.core.database import get_engine
 from floor.core.settings import Settings, get_settings
 from floor.daily.models import FloorRun, FloorStep
 from floor.daily.plan import (
+    FOR_IDEAS,
     OF_THE_SEC,
     failed_lately,
     is_automatic,
@@ -44,6 +45,7 @@ from floor.daily.plan import (
     was_asked_for,
 )
 from floor.llm.ask import Asker, off_because
+from floor.record import look as record
 from floor.sources.announcements import Announcements
 from floor.sources.company_reports import CompanyReports
 from floor.sources.news import News
@@ -61,6 +63,7 @@ NOT_NOW = (
     *("too_many", "unreachable"),
 )
 
+Stage = Literal["read", "record", "file"]  # in this order
 End = Literal["done", "failed", "put_off", "dropped"]
 Ended = tuple[End, str | None]
 DROPPED: Ended = ("dropped", None)
@@ -119,7 +122,9 @@ class Floor:
 
     def go_through(self, run_id: int) -> None:
         self.read_all(run_id)
-        while (step := self.next_step(run_id, files=True)) is not None:
+        while (step := self.next_step(run_id, "record")) is not None:
+            self.do(run_id, step, self.record)
+        while (step := self.next_step(run_id, "file")) is not None:
             self.do(run_id, step, self.file)
         with Session(self.engine) as session, session.begin():
             run = session.get_one(FloorRun, run_id)
@@ -130,14 +135,14 @@ class Floor:
         be connected yet."""
         for last in [False] * (self.settings.daily_rounds - 1) + [True]:
             after, left = 0, False
-            while (step := self.next_step(run_id, files=False, after=after)) is not None:
+            while (step := self.next_step(run_id, "read", after)) is not None:
                 after = step
                 left = not self.do(run_id, step, self.read, last=last) or left
             if not left:
                 return
             self.wait(self.settings.daily_pause_seconds)
 
-    def next_step(self, run_id: int, files: bool, after: int = 0) -> int | None:
+    def next_step(self, run_id: int, stage: Stage, after: int = 0) -> int | None:
         """None: nothing is left, or the owner turned the automatic runs off."""
         with Session(self.engine) as session, session.begin():
             run = session.get_one(FloorRun, run_id)
@@ -147,7 +152,7 @@ class Floor:
             wanted = [
                 step.position
                 for step in run.steps
-                if step.state == "open" and (step.what == "file") == files and step.position > after
+                if step.state == "open" and stage_of(step) == stage and step.position > after
             ]
             return wanted[0] if wanted else None
 
@@ -157,7 +162,7 @@ class Floor:
         """False: nobody answered, and the step stays open for another round."""
         with Session(self.engine) as session, session.begin():
             step = session.get_one(FloorStep, (run_id, position))
-            if step.company is not None and step.company.hidden_at is not None:
+            if step.company is not None and not self.is_read(session, step, step.company):
                 step.state, step.ended_at = "dropped", self.now()  # no longer on the list
                 return True
             # What a file cost is counted from its first start, also when the app stopped since.
@@ -178,6 +183,13 @@ class Floor:
             fields = {"run": run_id, "step": position, "what": step.what, "note": note}
         log.info("a step ended", extra={"fields": fields})
         return True
+
+    @staticmethod
+    def is_read(session: Session, step: FloorStep, company: Company) -> bool:
+        """Off the list only what an open idea needs is read."""
+        return company.hidden_at is None or (
+            step.what in FOR_IDEAS and company in record.still_followed(session)
+        )
 
     # --- Reading, which is free
 
@@ -246,6 +258,14 @@ class Floor:
             what = "" if outcome.of_list else "page_"
             return "failed", f"{'new_' if is_new and what else ''}{what}{outcome.problem}"
         return "done", "new_announcement" if is_new else "nothing_new"
+
+    # --- The record of the ideas, which is free: has one of them ended?
+
+    def record(self, run_id: int, position: int) -> Ended:
+        looked = record.look_at_all(self.engine, self.settings, self.now)
+        if looked.failed:
+            return "failed", "fault"
+        return "done", "ideas_ended" if looked.ended else "ideas_checked"
 
     # --- Writing a file, which costs money
 
@@ -318,6 +338,12 @@ class Floor:
         if already := earlier(session, run_id, ("file",), NOT_NOW):
             return "put_off", already
         return None
+
+
+def stage_of(step: FloorStep) -> Stage:
+    if step.what == "record":
+        return "record"
+    return "file" if step.what == "file" else "read"
 
 
 def of_reading(problem: str | None) -> Ended:

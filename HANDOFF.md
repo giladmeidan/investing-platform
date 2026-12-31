@@ -14,6 +14,10 @@ T012 began phase 3: a company's page lists what it announced to the SEC since it
 
 T013: a company's page says how many years of profit its price is, today and at the end of each of the last five years. No AI. The S&P 500 and the TA-125 are read with the prices, for T015; no screen shows them. An app from before T013 needs one refresh.
 
+T014: press "Look for an idea" on a company. The analyst makes a case for buying or says "no idea", a challenger writes the case against without seeing it and then judges it, and the fact checker reads both. The card is logged with the price of that day and can never be changed. The Ideas screen lists all of them, also the rejected ones.
+
+T015: each idea shows how its share did beside the index since it was logged, ends by itself when a "wrong if" is met or its time is up, and takes the owner's feedback. No AI.
+
 T018 was brought forward, beside T014: on Ask the owner puts a question about their companies and gets sentences with sources, or is told what the floor cannot see. It does not know ideas yet (`tasks/LATER.md`).
 
 ## What a new session would get wrong
@@ -29,8 +33,11 @@ T018 was brought forward, beside T014: on Ask the owner puts a question about th
 - Which SEC value becomes a year's figure is decided in `apps/api/floor/sources/sec_answers.py`. Read "Data sources" in `docs/process/gotchas.md` before touching it.
 - Where a part of a report begins and ends is decided in `apps/api/floor/sources/report_parts.py`. When it is not clear, the part is "not found"; nothing is guessed. A company file says which part it did without.
 - **The questions to the models are tied to `apps/api/evals/baseline.json`.** Change one, or the check of the answers, and the gate fails until `make eval-baseline` ran on the Mac ("Evaluation" in `docs/process/testing.md`).
+- **The questions about ideas have baselines of their own,** `apps/api/evals/ideas-*.json`, one for each part (`make eval-ideas`). The question to the fact checker (`CHECK`) is shared: a change to it needs both evaluations.
+- **The owner's note on an idea never leaves the database,** except to the card. Nothing that asks a model may import `floor/record`; a test holds it.
+- **A logged idea is never mended,** not even in a test or by hand: the database refuses it. A later event is a new row in `floor/record`.
 - **A split counts only when the reports prove it** (`calculations/valuation.py`), because Yahoo's list also holds spin-offs. Never divide by a split without asking `unsure_days`.
-- Ask has questions, cases and a baseline of its own (`agents/ask`, `make eval-ask`). Its fact checker is the company file's, so changing that one breaks both baselines.
+- Ask has questions, cases and a baseline of its own (`agents/ask`, `make eval-ask`). Its fact checker is the company file's, so changing that one breaks the baselines of files, ideas and Ask.
 - What Yahoo's answer means is decided in `apps/api/floor/sources/yahoo_answers.py`. Only the prices of a series' last good reading are shown; older rows stay stored.
 - The database tests and the browser journey read `apps/api/tests/samples` and invented prices, never the SEC or Yahoo.
 - The news feed is read by ticker, never by name, and Yahoo itself files some stories under a company with a similar name. Its terms are about showing headlines: see "Revisit when" in ADR-004 before an agent reads them.
@@ -38,7 +45,7 @@ T018 was brought forward, beside T014: on Ask the owner puts a question about th
 
 ## Next
 
-Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012, T013 and T018 (all but its ideas part) are merged; T014 and T017 are being built. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
+Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012, T013 and T018 (all but its ideas part) are merged. T015 and T017 are built beside T014, since the owner asked for more speed. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The owner was asked what they liked or missed on the three idea cards of the trial week. Their answer, and the trial's results (6 January 2027), go into the next change of the cards.
 
 ## Waiting on the owner
 

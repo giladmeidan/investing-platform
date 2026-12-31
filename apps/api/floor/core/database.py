@@ -17,7 +17,13 @@ class Base(DeclarativeBase):
 
 def make_engine(url: str, connect_seconds: int) -> Engine:
     # pre_ping: after the database was away, the first request gets a new connection.
-    return create_engine(url, pool_pre_ping=True, connect_args={"connect_timeout": connect_seconds})
+    # hide_parameters: an error in the log never shows what was to be stored, such as a note.
+    return create_engine(
+        url,
+        pool_pre_ping=True,
+        hide_parameters=True,
+        connect_args={"connect_timeout": connect_seconds},
+    )
 
 
 @lru_cache

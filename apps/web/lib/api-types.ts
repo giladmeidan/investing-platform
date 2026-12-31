@@ -344,6 +344,138 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/ideas/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Idea Card */
+    get: operations["idea_card_ideas__number__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/companies/{ticker}/idea": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Idea Panel */
+    get: operations["idea_panel_companies__ticker__idea_get"];
+    put?: never;
+    /**
+     * Look For An Idea
+     * @description Starts a look and answers at once. It costs money, inside the limits of the ledger.
+     */
+    post: operations["look_for_an_idea_companies__ticker__idea_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/record": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Record */
+    get: operations["record_record_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ideas/{number}/record": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Record Of An Idea */
+    get: operations["record_of_an_idea_ideas__number__record_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ideas/{number}/end": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * End An Idea
+     * @description The owner ends it. When it had ended by itself already, that stays its end.
+     */
+    post: operations["end_an_idea_ideas__number__end_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ideas/{number}/check": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Check An Idea
+     * @description The owner looked at what only they can check. If it happened, the idea has ended.
+     */
+    post: operations["check_an_idea_ideas__number__check_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ideas/{number}/feedback": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Say About An Idea
+     * @description A new row each time. The same words twice are one.
+     */
+    post: operations["say_about_an_idea_ideas__number__feedback_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/floor": {
     parameters: {
       query?: never;
@@ -702,6 +834,11 @@ export interface components {
       run_id: string;
       /** Ticker */
       ticker: string;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "file" | "idea";
     };
     /**
      * CallsOfRun
@@ -741,6 +878,11 @@ export interface components {
       value: number | null;
       /** Since */
       since: string | null;
+    };
+    /** Checked */
+    Checked: {
+      /** Happened */
+      happened: boolean;
     };
     /** CompanyPage */
     CompanyPage: {
@@ -786,6 +928,32 @@ export interface components {
       reports: "domestic" | "foreign" | "none";
       price?: components["schemas"]["RowPrice"] | null;
     };
+    /** End */
+    End: {
+      /**
+       * How
+       * @enum {string}
+       */
+      how: "wrong_if" | "time_up" | "you_saw" | "you";
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Decided */
+      decided: string;
+      /** Url */
+      url: string | null;
+      /** Reason */
+      reason: string;
+      /** Noted */
+      noted: boolean;
+    };
+    /** Ending */
+    Ending: {
+      /** Reason */
+      reason: string;
+    };
     /** ErrorAnswer */
     ErrorAnswer: {
       error: components["schemas"]["ErrorDetail"];
@@ -798,6 +966,33 @@ export interface components {
       message: string;
       /** Request Id */
       request_id: string | null;
+    };
+    /** Feedback */
+    Feedback: {
+      /**
+       * Opinion
+       * @enum {string}
+       */
+      opinion: "useful" | "not_useful" | "knew_it";
+      /** Reason */
+      reason:
+        | (
+            | "new_to_me"
+            | "both_sides"
+            | "good_timing"
+            | "weak_case"
+            | "too_risky"
+            | "wrong_time_frame"
+            | "not_my_kind"
+          )
+        | null;
+      /** Note */
+      note: string;
+      /**
+       * Made At
+       * Format: date-time
+       */
+      made_at: string;
     };
     /** FigureSource */
     FigureSource: {
@@ -870,6 +1065,181 @@ export interface components {
        */
       status: "ok";
     };
+    /** IdeaCard */
+    IdeaCard: {
+      idea: components["schemas"]["IdeaRow"];
+      /** Ends On */
+      ends_on: string | null;
+      event: components["schemas"]["IdeaLine"] | null;
+      /** Event On */
+      event_on: string | null;
+      price: components["schemas"]["LoggedAt"];
+      /** Reason */
+      reason: components["schemas"]["IdeaPoint"][];
+      /** Case */
+      case: components["schemas"]["IdeaPoint"][];
+      /** Movers */
+      movers: components["schemas"]["IdeaPoint"][];
+      /** Against */
+      against: components["schemas"]["IdeaPoint"][];
+      /** Why */
+      why: string;
+      /** Lost A Point */
+      lost_a_point: boolean;
+      /** Revised */
+      revised: boolean;
+      /** Tests */
+      tests: components["schemas"]["ShownTest"][];
+      /** Watch */
+      watch: string[];
+      /** Unseen */
+      unseen: string[];
+      /** Taken Out */
+      taken_out: components["schemas"]["TakenOut"][];
+      /** Left Out */
+      left_out: number;
+      /** Withheld */
+      withheld: number;
+      /** Prompts */
+      prompts: number;
+      /** Answered By */
+      answered_by: string;
+      /** Reader */
+      reader: string;
+      /** Analyst */
+      analyst: string;
+      /** Challenger */
+      challenger: string;
+      /** Checker */
+      checker: string;
+      /** Cost */
+      cost: string;
+    };
+    /**
+     * IdeaLine
+     * @description One sentence. A fact has sources, or is a sentence of ours about the price. A view is what
+     *     its writer makes of the facts.
+     */
+    IdeaLine: {
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "fact" | "statement" | "view";
+      /** Text */
+      text: string;
+      /** Quotes */
+      quotes: string[];
+      /** Sources */
+      sources: (
+        | components["schemas"]["PassageSource"]
+        | components["schemas"]["FigureSource"]
+        | components["schemas"]["AnnouncementSource"]
+      )[];
+    };
+    /**
+     * IdeaPanel
+     * @description On a company's page: the button, how the last look went, and what came of the others.
+     */
+    IdeaPanel: {
+      /** Ticker */
+      ticker: string;
+      /** Name */
+      name: string;
+      /** Why Not */
+      why_not: string | null;
+      /** One Run Limit */
+      one_run_limit: string;
+      run: components["schemas"]["IdeaRunState"] | null;
+      /** Ideas */
+      ideas: components["schemas"]["IdeaRow"][];
+    };
+    /** IdeaPoint */
+    IdeaPoint: {
+      /** Facts */
+      facts: components["schemas"]["IdeaLine"][];
+      /** View */
+      view: string;
+      /** Holds */
+      holds: ("holds" | "weak" | "fails") | null;
+      /** Answer */
+      answer: string;
+    };
+    /**
+     * IdeaRecord
+     * @description Beside one card.
+     */
+    IdeaRecord: {
+      row: components["schemas"]["RecordRow"];
+      /** Tests */
+      tests: (("met" | "waiting" | "held" | "unknown") | null)[];
+      /** Checked At */
+      checked_at: string | null;
+      /** Happened */
+      happened: boolean | null;
+      /** Feedback */
+      feedback: components["schemas"]["Feedback"][];
+      /** Note Characters */
+      note_characters: number;
+    };
+    /**
+     * IdeaRow
+     * @description For the lists.
+     */
+    IdeaRow: {
+      /** Id */
+      id: number;
+      /** Ticker */
+      ticker: string;
+      /** Name */
+      name: string;
+      /** Outcome */
+      outcome: ("stands" | "doubts" | "rejected") | "none";
+      /** Title */
+      title: string;
+      /** Frame */
+      frame: ("short" | "long") | null;
+      /**
+       * Made At
+       * Format: date-time
+       */
+      made_at: string;
+    };
+    /**
+     * IdeaRunState
+     * @description The last look. `interrupted`: the app stopped in the middle of it.
+     */
+    IdeaRunState: {
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "running" | "done" | "failed" | "interrupted";
+      /** Why */
+      why: string | null;
+      /** Goes On */
+      goes_on: boolean;
+      /** Doing */
+      doing:
+        | ("reading" | "writing" | "challenging" | "judging" | "revising" | "checking")
+        | null;
+      /** Steps Done */
+      steps_done: number;
+      /** Steps */
+      steps: number | null;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Cost */
+      cost: string;
+    };
+    /** Kept */
+    Kept: {
+      /** Why Not */
+      why_not: string | null;
+    };
     /** LastNewsReading */
     LastNewsReading: {
       /** Source */
@@ -927,6 +1297,23 @@ export interface components {
       /** Problem */
       problem:
         ("no_contact" | "unreachable" | "refused" | "unknown_company" | "odd") | null;
+    };
+    /** LoggedAt */
+    LoggedAt: {
+      /** Value */
+      value: string;
+      /**
+       * Currency
+       * @enum {string}
+       */
+      currency: "USD" | "ILS";
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Source */
+      source: string;
     };
     /** NewQuestion */
     NewQuestion: {
@@ -1160,6 +1547,26 @@ export interface components {
       /** Why */
       why: ("missing" | "not_meaningful" | "not_comparable") | null;
     };
+    /** RecordPage */
+    RecordPage: {
+      summary: components["schemas"]["Summary"];
+      /** Rows */
+      rows: components["schemas"]["RecordRow"][];
+      /** None */
+      none: components["schemas"]["IdeaRow"][];
+    };
+    /** RecordRow */
+    RecordRow: {
+      idea: components["schemas"]["IdeaRow"];
+      end: components["schemas"]["End"] | null;
+      /** Waits */
+      waits: boolean;
+      result: components["schemas"]["Result"];
+      /** You Check */
+      you_check: boolean;
+      /** Opinion */
+      opinion: ("useful" | "not_useful" | "knew_it") | null;
+    };
     /** Refreshed */
     Refreshed: {
       /** Problem */
@@ -1236,6 +1643,34 @@ export interface components {
       missing: ("business" | "risks" | "management")[];
     };
     /**
+     * Result
+     * @description Since the idea was logged. Changes are parts: 0.1 is 10% more. No dividends.
+     */
+    Result: {
+      /** Why */
+      why:
+        | ("no_prices" | "not_comparable")
+        | ("no_close_yet" | "no_new_close" | "ended_at_once")
+        | null;
+      /** Change */
+      change: number | null;
+      /** Until */
+      until: string | null;
+      /** Old */
+      old: boolean;
+      /** Times */
+      times: number | null;
+      /**
+       * Index
+       * @enum {string}
+       */
+      index: "S&P 500" | "TA-125";
+      /** Index Change */
+      index_change: number | null;
+      /** Final */
+      final: boolean;
+    };
+    /**
      * RowPrice
      * @description For the list, in the share's own currency.
      */
@@ -1287,6 +1722,31 @@ export interface components {
       ended_at: string | null;
       /** Cost */
       cost: string;
+    };
+    /** Said */
+    Said: {
+      /**
+       * Opinion
+       * @enum {string}
+       */
+      opinion: "useful" | "not_useful" | "knew_it";
+      /** Reason */
+      reason?:
+        | (
+            | "new_to_me"
+            | "both_sides"
+            | "good_timing"
+            | "weak_case"
+            | "too_risky"
+            | "wrong_time_frame"
+            | "not_my_kind"
+          )
+        | null;
+      /**
+       * Note
+       * @default
+       */
+      note: string;
     };
     /** ShownDocument */
     ShownDocument: {
@@ -1556,7 +2016,14 @@ export interface components {
        * @enum {string}
        */
       what:
-        "dollar" | "indexes" | "reports" | "announcements" | "prices" | "news" | "file";
+        | "dollar"
+        | "indexes"
+        | "reports"
+        | "announcements"
+        | "prices"
+        | "news"
+        | "record"
+        | "file";
       /**
        * State
        * @enum {string}
@@ -1570,6 +2037,19 @@ export interface components {
       ended_at: string | null;
       /** Cost */
       cost: string;
+    };
+    /**
+     * ShownTest
+     * @description A "wrong if" that code can check. The value is the floor's own judgement.
+     */
+    ShownTest: {
+      /** Words */
+      words: string;
+      /**
+       * By
+       * Format: date
+       */
+      by: string;
     };
     /** SplitDay */
     SplitDay: {
@@ -1590,12 +2070,104 @@ export interface components {
       /** Why Not */
       why_not: string | null;
     };
+    /** Summary */
+    Summary: {
+      kept: components["schemas"]["Tally"];
+      rejected: components["schemas"]["Tally"];
+      /** Least Ended */
+      least_ended: number;
+      /** Opinions */
+      opinions: {
+        [key: string]: number;
+      };
+      /** Reasons */
+      reasons: {
+        [key: string]: number;
+      };
+    };
     /** Taken */
     Taken: {
       /** Why Not */
       why_not: string | null;
       /** Problem */
       problem?: ("empty" | "long" | "busy" | "off") | null;
+    };
+    /**
+     * TakenOut
+     * @description A sentence that did not stand. No part of the card.
+     */
+    TakenOut: {
+      /**
+       * Part
+       * @enum {string}
+       */
+      part:
+        | "reason"
+        | "title"
+        | "event"
+        | "case"
+        | "movers"
+        | "watch"
+        | "against"
+        | "answers"
+        | "verdict";
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "fact" | "statement" | "view";
+      /** Text */
+      text: string;
+      /** Finding */
+      finding:
+        | (
+            | "supported"
+            | "partly"
+            | "not_supported"
+            | "advice"
+            | "no_quote"
+            | "no_answer"
+            | "by_code"
+          )
+        | (
+            | "adds"
+            | "no_fact"
+            | "number"
+            | "banned"
+            | "no_source"
+            | "no_such_source"
+            | "odd_text"
+          );
+      /** Why */
+      why: string;
+      /** Sources */
+      sources: (
+        | components["schemas"]["PassageSource"]
+        | components["schemas"]["FigureSource"]
+        | components["schemas"]["AnnouncementSource"]
+      )[];
+    };
+    /**
+     * Tally
+     * @description Of the ideas that the challenger let through, or of those that it rejected.
+     */
+    Tally: {
+      /** Logged */
+      logged: number;
+      /** Open */
+      open: number;
+      /** Ended */
+      ended: number;
+      /** How */
+      how: {
+        [key: string]: number;
+      };
+      /** With Result */
+      with_result: number;
+      /** Above Index */
+      above_index: number;
+      /** Too Early */
+      too_early: boolean;
     };
     /** TextPage */
     TextPage: {
@@ -2585,6 +3157,399 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Started"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  idea_card_ideas__number__get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IdeaCard"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  idea_panel_companies__ticker__idea_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IdeaPanel"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  look_for_an_idea_companies__ticker__idea_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Started"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  record_record_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["RecordPage"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  record_of_an_idea_ideas__number__record_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["IdeaRecord"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  end_an_idea_ideas__number__end_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Ending"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kept"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  check_an_idea_ideas__number__check_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Checked"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kept"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  say_about_an_idea_ideas__number__feedback_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        number: number;
+      };
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["Said"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Kept"];
         };
       };
       /** @description Not Found */

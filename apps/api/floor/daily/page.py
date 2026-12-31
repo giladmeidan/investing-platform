@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from floor.agents.ideas.models import IdeaRun
 from floor.agents.models import FileRun
 from floor.agents.runs import WORDS as OF_FILES
 from floor.companies.models import Company
@@ -24,7 +25,7 @@ from floor.llm.ledger import limits_of, spent_in_month
 from floor.llm.models import AiCall
 from floor.llm.problems import SAID
 
-What = Literal["dollar", "indexes", "reports", "announcements", "prices", "news", "file"]
+What = Literal["dollar", "indexes", "reports", "announcements", "prices", "news", "record", "file"]
 StepState = Literal["open", "done", "failed", "put_off", "dropped"]
 
 GOOD = {
@@ -38,6 +39,8 @@ GOOD = {
     "no_file": "none yet, and a first one is written only when you ask for it",
     "no_text": "none, because no report's text could be read yet",
     "no_parts": "not written, because no main part was found in the new report",
+    "ideas_checked": "looked at, and none ended",
+    "ideas_ended": "looked at, and at least one ended; the Ideas screen says which",
     "failed_today": "it failed not long ago; the next daily run tries it again",
     "gave_up": "not tried again for these reports; the button on the company's page still works",
 }
@@ -60,7 +63,7 @@ OF_YAHOO = {
 
 
 class ShownStep(BaseModel):
-    ticker: str | None  # empty: the dollar rate or the indexes
+    ticker: str | None  # empty: the dollar rate, the indexes or the ideas
     what: What
     state: StepState
     said: str  # how it ended, in words; empty while it is open
@@ -110,6 +113,7 @@ class Waits(BaseModel):
 class CallsOf(BaseModel):
     run_id: str
     ticker: str
+    kind: Literal["file", "idea"]
 
 
 class FloorPage(BaseModel):
@@ -120,7 +124,7 @@ class FloorPage(BaseModel):
     offer: Offer
     waits: Waits | None
     runs: list[ShownRun]  # the last ones, newest first
-    files: list[CallsOf]  # which company's file the last AI calls were for
+    files: list[CallsOf]  # what the last AI calls were for
 
 
 def floor_page_of(session: Session, settings: Settings, now: datetime) -> FloorPage:
@@ -305,12 +309,19 @@ def next_month(moment: datetime) -> datetime:
 
 
 def files_of(session: Session, settings: Settings) -> list[CallsOf]:
-    rows = session.execute(
-        select(FileRun.id, Company.ticker)
-        .join(Company, Company.id == FileRun.company_id)
-        .join(AiCall, AiCall.run_id == FileRun.id)
-        .group_by(FileRun.id, Company.ticker)
-        .order_by(func.max(AiCall.asked_at).desc())
-        .limit(settings.ai_runs_shown)
+    found: list[CallsOf] = []
+    kinds: tuple[tuple[Literal["file", "idea"], type[FileRun] | type[IdeaRun]], ...] = (
+        ("file", FileRun),
+        ("idea", IdeaRun),
     )
-    return [CallsOf(run_id=run_id, ticker=ticker) for run_id, ticker in rows]
+    for kind, runs in kinds:
+        rows = session.execute(
+            select(runs.id, Company.ticker)
+            .join(Company, Company.id == runs.company_id)
+            .join(AiCall, AiCall.run_id == runs.id)
+            .group_by(runs.id, Company.ticker)
+            .order_by(func.max(AiCall.asked_at).desc())
+            .limit(settings.ai_runs_shown)
+        )
+        found += [CallsOf(run_id=run_id, ticker=ticker, kind=kind) for run_id, ticker in rows]
+    return found
