@@ -5,7 +5,7 @@ from __future__ import annotations
 import logging
 import uuid
 from collections.abc import Callable
-from datetime import UTC, datetime
+from datetime import UTC, datetime, timedelta
 from threading import Thread
 from typing import Literal, get_args
 
@@ -153,13 +153,16 @@ def begin(engine: Engine, company_id: int) -> str:
         company = session.get_one(Company, company_id)
         run = last_run(session, company_id)
         if run is None or not can_go_on(session, company, run):
+            now = datetime.now(UTC)
+            if run:  # `last_run` goes by the time: the clock may have been ahead for the last one
+                now = max(now, run.started_at + timedelta(microseconds=1))
             run = FileRun(
                 id=uuid.uuid4().hex,
                 company_id=company_id,
                 prompts=VERSION,
                 text_ids=text_ids(session, company),
                 steps_done=0,
-                started_at=datetime.now(UTC),
+                started_at=now,
             )
             session.add(run)
         run.state, run.problem, run.ended_at = "running", None, None

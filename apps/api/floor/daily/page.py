@@ -36,7 +36,7 @@ GOOD = {
     "no_file": "none yet, and a first one is written only when you ask for it",
     "no_text": "none, because no report's text could be read yet",
     "no_parts": "not written, because no main part was found in the new report",
-    "failed_today": "it failed a moment ago; the next daily run tries it again",
+    "failed_today": "it failed not long ago; the next daily run tries it again",
     "gave_up": "not tried again for these reports; the button on the company's page still works",
 }
 FAULT = "something unexpected happened in the app; the logs of the API say what"

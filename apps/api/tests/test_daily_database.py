@@ -229,6 +229,15 @@ def write_files(client: TestClient, world: World) -> None:
     world.wake()
 
 
+def clock_was_ahead(world: World) -> None:
+    """As if it had been, by 30 days, while the files so far were written."""
+    with Session(world.engine) as session, session.begin():
+        for run in session.scalars(select(FileRun)):
+            run.started_at += 30 * DAY
+        for file in session.scalars(select(CompanyFile)):
+            file.made_at += 30 * DAY
+
+
 @pytest.fixture
 def with_files(client: TestClient, world: World) -> TestClient:
     """The daily run was there, and the owner had both files written."""
@@ -346,7 +355,7 @@ def test_a_file_that_failed_is_not_tried_again_by_a_run_asked_for_meanwhile(
     world.wake(days=1)
     files, daily, *_ = page(with_files)["runs"]
     assert (files["kind"], said(daily, "AAPL", "file")[0]) == ("files", "failed")
-    assert said(files, "AAPL", "file")[1].startswith("it failed a moment ago")
+    assert said(files, "AAPL", "file")[1].startswith("it failed not long ago")
     once = world.paid - paid
     world.wake(days=1)  # the next day it is tried again
     assert world.paid - paid == 2 * once
@@ -613,6 +622,84 @@ def test_a_first_file_that_failed_is_tried_again_the_next_day(
     world.player.written = good
     world.wake(days=1)
     assert said(page(client)["runs"][0], "KO", "file") == ("done", "written")
+
+
+def test_a_file_that_failed_just_before_the_hour_waits_for_the_next_day(
+    client: TestClient, world: World
+) -> None:
+    world.wake()
+    good, world.player.written = world.player.written, dict.fromkeys(world.player.written, [])
+    world.now = datetime(2026, 12, 21, 3, 55, tzinfo=UTC)
+    write_files(client, world)
+    paid = world.paid
+    world.player.written = good
+    world.now = datetime(2026, 12, 21, 4, tzinfo=UTC)
+    world.wake()
+    daily, files, _ = page(client)["runs"]
+    assert (daily["kind"], said(files, "KO", "file")[0]) == ("daily", "failed")
+    assert said(daily, "KO", "file")[1].startswith("it failed not long ago")
+    assert world.paid == paid
+    world.wake(days=1)
+    assert said(page(client)["runs"][0], "KO", "file") == ("done", "written")
+
+
+def test_a_clock_that_was_ahead_has_no_file_written_twice(
+    with_files: TestClient, world: World
+) -> None:
+    clock_was_ahead(world)
+    world.new_report()
+    paid = [world.paid]
+    for _ in range(4):
+        world.wake(days=1)
+        paid.append(world.paid)
+    each = [after - before for before, after in zip(paid, paid[1:], strict=False)]
+    assert each == [2 * ONE_FILE, 0, 0, 0]
+    # The company's page shows the one that was written last.
+    shown = ask(with_files, "GET", "/companies/AAPL/file")
+    numbers = [one["id"] for one in shown["versions"]]
+    assert len(numbers) == 2 and numbers == sorted(numbers, reverse=True)
+
+
+def test_a_clock_that_was_ahead_hides_no_failure(with_files: TestClient, world: World) -> None:
+    clock_was_ahead(world)
+    world.new_report()
+    world.player.written = dict.fromkeys(world.player.written, [])
+    paid = [world.paid]
+    for _ in range(4):
+        world.wake(days=1)
+        paid.append(world.paid)
+    assert said(page(with_files)["runs"][1], "AAPL", "file")[0] == "failed"
+    each = [after - before for before, after in zip(paid, paid[1:], strict=False)]
+    assert each[0] > 0 and each == [each[0]] * 3 + [0]
+
+
+def test_a_failure_from_a_clock_that_was_ahead_holds_up_no_later_try(
+    with_files: TestClient, world: World
+) -> None:
+    good = world.player.written
+    world.new_report()
+    world.player.written = dict.fromkeys(good, [])
+    world.wake(days=30)
+    assert said(page(with_files)["runs"][0], "AAPL", "file")[0] == "failed"
+    world.player.written = good
+    world.now = START
+    paid = world.paid
+    world.wake(days=1)
+    assert world.paid == paid + 2 * ONE_FILE
+
+
+def test_a_clock_that_was_ahead_makes_no_stopped_file_begin_anew(
+    with_files: TestClient, world: World
+) -> None:
+    clock_was_ahead(world)
+    world.new_report()
+    paid, world.player.stop_at = world.paid, world.paid + 3
+    with pytest.raises(Stopped):
+        world.wake(days=1)
+    world.player.stop_at = None
+    world.wake()
+    # Only the question that was under way was put twice.
+    assert world.paid == paid + 2 * ONE_FILE + 1
 
 
 def test_the_sec_is_not_asked_again_after_it_refused(client: TestClient, world: World) -> None:

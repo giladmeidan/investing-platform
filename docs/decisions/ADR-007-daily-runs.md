@@ -10,7 +10,7 @@ Once a day everything is to be read, and a company file written when a new repor
 - However many days were missed, there is one run, for the last of them.
 - Runs and steps are rows in PostgreSQL. An open step is done again after a stop, a finished one never. The paid questions inside a file are kept by LangGraph (ADR-002).
 - A lock in the database holds off a second copy of the app. Another lets one company file be written at a time, whoever asked for it.
-- The app spends money by itself only for a new annual or quarterly report of a company that has a file, or whose first file the owner asked for and that failed. At most three tries for the same reports, one a day. The limits of ADR-006 hold as before.
+- The app spends money by itself only for a new annual or quarterly report of a company that has a file, or whose first file the owner asked for and that failed. At most three tries for the same reports, one a day, and none within six hours of the last. The limits of ADR-006 hold as before.
 - The containers come back with Docker (`restart: unless-stopped`), until `make stop`.
 
 ## Consequences

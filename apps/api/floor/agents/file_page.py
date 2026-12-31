@@ -140,7 +140,8 @@ def file_page_of(
         for number, made_at in session.execute(
             select(CompanyFile.id, CompanyFile.made_at)
             .where(CompanyFile.company_id == company.id)
-            .order_by(CompanyFile.made_at.desc(), CompanyFile.id.desc())
+            # In the order they were made, also when the clock was wrong for one of them.
+            .order_by(CompanyFile.id.desc())
         )
     ]
     if wanted is not None and wanted not in [one.id for one in versions]:

@@ -113,6 +113,8 @@ class Settings(BaseSettings):
     daily_pause_seconds: float = Field(default=120, ge=0)
     # So many tries, one a day, to write a file for the same reports.
     daily_tries: int = Field(default=3, gt=0)
+    # A daily run leaves a file alone that failed less than so many hours before it.
+    daily_apart_hours: float = Field(default=6, ge=0)
     # A run waits so long for a file that the owner has written meanwhile.
     daily_wait_minutes: float = Field(default=30, ge=0)
     # The Floor activity screen shows so many of the last runs.

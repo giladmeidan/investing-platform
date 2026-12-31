@@ -12,9 +12,9 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.orm import Session
 
 from floor.agents.material import texts_of
-from floor.agents.models import CompanyFile
+from floor.agents.models import CompanyFile, FileText
 from floor.companies import store
-from floor.companies.models import Company, ReportPart
+from floor.companies.models import Company, ReportPart, ReportText
 from floor.core.settings import Settings
 from floor.daily.models import FloorRun, FloorStep, FloorSwitch
 
@@ -101,17 +101,19 @@ class Need:
 
 def need_of(session: Session, company: Company) -> Need:
     """Compares reports, not their texts: a new edition of our reading rules, or a new version
-    of the questions, is no reason to pay for a file again."""
+    of the questions, is no reason to pay for a file again. Any earlier version of the file
+    counts, not only the newest, so a clock that was wrong when one was made changes nothing."""
     texts = texts_of(session, company)
     if not texts:
         return Need("no_text")
-    file = session.scalars(
-        select(CompanyFile)
-        .where(CompanyFile.company_id == company.id)
-        .order_by(CompanyFile.made_at.desc(), CompanyFile.id.desc())
-        .limit(1)
-    ).first()
-    known = {one.text.report_id for one in file.texts} if file else set()
+    known = set(
+        session.scalars(
+            select(ReportText.report_id)
+            .join(FileText, FileText.text_id == ReportText.id)
+            .join(CompanyFile, CompanyFile.id == FileText.file_id)
+            .where(CompanyFile.company_id == company.id)
+        )
+    )
     new = [text for text in texts if text.report_id not in known]
     if not new:
         return Need("not_needed")
@@ -121,7 +123,7 @@ def need_of(session: Session, company: Company) -> Need:
     if session.scalars(found).first() is None:
         return Need("no_parts")
     key = " ".join(str(text.report_id) for text in new)
-    return Need("new_report" if file else "no_file", key)
+    return Need("new_report" if known else "no_file", key)
 
 
 def tries(session: Session, company_id: int, reports: str) -> int:
@@ -135,14 +137,27 @@ def tries(session: Session, company_id: int, reports: str) -> int:
     return session.scalar(count) or 0
 
 
-def failed_since(session: Session, company_id: int, reports: str, moment: datetime) -> bool:
-    """The next try is for the next day, also when two runs follow each other closely."""
+def failed_lately(
+    session: Session,
+    settings: Settings,
+    run: FloorRun,
+    company_id: int,
+    reports: str,
+    now: datetime,
+) -> bool:
+    """The next try is for the next day, also when two runs follow each other closely: a run
+    asked for may fail just before a daily run is due, or during one."""
+    if run.due_at is None:
+        moment = run.made_at  # the owner may ask again at once
+    else:
+        moment = min(run.due_at, run.made_at - timedelta(hours=settings.daily_apart_hours))
     found = select(FloorStep.run_id).where(
         FloorStep.what == "file",
         FloorStep.company_id == company_id,
         FloorStep.reports == reports,
         FloorStep.state == "failed",
         FloorStep.ended_at >= moment,
+        FloorStep.ended_at <= now,  # not one from a clock that was ahead
     )
     return session.scalars(found).first() is not None
 

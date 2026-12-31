@@ -33,7 +33,7 @@ from floor.core.database import get_engine
 from floor.core.settings import Settings, get_settings
 from floor.daily.models import FloorRun, FloorStep
 from floor.daily.plan import (
-    failed_since,
+    failed_lately,
     is_automatic,
     is_due,
     last_due,
@@ -281,7 +281,7 @@ class Floor:
             return "done", "no_file"
         if tries(session, company.id, need.reports) >= self.settings.daily_tries:
             return "done", "gave_up"
-        if failed_since(session, company.id, need.reports, run.due_at or run.made_at):
+        if failed_lately(session, self.settings, run, company.id, need.reports, self.now()):
             return "done", "failed_today"
         step.reports = need.reports
         if problem := off_because(self.settings):
