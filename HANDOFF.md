@@ -14,6 +14,8 @@ T012 began phase 3: a company's page lists what it announced to the SEC since it
 
 T013: a company's page says how many years of profit its price is, today and at the end of each of the last five years. No AI. The S&P 500 and the TA-125 are read with the prices, for T015; no screen shows them. An app from before T013 needs one refresh.
 
+T018 was brought forward, beside T014: on Ask the owner puts a question about their companies and gets sentences with sources, or is told what the floor cannot see. It does not know ideas yet (`tasks/LATER.md`).
+
 ## What a new session would get wrong
 
 - **A model is asked only through `asker` in `apps/api/floor/llm/ask.py`,** which reserves the highest cost first (ADR-006). A test fails for any other way.
@@ -28,6 +30,7 @@ T013: a company's page says how many years of profit its price is, today and at 
 - Where a part of a report begins and ends is decided in `apps/api/floor/sources/report_parts.py`. When it is not clear, the part is "not found"; nothing is guessed. A company file says which part it did without.
 - **The questions to the models are tied to `apps/api/evals/baseline.json`.** Change one, or the check of the answers, and the gate fails until `make eval-baseline` ran on the Mac ("Evaluation" in `docs/process/testing.md`).
 - **A split counts only when the reports prove it** (`calculations/valuation.py`), because Yahoo's list also holds spin-offs. Never divide by a split without asking `unsure_days`.
+- Ask has questions, cases and a baseline of its own (`agents/ask`, `make eval-ask`). Its fact checker is the company file's, so changing that one breaks both baselines.
 - What Yahoo's answer means is decided in `apps/api/floor/sources/yahoo_answers.py`. Only the prices of a series' last good reading are shown; older rows stay stored.
 - The database tests and the browser journey read `apps/api/tests/samples` and invented prices, never the SEC or Yahoo.
 - The news feed is read by ticker, never by name, and Yahoo itself files some stories under a company with a similar name. Its terms are about showing headlines: see "Revisit when" in ADR-004 before an agent reads them.
@@ -35,7 +38,7 @@ T013: a company's page says how many years of profit its price is, today and at 
 
 ## Next
 
-Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012 and T013 are merged, T014 is next. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
+Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012, T013 and T018 (all but its ideas part) are merged; T014 and T017 are being built. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
 
 ## Waiting on the owner
 

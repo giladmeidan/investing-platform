@@ -321,6 +321,7 @@ def test_a_file_from_the_button_to_its_sources(client: TestClient, player: Playe
         "which": "annual",
         "part": "business",
         "number": 2,
+        "period_end": None,  # the page says it above the file
         "passage_kind": "text",
         "text": "It makes telephones. It has 40 shops.",
         "url": f"{YEAR.url}#i2:~:text=It%20makes%20telephones.%20It%20has%2040%20shops.",

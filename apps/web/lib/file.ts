@@ -1,5 +1,6 @@
 // The words for a company's file on the screen.
 import type { components } from "./api-types";
+import { day } from "./figures";
 import { REPORT } from "./reports";
 
 type Schemas = components["schemas"];
@@ -7,7 +8,7 @@ export type FilePage = Schemas["FilePage"];
 export type CompanyFile = Schemas["ShownFile"];
 export type Run = Schemas["RunState"];
 export type Sentence = Schemas["ShownSentence"];
-export type Source = Sentence["sources"][number];
+export type Source = Schemas["AnswerSentence"]["sources"][number];
 export type Finding = Schemas["ShownFinding"];
 type SectionName = Schemas["ShownSection"]["name"];
 
@@ -73,5 +74,9 @@ export const sentences = (count: number) =>
 
 export function sourceName(source: Source): string {
   if (source.kind === "figure") return "our figures";
-  return `${REPORT[source.which].toLowerCase()} ${source.number}`;
+  if (source.kind === "announcement")
+    return `announcement of ${day(source.filed_on)}, ${source.passage}`;
+  const name = REPORT[source.which].toLowerCase();
+  const until = source.period_end ? ` to ${day(source.period_end)},` : "";
+  return `${name}${until} ${source.number}`;
 }
