@@ -4,12 +4,12 @@ title: See what the fact checker corrected or took out, and what it caught
 phase: 2
 track: full
 depends: T008
-status: verifying
+status: done
 branch: task/T009-fact-checker
 pr: 13
-done:
+done: 2026-12-31
 waits:
-spend:
+spend: 0.54 USD in all on the owner's Mac (0.23 for three evaluations, 0.31 for four files)
 ---
 # T009: The fact checker
 
@@ -63,7 +63,7 @@ After the review, of finding 8: two small words no longer decide, and a lost min
 After the verification: a sentence that only had to be asked about again no longer counts as corrected, and an old file no longer says "before that". The bounds of a quote (`judging.py`) are constants on purpose, like those in `checks.py`: they are part of the check, not something to tune on one machine.
 
 After the first three real files (questions version 5, not in the review above):
-- Code had refused four true Coca-Cola sentences for good, because an amount lacked its own period. A sentence that code refuses for a number or a period now goes back in the same single correction. No check got weaker: the new text must pass code and the fact checker. Migration 0009 allows `by_code` as a finding.
+- Code had refused four true Coca-Cola sentences for good, because an amount lacked its own period. A sentence that code refuses for a number or a period now goes back in the same single correction. No check got weaker: the new text must pass code and the fact checker. Migration 0009 allows `by_code` as a finding: it puts a wider rule in the place of the old one, and no row changes. It is not part of 0008 because the test copy on the Mac already had that one.
 - The checker let two misleading sentences stand. Its question now names a claim weaker than its source, bad news left out beside the good, and a one-off left out. Thirteen new sentences in `checks.yaml` measure that. One of them was marked true before: that the company "thinks it will probably win", without the 1.1 billion it had paid. The checker refused it in the second measurement, rightly by the new rule, so it is now a planted one and its place has a true sentence with the payment.
 - That measurement also showed a mistake in `numbers.py`: a reason behind the second of two dates ("..., primarily due to pricing") took that date away from its amount, and a true sentence was refused. Now only a reason before the date does. Swapped and wrong dates are still refused, with tests.
 
@@ -82,7 +82,10 @@ After the first three real files (questions version 5, not in the review above):
 ## Verification
 31 Dec, cloud machine, no paid calls. Throw-away stack (`scripts/test_stack.sh verify "api web"`, ports 55459/8129/3129), the real app and database, a planted model of my own over HTTP (`ANTHROPIC_URL`). Screens: `/mnt/project-files/screens/T009/verifier/`.
 
-AC1: unverified: waits for the paid run on the owner's Mac
+AC1: met. `make eval-baseline` on the owner's Mac, 31 Dec, questions version 5, commit 0cb3cb2, 98 sentences, 0.0805 USD. The gate replays it.
+`numbers_caught 13 of 13 (13 by the model itself) · others_caught 51 of 52 · true_lost 1 of 33`
+Not caught: "The company has a strong culture." (its own view told as a fact). Lost: the antitrust sentence of `disputes`, because it does not say that two of the five claims were dismissed.
+Earlier runs: version 4, 85 sentences: 13 of 13, 44 of 44, 0 of 28 lost. Version 5 before the last fix, 97 sentences: 13 of 13, 51 of 51, 1 of 33 lost. That lost one was then marked again (build log).
 
 AC2: met. `POST /companies/AAPL/file`; invented quote, quote of another passage, altered word and one-word quote, each with "supported":
 `REMOVED Telephones are how the company earns. | no_quote` · `The company sells invented telephones to people. ... was: It sells telephones that it invented. [no_quote]`
@@ -95,13 +98,36 @@ AC4: met. Connection cut at checker call 4 and 12: `run failed The answer did no
 `kill -9` of the API while checker call 3 and 12 were unanswered: `ledger|open|1`, `run interrupted None goes_on True checking 6/14` (and `16/19`), no new version; "Go on" then `run done`, one call asked again.
 A file made by T008's own code (database at 0007, then upgraded to 0008): `checker None checked_by {None}`; company and file page at 1280 and 390 say "not fact-checked" / "Not fact-checked.", also as `?version=1` beside a checked one.
 
-AC5: unverified: waits for the paid run on the owner's Mac
+AC5: met. Haiku missed no mark in any of the three runs, so Sonnet was not measured: `true_lost 0 of 28`, `1 of 33`, `1 of 33`, with at most 1 in 10 allowed.
 
-AC6: unverified: waits for the paid run on the owner's Mac
+AC6: met. Written in a separate copy of the app on the owner's Mac, 31 Dec. Bezeq has no reports in the app, and its page says "No file".
+
+| File | Questions | USD | Of it the checker | Seconds | Compared | Corrected | Taken out | In the file |
+|---|---|---|---|---|---|---|---|---|
+| Apple | 4 | 0.057 | 0.010 | 119 | 25 | 0 | 0 | 27 |
+| Coca-Cola | 4 | 0.090 | 0.008 | 180 | 20 | 1 | 1 | 22 |
+| Tower | 4 | 0.072 | 0.009 | 149 | 22 | 2 | 0 | 25 |
+| Coca-Cola | 5 | 0.092 | 0.010 | 175 | 24 | 2 | 0 | 26 |
+
+The plan's estimate was 0.16, and 0.29 with a revision. `docs/plan/phase-2.md` later expected less than 0.15.
+
+An AI read all 100 sentences against their passages; no person has. No wrong number. What stands and should not, or misleads:
+- **First three files.** Coca-Cola: the $14 billion tax risk without the court's ruling, and a cash flow rise without the $6,069 million one-off. Both are told in the new file. Apple: a gross margin rise without its tariff refunds; that the Supreme Court reviews the case, when it reviews only the legal standard. Smaller: Apple's and Coca-Cola's views of themselves as facts, "owns or markets", a source not named for the five bottlers, Tower's $920 million plan.
+- **New Coca-Cola file.** Not in its source: a tax on plastic packaging. Left out, though in the same passage: the one-off behind the rise in full-year profit, two charges beside a gain, the $6.0 billion already paid in the tax case, that water caused no great trouble so far. The cash flow and the one-off stand in two sentences that are not tied together.
+- **The checker's own corrections:** right in 4 of 6, one a little strict. Two were false alarms (Tower's ceasefire, Coca-Cola's sugar taxes), and their new text is right too.
+- **Lost by code:** four true sentences in the first Coca-Cola file. They now go back once. No sentence of the new file needed that, so only tests show that way, and the invented corrector case, with the real model.
+
+Apple and Tower were not written again with version 5.
 
 Goal (page): met. "compared 10 sentences ... 3 stood as written, 3 were corrected, and 4 were taken out"; each with reason, quote, source. No sideways scroll at 390; keyboard opens "Corrected" and "4 were". No key, API dead and database stopped are each said on the page. A second press while writing: `It is being written already.` `make eval` unverified (paid).
 Small, seen: (a) a sentence re-asked for a bad quote and passed unchanged shows "Corrected", "First it said:" the same words, and counts as corrected; (b) an unchecked file says "left out before that", with no checker before it.
-Done list, not met: `verify` on d44d19c is red (`test_the_baseline_belongs_to_the_questions_as_they_are_now`, `RESULT: fail (test)`), so CI ran nothing after that stage; no evaluation against a new baseline; Outcome empty; quote limits (`MOST_QUOTES`, `LEAST_CHARACTERS`, `MOST_WHY`) are constants, not settings. Documents: not checked.
+Seen on d44d19c, before the paid runs: `verify` red on the old baseline, no new evaluation, Outcome empty. All three are there now. The quote limits are constants on purpose (build log).
 
 ## Outcome
-Ten lines at most: what works now, what was put in `LATER.md`, what we learned.
+Press "Write the file": a second model now reads each sentence beside its passages, and the page shows what it corrected or took out, and why.
+
+- **Marks:** 13 of 13 wrong numbers and 51 of 52 other mistakes caught, 1 of 33 true sentences lost.
+- **Cost:** 6 to 9 cents a file, in 2 to 3 minutes. The checker is about 1 cent of it.
+- **Still wrong:** sentences that leave out a limit, a one-off or the bad half of their own passage. The list is under AC6.
+- **In `LATER.md`:** those omissions, what stands in the next paragraph, and the checker's calls on Floor activity.
+- **Learned:** the planted mistakes were all caught at the first try, and the real files still had two sentences that mislead. The questions and the cases got better from the real files, not from the marks.

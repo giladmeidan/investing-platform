@@ -47,4 +47,6 @@ Only reports with all parts found are counted. The first three columns come from
 
 **Measured (T008, 31 December 2026)**, six files with the second and third version of the questions: 0.04 to 0.07 USD each, in 49 to 106 seconds. The reader's tokens are near the estimate (44,000 to 120,000 in, 9,000 to 15,000 out); Sonnet gets far less than assumed (5,600 to 8,000 in, about 2,000 out), because it sees only the facts. So a file with a revision should stay under 0.15.
 
+**Measured with the fact checker (T009, 31 December 2026)**, four files: 0.06 to 0.09 USD each, in 119 to 180 seconds. The checker asks 21 to 26 questions for about 0.01 in all, and one correction costs 0.007 to 0.015. An evaluation costs 0.07 to 0.08.
+
 Tokens in include passage numbers and instructions, assumed at a tenth. Output includes thinking. One run is stopped at 0.50.
