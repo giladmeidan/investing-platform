@@ -31,6 +31,8 @@ T011 fills two gaps in the figures: the cash flow of second and third quarters, 
 
 T010, runs by themselves. Its brief is `tasks/T010-*.md`; `tasks/LATER.md` has an entry for it.
 
+Then phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other, once T010 and T011 are merged. Rules, marks and costs: `docs/plan/phase-3.md`.
+
 ## Waiting on the owner
 
 Nothing.

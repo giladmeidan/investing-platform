@@ -28,6 +28,7 @@ The owner approves **one plan per phase**. Tasks in an approved plan start witho
 
 - **Phase 1 (T001 to T005): approved** on 30 December 2026. Demo run and accepted the same day.
 - **Phase 2 (T006 to T010): approved** on 30 December 2026, with its database changes and its spending inside the limits below.
+- **Phase 3 (T012 to T018): approved** on 31 December 2026, with its database changes, which only add, and its spending inside the same limits.
 
 ## The AI budget (30 December 2026)
 
@@ -42,6 +43,15 @@ The owner approves **one plan per phase**. Tasks in an approved plan start witho
 - No agent reads the news yet, because the terms of the feed are unclear about it. The app still shows it.
 - A company without reports the app can read gets no AI file.
 - The fact checker's marks: every planted wrong number caught, at least 9 of 10 other planted mistakes, at most 1 of 10 true sentences removed. A missed mark is the owner's decision.
+
+## With the plan of phase 3 (31 December 2026)
+
+- Ideas are only about companies on the owner's list, and only to buy: short (up to 3 months, around a dated event) or long (6 months to 3 years). A company without reports the app can read gets no idea.
+- The AI gets no news and no web search. Whether it should search the web is decided at the end of the phase.
+- No price targets and no conviction score. The challenger's verdict takes their place.
+- At most two ideas a week by the floor itself, and none once a month has cost 5 USD.
+- A reason for feedback, chosen from a list, may guide the search. A free note never goes to a model.
+- The challenger's marks: names at least 8 of 10 planted weak points, rejects at least 9 of 10 ideas built on a planted fatal flaw, wrongly rejects at most 2 of 10 sound ones. A missed mark is the owner's decision.
 
 ## Other answers (30 December 2026)
 
