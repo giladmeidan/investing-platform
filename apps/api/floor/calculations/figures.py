@@ -1,4 +1,4 @@
-"""Growth and margin. A result that would mislead is None, never a number."""
+"""Growth, margin and differences. A result that would mislead is None, never a number."""
 
 from __future__ import annotations
 
@@ -10,6 +10,11 @@ def growth(now: Decimal, before: Decimal | None) -> Decimal | None:
     if before is None or before <= 0:
         return None
     return (now - before) / before
+
+
+def rest(whole: Decimal, part: Decimal) -> Decimal:
+    """What is left of a whole without one part: a quarter of nine months, from the six before."""
+    return whole - part
 
 
 def margin(profit: Decimal, sales: Decimal | None) -> Decimal | None:

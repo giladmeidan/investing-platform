@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from floor.agents.material import LETTERS, MEASURES, amount, texts_of, used
+from floor.agents.material import LETTERS, MEASURES, PARTS, amount, texts_of, used
 from floor.agents.models import CompanyFile, Doing, FileFinding, FileSentence, FileSource
 from floor.agents.runs import WORDS, can_go_on, is_running, last_run, why_not
 from floor.agents.shapes import SECTIONS, Finding, SecondFinding, Section
@@ -212,9 +212,10 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
     def source_of(source: FileSource) -> PassageSource | FigureSource:
         if source.figure:
             figure = source.figure
-            words = MEASURES[figure.measure]
+            words = (MEASURES | PARTS)[figure.measure]
+            since = "from the start of the year to the end of " if figure.span == "to_date" else ""
             return FigureSource(
-                name=f"{words[0].upper()}{words[1:]}, {figure.label}",
+                name=f"{words[0].upper()}{words[1:]}, {since}{figure.label}",
                 shown=amount(figure.value, figure.currency),
                 start=figure.period_start,
                 end=figure.period_end,

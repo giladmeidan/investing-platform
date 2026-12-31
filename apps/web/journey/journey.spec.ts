@@ -220,6 +220,21 @@ test("a report that was not read yet says so", async ({ page }) => {
   ).toBeVisible();
 });
 
+test("a calculated cash flow opens the two figures it comes from", async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 800 });
+  await page.goto("/companies/KO");
+  await page.getByRole("button", { name: "Refresh" }).click();
+  const quarters = page.getByRole("region", { name: "Quarters, table" });
+  const cash = quarters.getByRole("row", { name: /^Operating cash flow/ });
+  const newest = cash.getByRole("cell").first();
+  await expect(newest).toContainText("4,928"); // 12,471 - 7,543, by hand
+  await newest.getByText("calculated").click();
+  await expect(newest.getByText("9 months to 2 Oct 2026")).toBeVisible();
+  await expect(newest.getByRole("link", { name: "12,471" })).toBeVisible();
+  await expect(newest.getByText("less 6 months to 3 Jul 2026")).toBeVisible();
+  await expect(newest.getByRole("link", { name: "7,543" })).toBeVisible();
+});
+
 test("a limited company says why it has no figures", async ({ page }) => {
   await page.goto("/companies/BEZQ.TA");
   const main = page.getByRole("main"); // the page also arrives in hidden parts at first

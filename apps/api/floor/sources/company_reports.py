@@ -7,8 +7,18 @@ from datetime import date
 from decimal import Decimal
 from typing import Literal, Protocol
 
-Measure = Literal["sales", "operating_profit", "net_profit", "operating_cash_flow"]
-Span = Literal["year", "quarter"]
+Measure = Literal[
+    "sales",
+    "operating_profit",
+    "net_profit",
+    "operating_cash_flow",
+    # Only where a report names no operating profit, and its own costs prove that the first
+    # without the second is one: see `profit_parts` in sec_answers.py.
+    "profit_before_tax",
+    "other_income",
+]
+# to_date: from the start of the financial year to the end of its second or third quarter.
+Span = Literal["year", "quarter", "to_date"]
 # figures: there are some. unsupported: the reports use an accounting taxonomy we cannot read yet.
 # none: the source has no figures for this company.
 Coverage = Literal["figures", "unsupported", "none"]

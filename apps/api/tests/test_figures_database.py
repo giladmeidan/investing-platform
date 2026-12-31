@@ -132,7 +132,18 @@ def test_real_answers_reach_the_page(client: TestClient, fake: Fake) -> None:
     # Q3 2026 against Q3 2025: 109417 / 94036 - 1
     assert shown["quarters"][0]["label"] == "Q3 2026"
     assert shown["quarters"][0]["sales_growth"]["value"] == pytest.approx(0.163565, abs=1e-6)
-    assert shown["quarters"][0]["operating_cash_flow"] is None
+    # Nine months to 27 June 2026 without the six to 28 March: 116996 - 82627, by hand
+    cash = shown["quarters"][0]["operating_cash_flow"]
+    assert cash["value"] == "34369000000"
+    assert [(one["value"], one["end"]) for one in cash["calculated_from"]] == [
+        ("116996000000", "2026-06-27"),
+        ("82627000000", "2026-03-28"),
+    ]
+    assert cash["report"]["filed_on"] == "2026-07-31"
+    assert len(cash["ids"]) == 2
+    assert all(quarter["operating_cash_flow"] for quarter in shown["quarters"])
+    assert shown["quarters"][2]["label"] == "Q1 2026"
+    assert shown["quarters"][2]["operating_cash_flow"]["calculated_from"] == []
 
 
 def test_refreshing_twice_adds_no_copies(client: TestClient, fake: Fake, engine: Engine) -> None:
@@ -228,6 +239,94 @@ def test_growth_is_never_across_a_restatement(client: TestClient, fake: Fake) ->
     assert said["2023"][0] == pytest.approx(11 / 99)
     year = page(client)["years"][1]
     assert year["operating_margin"] == {"value": None, "why": "not_comparable"}
+
+
+def cash(months: int, value: int, filed: date, until: date | None = None, **more: Any) -> Figure:
+    """The cash flow of the first months of 2025."""
+    ends = {3: date(2025, 3, 31), 6: date(2025, 6, 30), 9: date(2025, 9, 30)}
+    one = report(2025)
+    one = replace(one, number=f"{one.number[:-6]}{filed:%y%m%d}", form="10-Q", filed_on=filed)
+    changes: dict[str, Any] = {
+        **{"span": "quarter" if months == 3 else "to_date", "label": f"Q{months // 3} 2025"},
+        **{"end": ends[months], "report": one, "stated_until": until or filed, **more},
+    }
+    return replace(figure(2025, value, "operating_cash_flow"), **changes)
+
+
+MAY, AUGUST, NOVEMBER = date(2025, 5, 1), date(2025, 8, 1), date(2025, 11, 1)
+NEXT_MAY, NEXT_AUGUST = date(2026, 5, 1), date(2026, 8, 1)
+
+
+@pytest.mark.parametrize(
+    ("figures", "second", "third"),
+    [
+        ([cash(3, 5, MAY), cash(6, 3, AUGUST), cash(9, 10, NOVEMBER)], "-2", "7"),
+        # The report between them is not there: nine months without three are two quarters.
+        ([cash(3, 5, MAY), cash(9, 10, NOVEMBER)], None, None),
+        ([cash(6, 3, AUGUST), cash(9, 10, NOVEMBER)], None, "7"),
+        # A year later the first quarter is restated, and the half year is not yet.
+        (
+            [
+                cash(3, 5, MAY, current=False),
+                cash(3, 4, NEXT_MAY),
+                cash(6, 3, AUGUST),
+                cash(9, 10, NOVEMBER),
+            ],
+            None,
+            "7",
+        ),
+        # Then both are.
+        (
+            [
+                cash(3, 5, MAY, current=False),
+                cash(3, 4, NEXT_MAY),
+                cash(6, 3, AUGUST, current=False),
+                cash(6, 1, NEXT_AUGUST),
+                cash(9, 10, NOVEMBER),
+            ],
+            "-3",
+            None,
+        ),
+        # Only the half year is restated: the first quarter was never given that way.
+        (
+            [cash(3, 5, MAY), cash(6, 3, AUGUST, current=False), cash(6, 1, NEXT_AUGUST)],
+            None,
+            None,
+        ),
+    ],
+)
+def test_a_quarters_cash_flow_from_the_months_before(
+    client: TestClient, fake: Fake, figures: list[Figure], second: str | None, third: str | None
+) -> None:
+    sales = [
+        replace(
+            cash(months, 50, filed),
+            measure="sales",
+            span="quarter",
+            start=start,
+        )
+        for months, start, filed in (
+            (6, date(2025, 4, 1), AUGUST),
+            (9, date(2025, 7, 1), NOVEMBER),
+        )
+    ]
+    fake.answer = reading(figure(2024, 100), *sales, *figures)
+    assert refresh(client) is None
+    quarters = {one["label"]: one["operating_cash_flow"] for one in page(client)["quarters"]}
+    said = [quarters[name] and quarters[name]["value"] for name in ("Q2 2025", "Q3 2025")]
+    assert said == [second, third]
+
+
+def test_an_operating_profit_that_no_report_names(client: TestClient, fake: Fake) -> None:
+    fake.answer = reading(
+        figure(2023, 100), figure(2023, 35, "profit_before_tax"), figure(2023, -5, "other_income")
+    )
+    refresh(client)
+    (year,) = page(client)["years"]
+    assert year["operating_profit"]["value"] == "40"
+    parts = [(one["measure"], one["value"]) for one in year["operating_profit"]["calculated_from"]]
+    assert parts == [("profit_before_tax", "35"), ("other_income", "-5")]
+    assert year["operating_margin"]["value"] == 0.4
 
 
 def test_a_missing_quarter_keeps_its_place(client: TestClient, fake: Fake) -> None:

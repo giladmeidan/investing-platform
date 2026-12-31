@@ -391,6 +391,91 @@ def test_a_link_is_always_the_secs_own(document: str) -> None:
     )
 
 
+# --- Figures that ours are calculated from
+
+CASH = "NetCashProvidedByUsedInOperatingActivities"
+BEFORE_TAX = (
+    "IncomeLossFromContinuingOperationsBeforeIncomeTaxesExtraordinaryItemsNoncontrollingInterest"
+)
+OTHER = "NonoperatingIncomeExpense"
+STATEMENT = {  # 100 - 30 - 20 - 10 = 40, and 35 - (-5) = 40
+    SALES: 100,
+    "CostOfRevenue": 30,
+    "ResearchAndDevelopmentExpense": 20,
+    "SellingGeneralAndAdministrativeExpense": 10,
+    BEFORE_TAX: 35,
+    OTHER: -5,
+}
+
+
+def test_cash_flow_since_the_start_of_the_year_is_kept_apart() -> None:
+    def cash(start: str, end: str, value: int, filed: str = "2024-11-01") -> Any:
+        return row(start, end, value, filed, "10-Q")
+
+    reading = read(
+        {
+            SALES: [
+                year(2023, 100),
+                row("2024-01-01", "2024-03-31", 20, "2024-05-01", "10-Q"),
+                row("2024-04-01", "2024-06-30", 21, "2024-08-01", "10-Q"),
+                row("2024-07-01", "2024-09-30", 22, "2024-11-01", "10-Q"),
+            ],
+            CASH: [
+                cash("2024-01-01", "2024-03-31", 5, "2024-05-01"),
+                cash("2024-01-01", "2024-06-30", 12, "2024-08-01"),
+                cash("2024-01-01", "2024-09-30", 25),
+                cash("2024-04-01", "2024-09-30", 999),  # the last six months
+                cash("2023-10-01", "2024-09-30", 999),  # the last twelve
+            ],
+        }
+    )
+    assert shown(reading, "operating_cash_flow", "quarter") == {"Q1 2024": 5}
+    assert shown(reading, "operating_cash_flow", "to_date") == {"Q2 2024": 12, "Q3 2024": 25}
+    assert shown(reading, "sales", "to_date") == {}
+
+
+def statement(**changes: int | None) -> dict[str, list[Any]]:
+    names = {"sales": SALES, "before_tax": BEFORE_TAX, "other": OTHER}
+    values = STATEMENT | {names.get(name, name): value for name, value in changes.items()}
+    return {
+        name: [year(2023, value * 1_000_000)] for name, value in values.items() if value is not None
+    }
+
+
+def test_the_parts_of_an_operating_profit_need_the_costs_as_proof() -> None:
+    reading = read(statement())
+    assert shown(reading, "profit_before_tax") == {"2023": 35_000_000}
+    assert shown(reading, "other_income") == {"2023": -5_000_000}
+    assert shown(reading, "operating_profit") == {}
+
+
+@pytest.mark.parametrize(
+    "changes",
+    [
+        {"InterestExpense": 8, "before_tax": 27},  # interest stands between them
+        {"RestructuringCharges": 4},  # a cost that is already in another line, or in none
+        {"other": None},
+        {"before_tax": None},
+        {"ResearchAndDevelopmentExpense": None, "SellingGeneralAndAdministrativeExpense": None},
+        {"OperatingIncomeLoss": 41},  # the company's own word counts
+    ],
+)
+def test_without_that_proof_there_are_no_parts(changes: dict[str, int | None]) -> None:
+    reading = read(statement(**changes))
+    assert shown(reading, "profit_before_tax") == shown(reading, "other_income") == {}
+
+
+def test_a_later_report_that_moves_an_amount_without_proof_leaves_it_missing() -> None:
+    rows = statement()
+    rows[OTHER].append(year(2023, -9_000_000, 2025))
+    reading = read(rows)
+    assert shown(reading, "profit_before_tax") == shown(reading, "other_income") == {}
+    # A later report that only repeats the same profit changes nothing.
+    rows = statement()
+    rows[BEFORE_TAX].append(year(2023, 35_000_000, 2025))
+    assert shown(read(rows), "other_income") == {"2023": -5_000_000}
+
+
 # --- Short cuts of the SEC's real answers
 
 
@@ -408,11 +493,13 @@ def test_real_answers(sec_id: int, labels: list[str], sales: float, profit: floa
     for figure in reading.figures:
         if figure.span == "year" and figure.current:
             by_measure.setdefault(figure.measure, []).append(figure)
+    # No report of these lacks an operating profit, so nothing else is kept.
     assert len(by_measure) == 4
     for figures in by_measure.values():
         assert [figure.label for figure in figures][:5] == labels
         assert all(figure.report.form in ("10-K", "20-F") for figure in figures)
     assert float(by_measure["sales"][1].value) == sales * 1_000_000
     assert float(by_measure["net_profit"][1].value) == profit * 1_000_000
+    to_date = any(figure.span == "to_date" for figure in reading.figures)
     has_quarters = any(figure.span == "quarter" for figure in reading.figures)
-    assert has_quarters == (sec_id != 928876)
+    assert has_quarters == to_date == (sec_id != 928876)

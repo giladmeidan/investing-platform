@@ -3,6 +3,7 @@ import type { components } from "./api-types";
 
 export type Period = components["schemas"]["Period"];
 export type Value = components["schemas"]["Value"];
+export type Part = components["schemas"]["Part"];
 export type Ratio = components["schemas"]["Ratio"];
 export type ReportLink = components["schemas"]["ReportLink"];
 
@@ -12,6 +13,14 @@ export const MEASURES = [
   ["net_profit", "Net profit"],
   ["operating_cash_flow", "Operating cash flow"],
 ] as const;
+
+/** What a calculated figure is made of. A cash flow is one of some months. */
+export function partName(part: Part): string {
+  if (part.measure === "profit_before_tax") return "profit before tax";
+  if (part.measure === "other_income") return "other income";
+  const days = (Date.parse(part.end) - Date.parse(part.start)) / 86_400_000;
+  return `${Math.round(days / 30.4)} months to ${day(part.end)}`;
+}
 
 const MILLION = 1_000_000;
 

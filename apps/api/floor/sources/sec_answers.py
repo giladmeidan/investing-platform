@@ -72,8 +72,33 @@ SUMS = (  # each pair adds up to all sales, in the reports where it does
 # Any other name with "Revenue" can be a total we do not know, except these.
 NOT_A_TOTAL = re.compile(r"Cost|ProForma|EquityMethod|AssessedTax$|ExciseTax")
 
+# For a company that names no operating profit: what comes after it on the way to the profit
+# before tax, and the costs before it. Of each line, the first name that a report uses.
+OTHER_INCOME = "NonoperatingIncomeExpense"
+COSTS = (
+    ("CostOfGoodsAndServicesSold", "CostOfRevenue"),
+    (
+        "ResearchAndDevelopmentExpenseExcludingAcquiredInProcessCost",
+        "ResearchAndDevelopmentExpense",
+    ),
+    ("SellingGeneralAndAdministrativeExpense",),
+    (
+        "ResearchAndDevelopmentAssetAcquiredOtherThanThroughBusinessCombinationWrittenOff",
+        "ResearchAndDevelopmentInProcess",
+    ),
+    (
+        "RestructuringSettlementAndImpairmentProvisions",
+        "RestructuringCharges",
+        "AssetImpairmentCharges",
+    ),
+)
+
 # In days. Some companies use years of 52 or 53 weeks, and quarters of 12 to 16 weeks.
-LENGTH: dict[Span, tuple[int, int]] = {"year": (350, 380), "quarter": (80, 120)}
+LENGTH: dict[Span, tuple[int, int]] = {
+    "year": (350, 380),
+    "quarter": (80, 120),
+    "to_date": (160, 300),
+}
 SAME_PERIOD = timedelta(days=7)
 OWN_REPORT = timedelta(days=300)  # a report about a year comes out within this time
 QUARTER_DAYS = 365.25 / 4
@@ -213,6 +238,32 @@ def is_same(row: Row, period: Period) -> bool:
     return abs(row.end - period[1]) <= SAME_PERIOD
 
 
+def fits(row: Row, period: Period) -> bool:
+    return (
+        is_same(row, period) and row.start is not None and abs(row.start - period[0]) <= SAME_PERIOD
+    )
+
+
+def to_date_of(rows: Iterable[Row], quarters: list[Period], years: list[Period]) -> list[Period]:
+    """For each quarter, the time from the start of its financial year to its end, if the
+    reports give a figure for that. A first quarter has none: it is that time itself."""
+    seen = Counter(
+        (row.start, row.end) for row in rows if row.start is not None and in_span(row, "to_date")
+    )
+    begins = {start for start, _ in years} | {end + timedelta(days=1) for _, end in years}
+    found = []
+    for quarter in quarters:
+        fitting = [
+            (start, end)
+            for start, end in seen
+            if abs(end - quarter[1]) <= SAME_PERIOD
+            and any(abs(start - one) <= SAME_PERIOD for one in begins)
+        ]
+        if fitting:
+            found.append(max(fitting, key=lambda one: (seen[one], one)))
+    return found
+
+
 # --- The company's own names for its years
 
 
@@ -326,6 +377,67 @@ def profits_of(names: tuple[str, ...], periods: list[Said]) -> list[list[Stateme
             statements.append((row.filed, accn, row if is_clear else None))
         found.append(statements)
     return found
+
+
+def profit_parts(
+    stated: list[list[Statement]], sales: list[list[Statement]], periods: list[Said]
+) -> dict[Measure, list[list[Statement]]]:
+    """The profit before tax and the other income of a company that names no operating profit.
+
+    The first without the second is the operating profit only if nothing else stands between
+    them, such as interest. So a report counts when its sales without its costs give the same
+    amount. A report that gives other values and does not prove them makes both unclear.
+    """
+    before_tax: list[list[Statement]] = []
+    other_income: list[list[Statement]] = []
+    for named, of_sales, one in zip(stated, sales, periods, strict=True):
+        before_tax.append([])
+        other_income.append([])
+        if named:
+            continue
+        pairs = {accn: parts_in(values) for accn, values in one.reports.items()}
+        whole = {accn: row for _, accn, row in of_sales}
+        proven = {
+            accn: pair
+            for accn, pair in pairs.items()
+            if (row := whole.get(accn))
+            and all(pair)
+            and not any(accn == unclear for unclear, _ in one.unclear)
+            and costs_prove(row, pair, one.reports[accn])
+        }
+        for accn, pair in pairs.items():
+            for place, held in enumerate((before_tax[-1], other_income[-1])):
+                row = pair[place]
+                if accn in proven and row:
+                    held.append((row.filed, accn, row))
+                elif proven and any(
+                    mine and all(differs(mine, known[at]) for known in proven.values())
+                    for at, mine in enumerate(pair)
+                ):
+                    held.append((next(mine for mine in pair if mine).filed, accn, None))
+    return {"profit_before_tax": before_tax, "other_income": other_income}
+
+
+def parts_in(values: dict[str, Row]) -> tuple[Row | None, Row | None]:
+    before_tax = {row.val: row for name, row in values.items() if name.startswith(BEFORE_TAX)}
+    only = next(iter(before_tax.values())) if len(before_tax) == 1 else None
+    return only, values.get(OTHER_INCOME)
+
+
+def differs(row: Row, known: Row | None) -> bool:
+    return known is None or not (
+        row.val == known.val or is_rounding(row.val, known.val) or is_rounding(known.val, row.val)
+    )
+
+
+def costs_prove(sales: Row, pair: tuple[Row | None, Row | None], values: dict[str, Row]) -> bool:
+    before_tax, other_income = pair
+    lines = [next((values[name] for name in line if name in values), None) for line in COSTS]
+    costs = [row.val for row in lines if row]
+    if before_tax is None or other_income is None or len(costs) < 2:
+        return False
+    profit = before_tax.val - other_income.val
+    return abs(sales.val - sum(costs) - profit) <= allowed(sales.val)
 
 
 def all_sales(values: dict[str, Row]) -> Row | None:
@@ -497,7 +609,11 @@ def reading_of(
         raise SourceError("odd", "companyfacts: about another company")
 
     shown = {name for names in NAMES.values() for name in names}
-    helping = {MINORITIES, *(name for names in SUMS for name in names)}
+    helping = {
+        *(MINORITIES, OTHER_INCOME),
+        *(name for names in SUMS for name in names),
+        *(name for line in COSTS for name in line),
+    }
     concepts = {
         name: checked(name, content)
         for name, content in facts.facts.get("us-gaap", {}).items()
@@ -528,17 +644,33 @@ def reading_of(
 
     figures = []
     own_quarters = without_side_quarters([row for row in every if in_span(row, "quarter")])
+    quarter_periods = periods_of(own_quarters, "quarter", quarters)
+    cash = [row for name in NAMES["operating_cash_flow"] for row in rows[name]]
     spans: tuple[tuple[Span, list[Period]], ...] = (
         ("year", year_periods),
-        ("quarter", periods_of(own_quarters, "quarter", quarters)),
+        ("quarter", quarter_periods),
+        ("to_date", to_date_of(cash, quarter_periods, year_periods)),
     )
     for span, periods in spans:
         fitting: Rows = defaultdict(list)
         for name, some in rows.items():
-            fitting[name] = [row for row in some if in_span(row, span)]
+            fitting[name] = [
+                row
+                for row in some
+                if in_span(row, span)
+                # A report can also give the last six months, which begin elsewhere.
+                and (span != "to_date" or any(fits(row, period) for period in periods))
+            ]
         said = [Said(fitting, period) for period in periods]
+        stated: dict[Measure, list[list[Statement]]] = {}
         for measure, names in NAMES.items():
-            statements = sales_of(said) if measure == "sales" else profits_of(names, said)
+            if span != "to_date":
+                stated[measure] = sales_of(said) if measure == "sales" else profits_of(names, said)
+            elif measure == "operating_cash_flow":  # the rest have quarters of their own
+                stated[measure] = profits_of(names, said)
+        if span != "to_date":
+            stated |= profit_parts(stated["operating_profit"], stated["sales"], said)
+        for measure, statements in stated.items():
             for (start, end), some_statements in zip(periods, statements, strict=True):
                 versions = versions_of(some_statements)
                 label = (

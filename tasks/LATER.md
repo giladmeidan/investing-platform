@@ -4,7 +4,8 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 
 - **A fresher dollar rate.** The rate of a day is used from 18 hours after the next one is over, because it is not known when Yahoo rewrites it. When the owner converts often, look at the answer some hours after midnight in London, and on a Saturday, and lower `rate_settles_hours`.
 - **Companies that report in `ifrs-full`.** When one is on the owner's list.
-- **Fourth quarters and quarterly cash flow, calculated** from the year and the quarters before it. In the owner's first real refresh most quarters after the first had no cash flow, because reports give it since the start of the year. When the owner or the analyst (T008) needs a full row of quarters.
+- **Fourth quarters, calculated** from the year and the nine months before it. T011 did the same for the cash flow of second and third quarters. When the owner or the analyst (T008) needs a full row of quarters.
+- **Cash flow under the name `...ContinuingOperations`.** A few companies give only that one (T011), and it leaves out what a sold business brought in. When one is on the owner's list.
 - **Corrections that a company files between two annual reports (form 8-K).** Now they show with the next annual report. When one is found that matters.
 - **Hooks that refuse risky commands.** When sessions often run on the owner's Mac.
 - **Splitting CI into parallel parts.** When the gate takes longer than 10 minutes.
