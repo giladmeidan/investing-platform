@@ -23,7 +23,7 @@ They are written one after the other, 2 to 3 minutes each. You can leave the pag
 Open **Companies,** choose a company you know well, then **Read the file**.
 
 - Click the source of three sentences. A passage opens in the company's own report, a figure shows its report.
-- On top it says that the file was fact-checked, and by which model. Below you see what the checker corrected or took out, and why.
+- On top it says how many sentences a second model compared with their sources. Below you see what the checker corrected or took out, and why.
 - Is a sentence true but misleading? That is the known weakness, see below. Tell us which one.
 
 A company without reports the app can read says why it has no file.
