@@ -5,12 +5,13 @@ from __future__ import annotations
 import json
 import re
 from collections.abc import Iterator
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from decimal import Decimal
-from typing import Any
+from typing import Any, cast
 
 import httpx2
 import pytest
+from fastapi import FastAPI
 from fastapi.testclient import TestClient
 from pydantic import SecretStr
 from sqlalchemy import Engine, func, select
@@ -164,11 +165,15 @@ def client(engine: Engine, player: Player, limits: Limits) -> Iterator[TestClien
         yield one
 
 
-@pytest.fixture
-def filled(client: TestClient, engine: Engine) -> TestClient:
-    """Apple's two reports, its figures and one announcement."""
-    call(client, "POST", "/companies/AAPL/refresh")
-    call(client, "POST", "/companies/AAPL/texts/refresh")
+def announce(
+    engine: Engine,
+    number: str,
+    days: int,
+    items: list[str],
+    pages: list[list[str]],
+    form: str = "8-K",
+) -> date:
+    """Stores an announcement of Apple, filed so many days ago. Each page begins with its title."""
     now = datetime.now(UTC)
     with Session(engine) as session, session.begin():
         apple = session.scalars(select(Company).where(Company.ticker == "AAPL")).one()
@@ -176,10 +181,10 @@ def filled(client: TestClient, engine: Engine) -> TestClient:
             company_id=apple.id,
             source="SEC",
             sec_id=apple.sec_id,
-            number=NUMBER,
-            form="8-K",
-            filed_on=(now - timedelta(days=20)).date(),
-            items=["8.01"],
+            number=number,
+            form=form,
+            filed_on=(now - timedelta(days=days)).date(),
+            items=items,
             url="https://www.sec.gov/main.htm",
             listed_at=now,
             text_read_at=now,
@@ -187,13 +192,11 @@ def filled(client: TestClient, engine: Engine) -> TestClient:
         )
         session.add(one)
         session.flush()
-        for position, words in enumerate(
-            [["Item 8.01", "A press release is attached."], ["A new chief", "Ann Lee leads it."]]
-        ):
+        for position, words in enumerate(pages):
             page = AnnouncementDocument(
                 announcement_id=one.id,
                 position=position + 1,
-                kind="EX-99.1" if position else "8-K",
+                kind="EX-99.1" if position else form,
                 description="",
                 url=f"https://www.sec.gov/{position}.htm",
                 title=words[0],
@@ -206,13 +209,26 @@ def filled(client: TestClient, engine: Engine) -> TestClient:
                 session.add(
                     AnnouncementPassage(
                         announcement_id=one.id,
-                        number=position * 2 + at,
+                        number=position * 100 + at,
                         document_id=page.id,
                         kind="heading" if at == 1 else "text",
                         text=text,
                         anchor="",
                     )
                 )
+        return one.filed_on
+
+
+@pytest.fixture
+def filled(client: TestClient, engine: Engine) -> TestClient:
+    """Apple's two reports, its figures and one announcement."""
+    call(client, "POST", "/companies/AAPL/refresh")
+    call(client, "POST", "/companies/AAPL/texts/refresh")
+    announce(
+        engine,
+        *(NUMBER, 20, ["8.01"]),
+        [["Item 8.01", "A press release is attached."], ["A new chief", "Ann Lee leads it."]],
+    )
     return client
 
 
@@ -258,7 +274,7 @@ def test_an_answer_with_its_sources(filled: TestClient, player: Player) -> None:
     assert source["period_end"] == str(YEAR.period_end)
     assert source["url"].startswith(f"{YEAR.url}#i2:~:text=It%20makes")
     [source] = chief["sources"]
-    assert (source["kind"], source["number"], source["passage"]) == ("announcement", NUMBER, 4)
+    assert (source["kind"], source["number"], source["passage"]) == ("announcement", NUMBER, 102)
     assert source["url"] == "https://www.sec.gov/1.htm#:~:text=Ann%20Lee%20leads%20it."
     assert [one["shown"] for one in sales["sources"]] == ["USD 100.0 million", "USD 80.0 million"]
     assert (shown["unseen"], shown["refused"], shown["steps_done"]) == ([], [], 3)
@@ -349,6 +365,69 @@ def test_a_question_of_what_is_new_gets_the_newest_announcement(
     player.says(("Ann Lee", "Ann Lee leads it."))
     assert texts(ask(filled)) == ["Ann Lee leads it."]
     assert [text for _, text in passages_in(player.asked("writer")[0])] == ["Ann Lee leads it."]
+
+
+def newer(engine: Engine, count: int, long: int = 1) -> None:
+    """So many announcements after that of the new chief, one a day until yesterday."""
+    for at in range(count):
+        words = f"Person {at} joins the board. " * long
+        announce(engine, f"0000000001-26-0010{at:02}", 1 + at, ["5.02"], [["People", words]])
+
+
+@pytest.mark.parametrize(
+    ("form", "items", "title"),
+    [("8-K", ["2.02", "9.01"], "News"), ("6-K", [], "Apple reports third quarter 2026 results")],
+)
+def test_what_is_new_holds_the_newest_results_and_says_how_far_back_it_read(
+    filled: TestClient, engine: Engine, player: Player, monkeypatch: pytest.MonkeyPatch,
+    form: str, items: list[str], title: str,
+) -> None:  # fmt: skip
+    small = Settings(anthropic_api_key=SecretStr("key"), ask_characters=1000)
+    overrides: dict[Any, Any] = cast(FastAPI, filled.app).dependency_overrides
+    monkeypatch.setitem(overrides, get_settings, lambda: small)
+    newer(engine, 4, long=12)
+    third = datetime.now(UTC).date() - timedelta(days=3)
+    release = [title, "Lamp sales grew.", *(f"More of it, {at}." for at in range(9))]
+    results = announce(engine, "0000000001-26-000900", 10, items, [release], form)
+    announce(
+        engine, "0000000001-26-000901", 8, [],
+        [["Apple to report fourth quarter 2026 results", "On a day in May. " * 20]], "6-K",
+    )  # fmt: skip
+    player.looks_for(latest=True)
+    player.says(("Lamp sales", "Lamp sales grew."))
+    shown = ask(filled)
+    given = [text for _, text in passages_in(player.asked("writer")[0])]
+    assert "Lamp sales grew." in given
+    assert "Ann Lee leads it." not in given
+    assert shown["outcome"] == "partly"
+    said = " ".join(shown["unseen"])
+    assert (
+        f"only the start of its newest 3 announcements, back to {third:%-d %B %Y}, and of the one "
+        f"filed on {results:%-d %B %Y}, was read for what is new. What else it announced since "
+    ) in said
+
+
+def test_what_is_new_goes_back_while_there_is_room(
+    filled: TestClient, engine: Engine, player: Player
+) -> None:
+    newer(engine, 6)
+    player.looks_for(latest=True)
+    player.says(("Ann Lee", "Ann Lee leads it."))
+    shown = ask(filled)
+    assert len(passages_in(player.asked("writer")[0])) == 7
+    assert (shown["outcome"], shown["unseen"]) == ("answered", [])
+
+
+def test_a_long_announcement_is_not_a_whole_answer_to_what_is_new(
+    filled: TestClient, engine: Engine, player: Player
+) -> None:
+    words = ["Long", *(f"Point {at}." for at in range(9))]
+    announce(engine, "0000000001-26-000902", 2, ["8.01"], [words])
+    player.looks_for(latest=True)
+    player.says(("Ann Lee", "Ann Lee leads it."))
+    shown = ask(filled)
+    assert shown["outcome"] == "partly"
+    assert "only the start of each of its 2 announcements since" in shown["unseen"][0]
 
 
 def test_a_heading_leads_to_what_stands_below_it(filled: TestClient, player: Player) -> None:

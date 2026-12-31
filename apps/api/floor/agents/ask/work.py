@@ -262,7 +262,9 @@ def answer_from(
 ) -> Answer:
     """The writer and the two checks. The evaluation goes through this too."""
     unseen = [*unseen, *material.empty]
-    unread = [f"{one}." for one in material.unread]
+    # "What is new" is never a whole answer when only the start of some announcements was read.
+    starts = [f"{one[:1].upper()}{one[1:]}" for one in material.starts]
+    unread = [*starts, *(f"{one}." for one in material.unread)]
     if not material.passages and not material.figures:
         # Nothing to answer from, so nothing more is paid for.
         nothing = [NOTHING_FOUND, *unread] if material.names else []
@@ -286,7 +288,11 @@ def answer_from(
             one.finding, one.why = found.finding, found.why
     if all(one.finding for one in sentences):
         return Answer("nothing_stood", [*unseen, *unread], sentences, lost)
-    is_whole = said.extent == "all" and not unseen and not any(one.finding for one in sentences)
+    is_whole = (
+        said.extent == "all"
+        and not (unseen or starts)
+        and not any(one.finding for one in sentences)
+    )
     unseen += unread if not is_whole else []
     return Answer("answered" if is_whole or advice else "partly", unseen, sentences, lost)
 

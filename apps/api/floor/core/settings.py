@@ -123,7 +123,8 @@ class Settings(BaseSettings):
     ask_sentences: int = Field(default=10, gt=0)
     # So many characters of what the search found go to the writer, shared by the companies.
     ask_characters: int = Field(default=40_000, ge=1000, le=100_000)
-    # Asked for news of a company, so many of its newest announcements are read from their start.
+    # Asked for news of a company, so many of its newest announcements are read from their start,
+    # then the newest with results, and older ones while there is room.
     ask_newest: int = Field(default=3, gt=0)
     # The Ask screen shows so many of the last questions.
     ask_shown: int = Field(default=20, gt=0)

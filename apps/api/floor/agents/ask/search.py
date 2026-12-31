@@ -7,6 +7,7 @@ than one that stands everywhere.
 from __future__ import annotations
 
 import math
+import re
 from collections import defaultdict
 from collections.abc import Iterable, Mapping, Sequence
 from dataclasses import dataclass, field
@@ -50,6 +51,16 @@ BEST_OF_EACH = 3  # so many passages of each search come before all others
 UNDER_A_HEADING = 2  # so many passages below a heading that matches count half of it
 OF_THE_NEWEST = 5  # so many first passages of a new announcement say what it is about
 FEW_COMPANIES = 2  # up to so many get all years of figures
+# A form 6-K does not say what it is about, so its title or first words must: "third quarter 2026
+# results", and not the day on which they will come.
+RESULTS = re.compile(
+    r"\b(?:quarter|half[- ]year|full[- ]year|year)\b.*\bresults\b"
+    r"|\bresults\b.*\b(?:quarter|half[- ]year|full[- ]year|year)\b",
+    re.IGNORECASE | re.DOTALL,
+)
+TO_COME = re.compile(
+    r"\b(?:to|will) (?:report|announce|release|publish|issue|host|hold|discuss)\b", re.IGNORECASE
+)
 OPEN_PARTS = ("changes", "earning", "risks")  # of a company's file: they hold both sides
 
 
@@ -74,6 +85,7 @@ class Material:
     searched: list[str] = field(default_factory=list)  # in words
     empty: list[str] = field(default_factory=list)  # companies of which nothing is stored
     unread: list[str] = field(default_factory=list)  # what fits the question and had no room
+    starts: list[str] = field(default_factory=list)  # how far back "what is new" was read
     withheld: int = 0
 
 
@@ -117,13 +129,15 @@ def material_for(
             material.searched[-1] += ". Nothing in it fits the question"
         if not searched:
             material.empty.append(f"{company.name}. No text of its reports is stored yet.")
+        if shelf.start:
+            material.starts.append(f"{company.name}: {shelf.start}")
         if no_room:
             count = "1 passage" if no_room == 1 else f"{no_room} passages"
             material.unread.append(
                 f"{company.name}: {count} with words of the question had no room and "
                 f"{'was' if no_room == 1 else 'were'} not read"
             )
-    material.searched += material.unread
+    material.searched += [*material.starts, *material.unread]
     return material
 
 
@@ -146,6 +160,7 @@ class Shelf:
         ).all()
         self._news = {one.id: one for one in news}
         self._newest = settings.ask_newest
+        self.start = ""  # which announcements were read from their start, in words
         self.origins = [
             f"its {named(one)}"
             + "".join(f", in which {PARTS[part]} could not be found" for part in one.missing)
@@ -161,7 +176,9 @@ class Shelf:
         rows = self._rows()
         at = {row.key: place for place, row in enumerate(rows)}
         scores, leaders = self._scores(rows, asked.searches)
-        first = self._newest_of(rows) if asked.latest else []
+        # What is new needs no words of the question, so without any it may fill all the room.
+        room = most // 2 if asked.searches else most
+        chosen = dict.fromkeys(self._newest_of(rows, at, room) if asked.latest else [])
         if asked.advice:
             best = max(scores.values(), default=1)
             for key in self._behind_the_file() & at.keys():
@@ -170,11 +187,10 @@ class Shelf:
         # one that answers, each search has its own best ones first.
         fits = sorted(scores, key=lambda key: (-scores[key], at[key]))
         good = [*dict.fromkeys([*leaders, *fits])]
-        chosen = dict.fromkeys(fitting(first, rows, at, most // 2))
         left = most - sum(rows[at[key]].length for key in chosen)
         chosen |= dict.fromkeys(fitting([one for one in good if one not in chosen], rows, at, left))
         found, withheld = self._opened(rows, sorted(at[key] for key in chosen))
-        return found, withheld, len({*first, *good} - chosen.keys())
+        return found, withheld, len(set(good) - chosen.keys())
 
     def _rows(self) -> list[Row]:
         reports = (
@@ -278,24 +294,78 @@ class Shelf:
             if key[1] in self._reports
         }
 
-    def _newest_of(self, rows: Sequence[Row]) -> list[Key]:
-        """The first words of the newest announcements, from the press release if there is one."""
-        found: list[Key] = []
-        for number, one in list(self._news.items())[: self._newest]:
-            pages = [*one.documents[1:], *one.documents[:1]]
-            for page in pages:
-                mine = [
-                    row.key
-                    for row in rows
-                    if row.key[0] == "announcement"
-                    and row.key[1] == number
-                    and row.group == page.id
-                    and row.kind != "heading"
-                ]
-                if mine:
-                    found += mine[:OF_THE_NEWEST]
+    def _newest_of(self, rows: Sequence[Row], at: Mapping[Key, int], most: int) -> list[Key]:
+        """The first words of the announcements, each from its press release if there is one: of the
+        newest few, of the newest with results, and of the others back in time while there is
+        room. `start` then says how far back that was."""
+        pages: dict[int, list[Row]] = defaultdict(list)
+        for row in rows:
+            if row.key[0] == "announcement":
+                pages[row.group].append(row)
+        begins: dict[int, list[Row]] = {}
+        for number, one in self._news.items():
+            for page in [*one.documents[1:], *one.documents[:1]]:
+                if any(row.kind != "heading" for row in pages[page.id]):
+                    begins[number] = pages[page.id]
                     break
+        first = list(begins)[: self._newest]
+        results = self._with_results(begins)
+        must = [*first, *([results] if results and results not in first else [])]
+        found: list[Key] = []
+        read: list[int] = []
+        for number in [*must, *(one for one in begins if one not in must)]:
+            mine = [row.key for row in begins[number] if row.kind != "heading"][:OF_THE_NEWEST]
+            fits = list(fitting(mine, rows, at, most))
+            if number not in must and len(fits) < len(mine):
+                break
+            if fits:
+                read.append(number)
+                found += fits
+                most -= sum(rows[at[key]].length for key in fits)
+        whole = {row.key for page in begins.values() for row in page if row.kind != "heading"}
+        self.start = "" if whole <= set(found) else self._told(read, list(begins))
+        if silent := len(self._news) - len(begins):
+            count = "1 announcement" if silent == 1 else f"{silent} announcements"
+            self.start = f"{self.start} {count} had no text that could be read.".strip()
         return found
+
+    def _with_results(self, begins: Mapping[int, Sequence[Row]]) -> int | None:
+        """The newest announcement of results."""
+        first = {
+            number: [row.key for row in page[: OF_THE_NEWEST + 1]]
+            for number, page in begins.items()
+            if not self._news[number].items
+        }
+        texts = self._texts({key for keys in first.values() for key in keys})
+        for number in begins:
+            if "2.02" in self._news[number].items:
+                return number
+            said = [texts[key] for key in first.get(number, []) if key in texts]
+            if any(RESULTS.search(one) and not TO_COME.search(one) for one in said):
+                return number
+        return None
+
+    def _told(self, read: Sequence[int], order: Sequence[int]) -> str:
+        """In words, for an owner who would take silence on an older one for "nothing more"."""
+        if not read:
+            return "its announcements had no room and were not read from their start."
+        until = next((at for at, one in enumerate(order) if one not in read), len(order))
+        alone = [self._news[one].filed_on for one in read if order.index(one) > until]
+        if until == len(order):
+            since = f"{self._news[order[-1]].filed_on:%-d %B %Y}"
+            each = "its one announcement" if until == 1 else f"each of its {until} announcements"
+            return f"only the start of {each} since {since} was read for what is new."
+        parts = []
+        if until:
+            newest = "announcement" if until == 1 else f"{until} announcements"
+            since = f"{self._news[order[until - 1]].filed_on:%-d %B %Y}"
+            parts.append(f"its newest {newest}, back to {since}")
+        parts += [f"the one filed on {day:%-d %B %Y}" for day in alone]
+        return (
+            f"only the start of {', and of '.join(parts)}, was read for what is new. "
+            f"What else it announced since {self._news[order[-1]].filed_on:%-d %B %Y} was not "
+            "read for that."
+        )
 
     def _opened(self, rows: Sequence[Row], places: Sequence[int]) -> tuple[list[Found], int]:
         above = {at: above_of(rows, at) for at in places}
