@@ -103,6 +103,11 @@ REASON = re.compile(r"\b(?:because|due|since|which|where|driven|resulting|caused
 # "Fab 5": the number is a name.
 NAMED = re.compile(r"\b[A-Z][A-Za-z]+ $")
 COMPARED = re.compile(r"\b(?:compared|versus|vs|against|from)\b", re.IGNORECASE)
+# "39% from Asia", "came from customers in Spain": where from, and no comparison.
+ORIGIN = re.compile(
+    r"(?<=came )from (?!\W*\d|\W*[$€£₪¥])"
+    rf"|from (?!{MONTH}(?![a-z]))(?:the )?[A-Z][a-z]+(?: [A-Z][a-z]+)*(?!['\u2019\w])"
+)
 FROM = re.compile(r"\s*,?\s*\bfrom\s*(?:[A-Z]{0,3}[$€£₪¥]?\s*)$")
 RANGE = re.compile(r"\s*(?:through|to|until|[-\u2013])\s*", re.IGNORECASE)
 UP = re.compile(
@@ -392,7 +397,7 @@ def years_of(number: Number, numbers: Sequence[Number], text: str) -> set[str]:
         # "$5 in 2025, compared to $4 in 2024, an increase of 25%" is of 2025.
         since = text[last.end : number.start]
         behind = [one.digits for one in after if one.is_year]
-        if (than := COMPARED.search(since)) and REASON.search(since, than.end()):
+        if (than := comparison_in(since)) and REASON.search(since, than.end()):
             # "$5 in 2025, from $4 a year earlier, driven by $1 of new shops"
             return {main_year(numbers, text) or "?"}
         if than:  # "$5 in 2025, compared with $4, or 2% of sales, in 2024"
@@ -404,11 +409,20 @@ def years_of(number: Number, numbers: Sequence[Number], text: str) -> set[str]:
             return {str(int(about) - 1)} if about and next_to_it else set(UNCLEAR)
         around = since + re.split(r"[.;]\s", text[number.end : number.end + 40])[0]
         moved = UP.search(around) or DOWN.search(around) or REASON.search(since)
-        if moved and COMPARED.search(text[: last.start]) and (about := main_year(numbers, text)):
+        if moved and comparison_in(text[: last.start]) and (about := main_year(numbers, text)):
             return {about}
         return {last.digits}
     later = [one.digits for one in after if one.is_year and one.digits != compared]
     return {later[0]} if later else set(UNCLEAR) if number.is_amount else set()
+
+
+def comparison_in(text: str) -> re.Match[str] | None:
+    """The first word that compares. "Up from Asia" can, and "39% from Asia" does not."""
+    for one in COMPARED.finditer(text):
+        clause = re.split(r"[,;.]\s", text[: one.start()])[-1]
+        if not ORIGIN.match(text, one.start()) or UP.search(clause) or DOWN.search(clause):
+            return one
+    return None
 
 
 def is_the_old_one(number: Number, before: Sequence[Number], text: str) -> bool:
@@ -467,7 +481,7 @@ def moments_of(number: Number, numbers: Sequence[Number], text: str) -> frozense
             if any(one.is_year and one.start < number.start for one in numbers):
                 return frozenset()
         # "$5 in the quarter ended October 2, up from $4": the $4 is of another time.
-        old = found and COMPARED.search(text[found[0][0] : number.start])
+        old = found and comparison_in(text[found[0][0] : number.start])
         return frozenset() if old and found[0][0] < number.start else frozenset(names)
     amounts = [one for one in numbers if not one.is_year]
     if turn := re.search(r"\brespectively\b", text, re.IGNORECASE):
@@ -485,7 +499,7 @@ def moments_of(number: Number, numbers: Sequence[Number], text: str) -> frozense
     # "$5 in June, compared to $4 in May, an increase of 25%" is of June.
     last = max((at for at, _ in found if at < number.start), default=0)
     since = text[last : number.start]
-    if (UP.search(since) or DOWN.search(since)) and COMPARED.search(text[:last]):
+    if (UP.search(since) or DOWN.search(since)) and comparison_in(text[:last]):
         return frozenset(before)
     return frozenset(before[-1:] or behind[:1] or names)
 
