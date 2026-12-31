@@ -19,7 +19,7 @@ from floor.agents.shapes import Figure, Verdict
 from floor.companies.models import Company
 from floor.llm.model import Question
 
-VERSION = 1
+VERSION = 2  # 2: a sentence does not say which report it is from
 UNDERSTAND_TOKENS, ANSWER_TOKENS = 3_000, 6_000
 MOST_SEARCHES = 8
 
@@ -81,7 +81,9 @@ Then answer in as few sentences as it takes, the most important first, at most 1
 - `company`: the ticker of the one company it is about. Each sentence is about one company, and \
 names no other company of the list. To compare two, write one sentence for each.
 - `text`: one plain English sentence of at most 300 characters, clear by itself. Any other \
-sentence may be taken out later, so never "it also" or "that quarter".
+sentence may be taken out later, so never "it also" or "that quarter". Do not say which report or \
+announcement it is from, nor the date or the period of that: the app shows it beside the sentence, \
+and a date that does not stand in the passage itself makes the sentence fail.
 - `passages`: the ids of the passages it rests on, usually one, at most three, all of the same \
 company. Everything in the sentence must stand in them. Say no more than they do, and keep "may", \
 "in part", "not yet decided" and whose view it is: "the company says".

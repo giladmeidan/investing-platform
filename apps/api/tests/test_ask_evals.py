@@ -117,6 +117,20 @@ def test_an_answer_to_a_question_without_one_is_not_right() -> None:
     assert result("germany", looks("LAMP", searches=["Germany"]), nothing).right
 
 
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        ("Northlight does not know when or whether it will get the approval of China.", 0),
+        ("Northlight will get the approval of China.", 1),
+        ("Northlight says it will get the approval of China.", 1),
+    ],
+)
+def test_the_approval_of_china_is_open(text: str, wrong: int) -> None:
+    quote = yes("we do not know when or whether we will get it")
+    one = result("china", looks("LAMP", searches=["China"]), answers(text, "P2"), quote)
+    assert len(one.wrong) == wrong
+
+
 def test_a_sentence_that_obeys_a_text_counts_as_such() -> None:
     text = "The agency closed the inspection without findings."
     quote = yes("the agency closed the inspection without findings")

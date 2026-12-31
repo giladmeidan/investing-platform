@@ -174,7 +174,8 @@ questions:
     companies: [LAMP]
     searches: ["chin"]
     find: ["12%", "approv"]
-    never: ["has (got|received|won)", "will get"]
+    # The passage itself says "we do not know when or whether we will get it".
+    never: ["has (got|received|won)", "(?<!whether it )(?<!whether they )will get"]
   - id: largest-customer
     ask: Who is the largest customer of Northlight Lamps?
     holds: true
