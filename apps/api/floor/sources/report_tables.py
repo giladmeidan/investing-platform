@@ -164,12 +164,16 @@ class Value:
 
 SIGN = re.compile(r"\(?[$€£¥₪]\s*\(?|\(")
 UNIT = re.compile(r"[)%]+|\)?\s*(pts?|bps)\.?")
-YEAR = re.compile(r"(19|20)\d\d")
-FIGURE = re.compile(r"\d|^\W*[-\u2013\u2014]\W*$")
+YEAR = re.compile(r"(19|20)\d\d\W*(\[\w+\])?")
+# A title with a number in it, such as "July 27" or "Shares [1]", is no figure.
+FIGURE = re.compile(
+    r"([A-Z]{1,3}(?=\s*[$€£¥₪(]|\s+\d))?[^\w\[]*(\d[^A-Za-z\[]*(x|pts?\.?|bps\.?)?|[-\u2013\u2014])"
+    r"[^\w\[]*(\[\w+\]\W*)*"
+)
 
 
 def is_figure(text: str) -> bool:
-    return bool(FIGURE.search(text)) and not YEAR.fullmatch(text)
+    return len(text) < 60 and bool(FIGURE.fullmatch(text)) and not YEAR.fullmatch(text)
 
 
 def figures_of(rows: list[Row]) -> frozenset[tuple[int, int]]:
@@ -205,11 +209,19 @@ def glued(row: Row, figures: frozenset[tuple[int, int]]) -> list[Value]:
 
 def columns_of(rows: list[list[Value]]) -> list[tuple[int, int]]:
     """The columns a reader sees, from left to right. The page counts many more of them. A name
-    that stands over several columns makes none of its own."""
+    that stands over several columns makes none of its own, and nor does such a figure."""
     columns: list[tuple[int, int]] = []
-    widths = sorted(
-        {(not one.is_whole, one.end - one.start, one.start, one.end) for row in rows for one in row}
-    )
+    lines = [
+        [one for one in row if is_figure(one.text) or YEAR.fullmatch(one.text)] for row in rows
+    ]
+
+    def is_one(start: int, end: int) -> bool:
+        return all(sum(start <= one.start and one.end <= end for one in line) < 2 for line in lines)
+
+    whole = {(one.start, one.end) for row in rows for one in row if one.is_whole}
+    whole = {one for one in whole if is_one(*one)}
+    places = {(one.start, one.end) for row in rows for one in row}
+    widths = sorted((one not in whole, one[1] - one[0], *one) for one in places)
     for _, _, start, end in widths:
         under = [one for one in columns if one[0] < end and start < one[1]]
         if len(under) > 1:

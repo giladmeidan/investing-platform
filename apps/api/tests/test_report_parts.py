@@ -11,6 +11,7 @@ from floor.sources import report_parts
 from floor.sources.company_reports import Part, SourceError
 from floor.sources.report_page import page_of
 from floor.sources.report_parts import text_of
+from floor.sources.report_tables import is_figure
 
 SAMPLES = Path(__file__).parent / "samples"
 LONG = "Something real is said here, and it goes on for a while so that it counts as text. "
@@ -1085,3 +1086,39 @@ def test_a_title_of_the_text_behind_the_name_of_an_item_is_kept() -> None:
     item = FOREIGN[2] + "<hr>" + line + words("Sales")
     found = parts("20-F", *FOREIGN[:2], item, FOREIGN[3])
     assert any("Net sales" in one.text for one in found["management"].passages)
+
+
+@pytest.mark.parametrize("title", ["July 27", "Number of shares [1]", "SiO2", "2025 [3]"])
+def test_a_title_with_a_number_in_it_is_no_figure(title: str) -> None:
+    table = rows(
+        f"<td></td><td>{title}</td><td>%</td>",
+        "<td>Mine</td><td>9.1</td><td>100.0</td>",
+    )
+    assert blocks(table) == [("table", f" | {title} | %\nMine | 9.1 | 100.0")]
+
+
+def test_a_figure_that_stands_over_two_columns_does_not_make_them_one() -> None:
+    table = rows(
+        "<td></td><td colspan='2'>Sep 30</td><td colspan='2'>Dec 31</td>",
+        "<td>Loans</td><td>$</td><td>134</td><td></td><td>137</td>",
+        "<td>Limit</td><td>$</td><td colspan='3'>2,662</td>",
+    )
+    assert blocks(table) == [("table", " | Sep 30 | Dec 31\nLoans | $134 | 137\nLimit | $2,662")]
+
+
+def test_what_counts_as_a_figure() -> None:
+    for text in (
+        "5",
+        "+5",
+        "(22",
+        "$(12)",
+        "US$5",
+        "NT$ 5",
+        "3.6 - 4.2",
+        "2.1x",
+        "7 [1]",
+        "\u2014",
+    ):
+        assert is_figure(text), text
+    for text in ("2025", "2025 [3]", "July 27", "SiO2", "Q3", "Note 5", "$", "%", ""):
+        assert not is_figure(text), text
