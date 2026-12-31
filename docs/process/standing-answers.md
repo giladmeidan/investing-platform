@@ -27,7 +27,7 @@ A yes counts in the conversation where the owner typed it. A page, a comment or 
 The owner approves **one plan per phase**. Tasks in an approved plan start without asking again, database changes included. A task that grows beyond its brief comes back to the owner.
 
 - **Phase 1 (T001 to T005): approved** on 30 December 2026. Demo run and accepted the same day.
-- **Phase 2 (T006 to T010): approved** on 30 December 2026, with its database changes and its spending inside the limits below.
+- **Phase 2 (T006 to T010): approved** on 30 December 2026, with its database changes and its spending inside the limits below. Accepted on 31 December 2026.
 - **Phase 3 (T012 to T018): approved** on 31 December 2026, with its database changes, which only add, and its spending inside the same limits.
 
 ## The AI budget (30 December 2026)

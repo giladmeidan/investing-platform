@@ -28,6 +28,7 @@ GUARDED_FOLDERS = (
     ".claude/",
     "docs/process/",
     # Code that chooses a figure, reads a source or runs an agent (docs/plan/retro-phase-1.md).
+    "apps/api/evals/",
     "apps/api/floor/agents/",
     "apps/api/floor/calculations/",
     "apps/api/floor/companies/",
@@ -72,7 +73,21 @@ GUARDED_PATTERN = re.compile(
 )
 
 # At the top they choose the tools of the gate. Those of an app only hold what the app needs.
-GUARDED_PATHS = {"package.json", "pyproject.toml"}
+GUARDED_PATHS = {
+    "package.json",
+    "pyproject.toml",
+    # They hold a limit, a mark or a protection (the security pass of phase 2).
+    "apps/api/floor/app.py",
+    "apps/api/floor/core/requests.py",
+    "apps/api/floor/core/settings.py",
+    "apps/api/floor/evals.py",
+    "apps/api/tests/test_evals.py",
+    "apps/api/tests/test_llm.py",
+    "apps/api/tests/ways_to_a_model.py",
+    "apps/web/lib/hosts.ts",
+    "apps/web/next.config.ts",
+    "apps/web/proxy.ts",
+}
 
 PRODUCT_PLAN = "docs/product/product_plan.md"
 MIGRATION = re.compile(r"(^|/)(migrations|alembic/versions)/.+\.(py|sql)$")

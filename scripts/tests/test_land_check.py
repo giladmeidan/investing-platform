@@ -262,6 +262,18 @@ def test_more_files_than_one_page(github: GitHub) -> None:
         "apps/api/floor/companies/price_page.py",
         "apps/api/floor/llm/ledger.py",
         "apps/api/floor/sources/sec_answers.py",
+        "apps/api/evals/baseline.json",
+        "apps/api/evals/checks.yaml",
+        "apps/api/floor/app.py",
+        "apps/api/floor/core/requests.py",
+        "apps/api/floor/core/settings.py",
+        "apps/api/floor/evals.py",
+        "apps/api/tests/test_evals.py",
+        "apps/api/tests/test_llm.py",
+        "apps/api/tests/ways_to_a_model.py",
+        "apps/web/lib/hosts.ts",
+        "apps/web/next.config.ts",
+        "apps/web/proxy.ts",
     ],
 )
 def test_guarded(github: GitHub, path: str) -> None:

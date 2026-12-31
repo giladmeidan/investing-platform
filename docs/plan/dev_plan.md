@@ -24,9 +24,9 @@ What we learned is in [the retro](retro-phase-1.md).
 5. With the network off, the app still opens and shows the last data with its date.
 6. A failing check stops a merge.
 
-## Phase 2: One true company file
+## Phase 2: One true company file: accepted 31 December 2026
 
-Approved 30 December 2026. The rules, the checked facts and the cost estimate are in [phase-2.md](phase-2.md).
+What we learned, and which criteria were not shown, is in [the retro](retro-phase-2.md). Approved 30 December 2026. The rules, the checked facts and the cost estimate are in [phase-2.md](phase-2.md).
 
 | Task | What the owner can try | Track |
 |---|---|---|
