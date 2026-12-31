@@ -19,6 +19,8 @@ export FLOOR_PRICES_INVENTED=true FLOOR_NEWS_INVENTED=true
 # Nor Anthropic: no key gets in, whatever .env holds, and the model is made up.
 export FLOOR_AI_INVENTED=true FLOOR_ANTHROPIC_API_KEY=
 export FLOOR_AI_MONTH_USD=7 FLOOR_AI_TEST_MONTH_USD=3 FLOOR_AI_ONE_RUN_USD=0.50
+# No daily run before a test turns it on, and nothing that comes back by itself.
+export FLOOR_DAILY_ON=false FLOOR_DAILY_HOUR_UTC=4 FLOOR_RESTART=no
 export FLOOR_STATUS_EVERY_MS=500 FLOOR_DATABASE_CONNECT_SECONDS=1 FLOOR_API_TIMEOUT_MS=8000
 export TEST_DATABASE_URL="postgresql+psycopg://floor:floor@127.0.0.1:$FLOOR_DB_PORT/floor"
 export TEST_WEB_URL="http://127.0.0.1:$FLOOR_WEB_PORT"

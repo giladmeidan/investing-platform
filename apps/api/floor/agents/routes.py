@@ -63,5 +63,5 @@ def write_file(
         return Started(started=False, why_not=why)
     number = company.id
     session.rollback()  # no transaction stays open meanwhile
-    started = runs.start(engine, settings, ask, number, go)
-    return Started(started=started, why_not=None if started else "It is being written already.")
+    busy = runs.start(engine, settings, ask, number, go)
+    return Started(started=busy is None, why_not=runs.SAID_OF_BUSY[busy] if busy else None)

@@ -53,3 +53,10 @@ def test_the_key_goes_to_the_api_only_and_never_into_the_tests_copy() -> None:
     assert key == "${FLOOR_ANTHROPIC_API_KEY:-}"  # empty unless the owner set it in .env
     stack = (ROOT / "scripts/test_stack.sh").read_text()
     assert "\nexport FLOOR_AI_INVENTED=true FLOOR_ANTHROPIC_API_KEY=\n" in stack
+
+
+def test_the_app_comes_back_by_itself_but_the_tests_copy_does_not() -> None:
+    services = COMPOSE["services"].values()
+    assert {service["restart"] for service in services} == {"${FLOOR_RESTART:-unless-stopped}"}
+    stack = (ROOT / "scripts/test_stack.sh").read_text()
+    assert re.search(r"^export FLOOR_DAILY_ON=false .*FLOOR_RESTART=no$", stack, re.MULTILINE)

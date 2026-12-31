@@ -1,4 +1,5 @@
 import { Activity } from "../../components/activity";
+import { Floor } from "../../components/floor";
 import { Retry } from "../../components/retry";
 import { Reading, Screen } from "../../components/screen";
 import { read } from "../../lib/api";
@@ -6,14 +7,18 @@ import { statusEveryMs } from "../../lib/settings";
 
 export const metadata = { title: "Floor activity" };
 
-export default async function Page() {
-  const activity = await read("/activity");
-  if (!activity.ok) {
+type Props = { searchParams: Promise<Record<string, string | string[] | undefined>> };
+
+export default async function Page({ searchParams }: Props) {
+  const { pressed } = await searchParams;
+  const [floor, activity] = await Promise.all([read("/floor"), read("/activity")]);
+  if (!floor.ok || !activity.ok) {
+    const failed = floor.ok ? activity : floor;
     return (
       <Screen title="Floor activity">
         <Reading>
           <p>
-            {activity.problem === "database"
+            {!failed.ok && failed.problem === "database"
               ? "The activity cannot be read, because the database is not answering."
               : "The activity cannot be read, because the app's API is not answering."}{" "}
             It will appear here by itself when that works again.
@@ -25,7 +30,11 @@ export default async function Page() {
   }
   return (
     <Screen title="Floor activity">
-      <Activity activity={activity.data} />
+      <Floor
+        floor={floor.data}
+        pressed={pressed === "failed" || pressed === "changed" ? pressed : undefined}
+      />
+      <Activity activity={activity.data} files={floor.data.files} />
     </Screen>
   );
 }

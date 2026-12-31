@@ -93,6 +93,21 @@ export function writeFile(ticker: string): Promise<Result<Answer<FilePath, "post
   return known(ask("POST", path, timeoutMs()));
 }
 
+/** Turns the daily runs on or off. */
+export function setAutomatic(
+  on: boolean,
+): Promise<Result<Answer<"/floor/automatic", "post">>> {
+  return known(ask("POST", `/floor/automatic?on=${on}`, timeoutMs()));
+}
+
+/** Has the missing files written. `highest` is the cost that stood beside the button. */
+export function writeFiles(
+  highest: string,
+): Promise<Result<Answer<"/floor/files", "post">>> {
+  const choice = new URLSearchParams({ highest });
+  return known(ask("POST", `/floor/files?${choice}`, timeoutMs()));
+}
+
 /**
  * Waits for the outside sources, so it may take much longer than reading. A problem with one
  * source never stops the others. False: the API never said how one of them went.

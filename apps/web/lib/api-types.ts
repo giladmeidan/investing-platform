@@ -250,6 +250,64 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/floor": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Floor Page
+     * @description The runs, and what comes next. Nothing here starts one.
+     */
+    get: operations["floor_page_floor_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/floor/automatic": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /** Set Automatic */
+    post: operations["set_automatic_floor_automatic_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/floor/files": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Write Files
+     * @description Has all files written that are missing or behind their reports. `highest` is the cost that
+     *     the owner saw beside the button: without it, or for more than it, nothing begins.
+     */
+    post: operations["write_files_floor_files_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health": {
     parameters: {
       query?: never;
@@ -287,10 +345,15 @@ export interface components {
       budgets: components["schemas"]["Budget"][];
       /** One Run Limit */
       one_run_limit: string;
-      /** Calls */
-      calls: components["schemas"]["Call"][];
-      /** Calls In All */
-      calls_in_all: number;
+      /** Runs */
+      runs: components["schemas"]["CallsOfRun"][];
+      /** Runs In All */
+      runs_in_all: number;
+    };
+    /** Asked */
+    Asked: {
+      /** Why Not */
+      why_not: string | null;
     };
     /** Budget */
     Budget: {
@@ -339,6 +402,42 @@ export interface components {
       output_tokens: number | null;
       /** Why */
       why: string | null;
+    };
+    /** CallsOf */
+    CallsOf: {
+      /** Run Id */
+      run_id: string;
+      /** Ticker */
+      ticker: string;
+    };
+    /**
+     * CallsOfRun
+     * @description The calls of one run: a company file, or a test.
+     */
+    CallsOfRun: {
+      /** Run Id */
+      run_id: string;
+      /**
+       * Purpose
+       * @enum {string}
+       */
+      purpose: "run" | "test";
+      /**
+       * First At
+       * Format: date-time
+       */
+      first_at: string;
+      /**
+       * Last At
+       * Format: date-time
+       */
+      last_at: string;
+      /** Cost */
+      cost: string;
+      /** Highest */
+      highest: boolean;
+      /** Calls */
+      calls: components["schemas"]["Call"][];
     };
     /**
      * Change
@@ -446,6 +545,23 @@ export interface components {
       /** Versions */
       versions: components["schemas"]["Version"][];
     };
+    /** FloorPage */
+    FloorPage: {
+      /** Automatic */
+      automatic: boolean;
+      /** Hour Utc */
+      hour_utc: number;
+      /** Next At */
+      next_at: string | null;
+      /** Due Now */
+      due_now: boolean;
+      offer: components["schemas"]["Offer"];
+      waits: components["schemas"]["Waits"] | null;
+      /** Runs */
+      runs: components["schemas"]["ShownRun"][];
+      /** Files */
+      files: components["schemas"]["CallsOf"][];
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -543,6 +659,24 @@ export interface components {
     NewsRefreshed: {
       /** Problem */
       problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
+    };
+    /**
+     * Offer
+     * @description What "Write the files" would do now.
+     */
+    Offer: {
+      /** Tickers */
+      tickers: string[];
+      /** Highest */
+      highest: string;
+      /** One File */
+      one_file: string;
+      /** Tries */
+      tries: number;
+      /** Left */
+      left: string;
+      /** Why Not */
+      why_not: string | null;
     };
     /** PassageSource */
     PassageSource: {
@@ -869,6 +1003,43 @@ export interface components {
       /** Url */
       url: string;
     };
+    /**
+     * ShownRun
+     * @description `interrupted`: the app stopped in the middle of it, and goes on with it in a moment.
+     */
+    ShownRun: {
+      /** Id */
+      id: number;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "daily" | "files";
+      /**
+       * State
+       * @enum {string}
+       */
+      state:
+        "waiting" | "running" | "interrupted" | "done" | "switched_off" | "overtaken";
+      /** Due At */
+      due_at: string | null;
+      /** Missed */
+      missed: number;
+      /** Started At */
+      started_at: string | null;
+      /** Ended At */
+      ended_at: string | null;
+      /** Cost */
+      cost: string;
+      /** New Reports */
+      new_reports: string[];
+      /** Written */
+      written: string[];
+      /** Failed */
+      failed: number;
+      /** Steps */
+      steps: components["schemas"]["ShownStep"][];
+    };
     /** ShownSection */
     ShownSection: {
       /**
@@ -892,6 +1063,29 @@ export interface components {
       sources: (
         components["schemas"]["PassageSource"] | components["schemas"]["FigureSource"]
       )[];
+    };
+    /** ShownStep */
+    ShownStep: {
+      /** Ticker */
+      ticker: string | null;
+      /**
+       * What
+       * @enum {string}
+       */
+      what: "dollar" | "reports" | "prices" | "news" | "file";
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "open" | "done" | "failed" | "put_off" | "dropped";
+      /** Said */
+      said: string;
+      /** Started At */
+      started_at: string | null;
+      /** Ended At */
+      ended_at: string | null;
+      /** Cost */
+      cost: string;
     };
     /** Started */
     Started: {
@@ -976,6 +1170,18 @@ export interface components {
        * Format: date-time
        */
       made_at: string;
+    };
+    /**
+     * Waits
+     * @description Files that wait for something that is not theirs.
+     */
+    Waits: {
+      /** Tickers */
+      tickers: string[];
+      /** Why */
+      why: string;
+      /** Until */
+      until: string | null;
     };
   };
   responses: never;
@@ -1598,6 +1804,115 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  floor_page_floor_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FloorPage"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  set_automatic_floor_automatic_post: {
+    parameters: {
+      query: {
+        on: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Asked"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  write_files_floor_files_post: {
+    parameters: {
+      query: {
+        highest: number | string;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Asked"];
         };
       };
       /** @description Validation Error */

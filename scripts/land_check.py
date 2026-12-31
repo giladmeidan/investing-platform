@@ -31,6 +31,7 @@ GUARDED_FOLDERS = (
     "apps/api/floor/agents/",
     "apps/api/floor/calculations/",
     "apps/api/floor/companies/",
+    "apps/api/floor/daily/",
     "apps/api/floor/llm/",
     "apps/api/floor/sources/",
 )

@@ -204,12 +204,9 @@ for (const width of [1280, 390]) {
     await expect(out.getByText(/changed nothing/)).toHaveCount(2);
 
     await page.goto("/activity");
-    await expect(
-      main
-        .getByRole("region", { name: "AI calls" })
-        .getByText(/fact checker/)
-        .first(),
-    ).toBeVisible();
+    const calls = main.getByRole("region", { name: "AI calls" });
+    await calls.getByText("Company file of AAPL").first().click();
+    await expect(calls.getByText(/fact checker/).first()).toBeVisible();
   });
 }
 
@@ -335,6 +332,10 @@ for (const width of [1280, 390]) {
     const spent = main.getByRole("region", { name: "AI spending" });
     await expect(spent.getByRole("row", { name: /^Testing/ })).toContainText("of $3.00");
     const calls = main.getByRole("region", { name: "AI calls" });
+    await calls
+      .getByText(/^Testing: ai-check/)
+      .first()
+      .click();
     await expect(calls.getByRole("row", { name: /ai-check/ }).first()).toContainText(
       /an invented model.*Answered.*\$0\.0000\d\d/,
     );
@@ -344,6 +345,65 @@ for (const width of [1280, 390]) {
     expect(wider, "the page is wider than the window").toBe(false);
   });
 }
+
+test("turn on the automatic runs, have the files written, and turn them off", async ({
+  page,
+}) => {
+  test.setTimeout(120_000);
+  const compose = (words: string) =>
+    execSync(`${process.env.TEST_COMPOSE} ${words}`, { stdio: "pipe" });
+  const fits = async () => {
+    for (const width of [390, 1280]) {
+      await page.setViewportSize({ width, height: 800 });
+      const wider = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(wider, `the page is wider than ${width}`).toBe(false);
+    }
+  };
+  await page.goto("/activity");
+  const main = page.getByRole("main");
+  const automatic = main.getByRole("switch", { name: "Automatic runs" });
+  const runs = main.getByRole("region", { name: "Runs", exact: true });
+  await expect(automatic).not.toBeChecked();
+  await expect(runs.getByText("Nothing ran yet.")).toBeVisible();
+
+  // It was due long ago, so it begins at once, and the page follows it by itself.
+  await automatic.focus();
+  await page.keyboard.press("Space");
+  await expect(automatic).toBeChecked();
+  await expect(main.getByText(/^Next run: \d/)).toBeVisible();
+  const daily = runs.locator("details").filter({ hasText: "Daily run" });
+  await expect(daily).toContainText(/, done/, { timeout: 60_000 });
+  await expect(daily).toContainText("$0");
+  await expect(daily.getByRole("row", { name: /^BEZQ\.TA/ })).toContainText(
+    /Prices: updated\s*News: updated/,
+  );
+  await expect(daily.getByRole("row", { name: /^KO/ })).toContainText(
+    "Company file: none yet, and none was asked for",
+  );
+  await fits();
+
+  const files = main.getByRole("region", { name: "Files to write" });
+  await expect(files.getByText(/^It costs \$\d\.\d\d at most$/)).toBeVisible();
+  await expect(files.getByText(/KO/)).toBeVisible();
+  await files.getByRole("button", { name: "Write the files" }).click();
+  const asked = runs.locator("details").filter({ hasText: "Files you asked for" });
+  await expect(asked).toContainText(/, done/, { timeout: 60_000 });
+  await expect(asked.getByText(/Files written: .*KO/)).toBeVisible();
+  await expect(files).toBeHidden();
+  await fits();
+
+  // Off stays off, also after a start of the app.
+  await automatic.click();
+  await expect(automatic).not.toBeChecked();
+  compose("restart --timeout 5 api");
+  compose("up --detach --wait api");
+  await page.reload();
+  await expect(automatic).not.toBeChecked();
+  await expect(main.getByText("Nothing runs by itself.")).toBeVisible();
+  await expect(runs.locator("details")).toHaveCount(2);
+});
 
 test("without the database the screens say so, and recover by themselves", async ({
   page,

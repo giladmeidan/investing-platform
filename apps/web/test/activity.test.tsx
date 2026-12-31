@@ -5,7 +5,8 @@ import { Activity } from "../components/activity";
 import { callCost, dollars, monthOf, spentOf } from "../lib/spending";
 
 type Data = Parameters<typeof Activity>[0]["activity"];
-type Call = Data["calls"][number];
+type RunCalls = Data["runs"][number];
+type Call = RunCalls["calls"][number];
 
 const call: Call = {
   id: 1,
@@ -21,6 +22,15 @@ const call: Call = {
   output_tokens: 34,
   why: null,
 };
+const runOf = (one: Call): RunCalls => ({
+  run_id: `r${one.id}`,
+  purpose: one.purpose,
+  first_at: one.asked_at,
+  last_at: one.asked_at,
+  cost: one.cost,
+  highest: one.highest,
+  calls: [one],
+});
 const shown = (activity: Partial<Data>) =>
   renderToStaticMarkup(
     <Activity
@@ -32,10 +42,11 @@ const shown = (activity: Partial<Data>) =>
           { purpose: "test", spent: "0.000052", limit: "3" },
         ],
         one_run_limit: "0.50",
-        calls: [],
-        calls_in_all: 0,
+        runs: [],
+        runs_in_all: 0,
         ...activity,
       }}
+      files={[{ run_id: "r2", ticker: "KO" }]}
     />,
   ).replace(/<[^>]+>/g, "");
 
@@ -89,24 +100,31 @@ test("a limit of 0 and a used up month say why no call is made", () => {
 });
 
 test("each call shows its cost, and whether that is the real one", () => {
-  const answered = shown({ calls: [call], calls_in_all: 80 });
-  expect(answered).toContain("the last 1 of 80");
+  const answered = shown({ runs: [runOf(call)], runs_in_all: 80 });
+  expect(answered).toContain("of the last 1 runs of 80");
   expect(answered).toContain("Answered1,200 in34 out$0.000052");
   expect(answered).not.toContain("the most it can be");
 
   const why = "The answer did not arrive. The call may have been paid for.";
   const unknown = shown({
-    calls: [
-      {
+    runs: [
+      runOf({
         ...call,
         state: "unknown",
         highest: true,
         input_tokens: null,
         output_tokens: null,
         why,
-      },
+      }),
     ],
   });
   expect(unknown).toContain(`Not known${why}not known`);
   expect(unknown).toContain("the most it can be, and counted so");
+  expect(unknown).toContain("1 call, $0.000052 at most, 1 without a usable answer");
+});
+
+test("the calls for a file stand under the company's name", () => {
+  const page = shown({ runs: [runOf({ ...call, id: 2, purpose: "run" }), runOf(call)] });
+  expect(page).toContain("Company file of KO");
+  expect(page).toContain("Testing: ai-check");
 });

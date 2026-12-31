@@ -38,22 +38,42 @@ class Call(BaseModel):
     why: str | None  # what went wrong, in words
 
 
+class CallsOfRun(BaseModel):
+    """The calls of one run: a company file, or a test."""
+
+    run_id: str
+    purpose: Purpose
+    first_at: datetime
+    last_at: datetime
+    cost: Decimal
+    highest: bool  # part of the cost is only the highest possible one
+    calls: list[Call]  # newest first
+
+
 class Activity(BaseModel):
     off: str | None  # why AI is off, in words; empty: it is on
     month: datetime  # when it began
     budgets: list[Budget]
     one_run_limit: Decimal
-    calls: list[Call]  # the last ones, newest first
-    calls_in_all: int
+    runs: list[CallsOfRun]  # the last ones, newest first
+    runs_in_all: int
 
 
 def activity_of(session: Session, settings: Settings, now: datetime) -> Activity:
     limits = limits_of(settings)
-    rows = session.scalars(
+    last = session.scalars(
+        select(AiCall.run_id)
+        .group_by(AiCall.run_id)
+        .order_by(func.max(AiCall.asked_at).desc(), func.max(AiCall.id).desc())
+        .limit(settings.ai_runs_shown)
+    ).all()
+    by_run: dict[str, list[Call]] = {run_id: [] for run_id in last}
+    for row in session.scalars(
         select(AiCall)
+        .where(AiCall.run_id.in_(last))
         .order_by(AiCall.asked_at.desc(), AiCall.id.desc())
-        .limit(settings.ai_calls_shown)
-    )
+    ):
+        by_run[row.run_id].append(call_of(row, settings, now))
     off = off_because(settings)
     return Activity(
         off=SAID[off] if off else None,
@@ -63,8 +83,20 @@ def activity_of(session: Session, settings: Settings, now: datetime) -> Activity
             for purpose, limit in limits.month.items()
         ],
         one_run_limit=limits.one_run,
-        calls=[call_of(row, settings, now) for row in rows],
-        calls_in_all=session.scalar(select(func.count(AiCall.id))) or 0,
+        runs=[calls_of_run(run_id, calls) for run_id, calls in by_run.items()],
+        runs_in_all=session.scalar(select(func.count(AiCall.run_id.distinct()))) or 0,
+    )
+
+
+def calls_of_run(run_id: str, calls: list[Call]) -> CallsOfRun:
+    return CallsOfRun(
+        run_id=run_id,
+        purpose=calls[0].purpose,
+        first_at=calls[-1].asked_at,
+        last_at=calls[0].asked_at,
+        cost=sum((call.cost for call in calls), Decimal(0)),
+        highest=any(call.highest for call in calls),
+        calls=calls,
     )
 
 

@@ -3,11 +3,14 @@
 #
 # Every published port must start with 127.0.0.1: there is no sign-in (ADR-005).
 # scripts/tests/test_compose.py guards this.
+# `restart`: after this computer was off, the app comes back together with Docker, for the daily
+# runs. Not after `make stop`.
 name: research-floor
 
 services:
   db:
     image: postgres:18-alpine@sha256:8b91ad9fee480dd9c050dd82285299bd6922db2a7cf19afb00fdb936ec561ce5
+    restart: ${FLOOR_RESTART:-unless-stopped}
     environment:
       POSTGRES_USER: floor
       POSTGRES_PASSWORD: floor # protects nothing: reachable from this computer only
@@ -26,6 +29,7 @@ services:
   api:
     image: research-floor-api # built here, never downloaded
     pull_policy: never
+    restart: ${FLOOR_RESTART:-unless-stopped}
     build:
       context: .
       dockerfile: apps/api/Dockerfile
@@ -48,6 +52,8 @@ services:
       AI_ONE_RUN_USD: ${FLOOR_AI_ONE_RUN_USD:-0.50}
       AI_TIMEOUT_SECONDS: ${FLOOR_AI_TIMEOUT_SECONDS:-300}
       AI_INVENTED: ${FLOOR_AI_INVENTED:-false} # only the tests set this
+      DAILY_HOUR_UTC: ${FLOOR_DAILY_HOUR_UTC:-4}
+      DAILY_ON: ${FLOOR_DAILY_ON:-true} # until the switch on Floor activity is used
     ports:
       - "127.0.0.1:${FLOOR_API_PORT:-8100}:8000"
     networks:
@@ -67,6 +73,7 @@ services:
   web:
     image: research-floor-web # built here, never downloaded
     pull_policy: never
+    restart: ${FLOOR_RESTART:-unless-stopped}
     build:
       context: .
       dockerfile: apps/web/Dockerfile

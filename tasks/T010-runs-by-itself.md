@@ -4,7 +4,7 @@ title: Open the Mac and see what was caught up, and what it cost
 phase: 2
 track: full
 depends: T009
-status: todo
+status: building
 branch: task/T010-runs-by-itself
 pr:
 done:

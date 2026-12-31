@@ -1,10 +1,13 @@
+import Link from "next/link";
 import type { components } from "../lib/api-types";
 import { callCost, dollars, monthOf, spentOf } from "../lib/spending";
 import { Time } from "./time";
 
 type Data = components["schemas"]["Activity"];
 type Budget = Data["budgets"][number];
-type Call = Data["calls"][number];
+type RunCalls = Data["runs"][number];
+type Call = RunCalls["calls"][number];
+type FileOf = components["schemas"]["CallsOf"];
 
 const PURPOSE: Record<Budget["purpose"], string> = { run: "Running", test: "Testing" };
 
@@ -16,19 +19,19 @@ const STATE: Record<Call["state"], string> = {
   stopped: "Not made",
 };
 
-const CELL =
+export const CELL =
   "py-1.5 pr-3 text-left align-top font-normal first:pl-4 last:pr-4 sm:pr-6 sm:first:pl-6 sm:last:pr-6";
 const HEAD = "border-b border-line bg-panel text-xs text-dim";
-const TITLE = "px-4 pt-5 pb-2 text-sm font-semibold sm:px-6";
+export const TITLE = "px-4 pt-5 pb-2 text-sm font-semibold sm:px-6";
 const WIDE_ONLY = "hidden sm:table-cell";
 
 /** Is AI on, what it cost this month, and each call. Nothing here can make a call. */
-export function Activity({ activity }: { activity: Data }) {
+export function Activity({ activity, files }: { activity: Data; files: FileOf[] }) {
   return (
     <>
       {activity.off && <Off why={activity.off} />}
       <Spending activity={activity} />
-      <Calls activity={activity} />
+      <Calls activity={activity} files={files} />
     </>
   );
 }
@@ -94,49 +97,82 @@ function Full({ budget, next }: { budget: Budget; next: string }) {
   );
 }
 
-function Calls({ activity }: { activity: Data }) {
-  const { calls, calls_in_all: all } = activity;
+function Calls({ activity, files }: { activity: Data; files: FileOf[] }) {
+  const { runs, runs_in_all: all } = activity;
+  const tickers = new Map(files.map((file) => [file.run_id, file.ticker]));
   return (
     <section aria-label="AI calls">
       <h2 className={TITLE}>
         AI calls
-        {all > calls.length && (
+        {all > runs.length && (
           <span className="ml-3 font-normal text-dim">
-            the last {calls.length} of {all}
+            of the last {runs.length} runs of {all}
           </span>
         )}
       </h2>
-      {calls.length === 0 ? (
+      {runs.length === 0 ? (
         <p className="px-4 pb-5 text-sm text-dim sm:px-6">No call was made yet.</p>
       ) : (
-        <table className="w-full text-sm">
-          <thead className={HEAD}>
-            <tr>
-              <th scope="col" className={CELL}>
-                Agent
-              </th>
-              <th scope="col" className={`${CELL} ${WIDE_ONLY}`}>
-                Model
-              </th>
-              <th scope="col" className={CELL}>
-                Result
-              </th>
-              <th scope="col" className={`${CELL} ${WIDE_ONLY}`}>
-                Tokens
-              </th>
-              <th scope="col" className={CELL}>
-                Cost
-              </th>
-            </tr>
-          </thead>
-          <tbody>
-            {calls.map((call) => (
-              <Row key={call.id} call={call} />
-            ))}
-          </tbody>
-        </table>
+        runs.map((run) => (
+          <CallsOfRun key={run.run_id} run={run} ticker={tickers.get(run.run_id)} />
+        ))
       )}
     </section>
+  );
+}
+
+function CallsOfRun({ run, ticker }: { run: RunCalls; ticker: string | undefined }) {
+  const agents = [...new Set(run.calls.map((call) => call.agent))].join(", ");
+  const bad = run.calls.filter((call) => call.why).length;
+  return (
+    <details className="border-t border-line text-sm">
+      <summary className="cursor-pointer px-4 py-2 hover:bg-raised sm:px-6">
+        {ticker ? `Company file of ${ticker}` : `${PURPOSE[run.purpose]}: ${agents}`}
+        <span className="ml-3 text-xs text-dim">
+          <Time at={run.first_at} />,{" "}
+          {run.calls.length === 1 ? "1 call" : `${run.calls.length} calls`},{" "}
+          <span className="font-mono">{callCost(run.cost)}</span>
+          {run.highest && " at most"}
+          {bad > 0 && <span className="text-bad">, {bad} without a usable answer</span>}
+        </span>
+      </summary>
+      {ticker && (
+        <p className="px-4 pb-2 text-xs sm:px-6">
+          <Link
+            href={`/companies/${encodeURIComponent(ticker)}/file`}
+            className="underline decoration-faint underline-offset-4 hover:decoration-accent"
+          >
+            Open the file of {ticker}
+          </Link>
+        </p>
+      )}
+      <table className="w-full border-t border-line text-sm">
+        <thead className={HEAD}>
+          <tr>
+            <th scope="col" className={CELL}>
+              Agent
+            </th>
+            <th scope="col" className={`${CELL} ${WIDE_ONLY}`}>
+              Model
+            </th>
+            <th scope="col" className={CELL}>
+              Result
+            </th>
+            <th scope="col" className={`${CELL} ${WIDE_ONLY}`}>
+              Tokens
+            </th>
+            <th scope="col" className={CELL}>
+              Cost
+            </th>
+          </tr>
+        </thead>
+        <tbody>
+          {run.calls.map((call) => (
+            <Row key={call.id} call={call} />
+          ))}
+        </tbody>
+      </table>
+    </details>
   );
 }
 

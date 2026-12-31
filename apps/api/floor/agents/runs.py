@@ -11,7 +11,7 @@ from typing import Literal, get_args
 
 from psycopg import Connection
 from psycopg.rows import DictRow
-from sqlalchemy import Engine, select, text
+from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from floor.agents.graph import Analyst, NothingLeft, PartEmpty, work
@@ -20,6 +20,7 @@ from floor.agents.models import FileRun
 from floor.agents.prompts import VERSION
 from floor.agents.saved import connect, saver
 from floor.companies.models import Company, ReportPart
+from floor.core import locks
 from floor.core.settings import Settings
 from floor.llm.ask import Asker, off_because
 from floor.llm.ledger import Run
@@ -28,7 +29,9 @@ from floor.llm.problems import Problem as AiProblem
 
 log = logging.getLogger("floor.agents")
 
-LOCK = 20_061_231  # with the company's id: whoever works on its file holds this
+# With a company's id: whoever works on its file holds this. With 0: whoever works on any file,
+# because one is written at a time.
+LOCK, ANY = 20_061_231, 0
 Problem = AiProblem | Literal["nothing_left", "part_empty", "fault"]
 WORDS: dict[str, str] = {
     **{str(name): said for name, said in SAID.items()},
@@ -40,6 +43,12 @@ WORDS: dict[str, str] = {
 FINAL = ("run_limit", "nothing_left", "part_empty", "cut_off")
 
 Start = Callable[[Callable[[], None]], None]
+Busy = Literal["this_one", "another"]
+SAID_OF_BUSY: dict[Busy, str] = {
+    "this_one": "It is being written already.",
+    "another": "Another company's file is being written, and one is written at a time. "
+    "Load this page again in a few minutes.",
+}
 
 
 def in_background(work: Callable[[], None]) -> None:
@@ -66,12 +75,14 @@ def why_not(session: Session, company: Company, settings: Settings) -> str | Non
 
 def is_running(session: Session, company_id: int) -> bool:
     """Asks the database who holds the lock. A run whose app has stopped holds none."""
-    held = text(
-        "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 2"
-        " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
-        " AND classid = :lock AND objid = :company"
-    )
-    return session.scalar(held, {"lock": LOCK, "company": company_id}) is not None
+    return locks.is_held(session, LOCK, company_id)
+
+
+def busy(session: Session, company_id: int) -> Busy | None:
+    # This one first: it holds both locks.
+    if is_running(session, company_id):
+        return "this_one"
+    return "another" if locks.is_held(session, LOCK, ANY) else None
 
 
 def last_run(session: Session, company_id: int) -> FileRun | None:
@@ -104,16 +115,18 @@ def start(
     asker: Asker,
     company_id: int,
     go: Start = in_background,
-) -> bool:
-    """False: somebody is working on this company's file already."""
+) -> Busy | None:
+    """None: it was started. Otherwise what is in the way."""
     connection = connect(engine)
     try:
-        locked = connection.execute(
-            "SELECT pg_try_advisory_lock(%s, %s) AS mine", (LOCK, company_id)
-        ).fetchone()
-        if not locked or not locked["mine"]:
+        in_the_way: Busy | None = None
+        if not locks.take(connection, LOCK, company_id):
+            in_the_way = "this_one"
+        elif not locks.take(connection, LOCK, ANY):
+            in_the_way = "another"
+        if in_the_way:
             connection.close()
-            return False
+            return in_the_way
         run_id = begin(engine, company_id)
     except BaseException:
         connection.close()
@@ -127,7 +140,7 @@ def start(
             connection.close()
 
     go(run)
-    return True
+    return None
 
 
 def begin(engine: Engine, company_id: int) -> str:

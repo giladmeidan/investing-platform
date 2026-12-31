@@ -1,0 +1,343 @@
+"""Does the runs, one at a time, step by step. Each step is noted when it ends, so a run that was
+stopped goes on with the first step that is open. One company's fault never stops the others.
+
+One thread of the API does this work. A lock in the database holds off a second one, such as the
+app from before an update.
+"""
+
+from __future__ import annotations
+
+import logging
+import time
+from collections.abc import Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from threading import Event, Thread
+from typing import Literal
+
+import psycopg
+from sqlalchemy import Engine, select
+from sqlalchemy.exc import InterfaceError, OperationalError
+from sqlalchemy.orm import Session
+
+from floor.agents import runs
+from floor.agents.material import texts_of
+from floor.agents.models import FileRun
+from floor.agents.routes import get_asker
+from floor.agents.saved import connect
+from floor.companies import news_reading, price_reading, reading, text_reading
+from floor.companies.models import Company
+from floor.companies.routes import get_company_reports, get_news, get_prices
+from floor.core import locks
+from floor.core.database import get_engine
+from floor.core.settings import Settings, get_settings
+from floor.daily.models import FloorRun, FloorStep
+from floor.daily.plan import (
+    is_automatic,
+    is_due,
+    last_due,
+    make_daily,
+    need_of,
+    tries,
+    was_asked_for,
+)
+from floor.llm.ask import Asker, off_because
+from floor.sources.company_reports import CompanyReports
+from floor.sources.news import News
+from floor.sources.prices import Prices
+
+log = logging.getLogger("floor.daily")
+
+LOCK = 20_061_232  # held by whoever does the runs
+AWAY = (OperationalError, InterfaceError, psycopg.OperationalError)  # the database
+SAME_FOR_ALL = ("refused", "no_contact", "text_refused", "text_no_contact")  # from the SEC
+# Not the fault of a company or its report, and nothing was paid. So it is no try, and the other
+# files would only meet the same.
+NOT_NOW = (
+    *("no_key", "bad_key", "key_refused", "month_limit", "console_limit", "no_credit"),
+    *("too_many", "unreachable"),
+)
+
+End = Literal["done", "failed", "put_off"]
+Ended = tuple[End, str]
+
+
+@dataclass
+class Floor:
+    """What the work needs. The tests bring their own."""
+
+    engine: Engine
+    settings: Settings
+    reports: CompanyReports
+    prices: Prices
+    news: News
+    asker: Callable[[], Asker | None]
+    now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
+    wait: Callable[[float], None] = time.sleep
+
+    def work(self) -> None:
+        """Does everything that is waiting or due, and comes back."""
+        connection = connect(self.engine)
+        try:
+            if not locks.take(connection, LOCK, 0):
+                return
+            while (run_id := self.next_run()) is not None:
+                self.go_through(run_id)
+        finally:
+            connection.close()  # and the lock goes with it
+
+    def next_run(self) -> int | None:
+        """An open run first, then a daily one if it is due."""
+        with Session(self.engine) as session, session.begin():
+            now, automatic = self.now(), is_automatic(session, self.settings)
+            opened = session.scalars(
+                select(FloorRun)
+                .where(FloorRun.ended_at.is_(None))
+                .order_by(FloorRun.started_at.nulls_last(), FloorRun.id)
+            ).all()
+            for run in opened:
+                if run.due_at is not None and not automatic:
+                    end_early(run, "switched_off", now)
+                elif run.due_at is not None and run.due_at < last_due(now, self.settings):
+                    # It stopped on an earlier day. The new run reads everything afresh, and a
+                    # file that was begun goes on after its last paid step.
+                    end_early(run, "overtaken", now)
+                else:
+                    run.started_at = run.started_at or now
+                    return run.id
+            session.flush()
+            if automatic and is_due(session, self.settings, now):
+                run = make_daily(session, self.settings, now)
+                run.started_at = now
+                return run.id
+        return None
+
+    def go_through(self, run_id: int) -> None:
+        self.read_all(run_id)
+        while (step := self.next_step(run_id, files=True)) is not None:
+            self.do(run_id, step, self.file)
+        with Session(self.engine) as session, session.begin():
+            run = session.get_one(FloorRun, run_id)
+            run.ended_at = run.ended_at or self.now()
+
+    def read_all(self, run_id: int) -> None:
+        """What did not answer is asked again after a while: a computer that just woke up may not
+        be connected yet."""
+        for last in [False] * (self.settings.daily_rounds - 1) + [True]:
+            after, left = 0, False
+            while (step := self.next_step(run_id, files=False, after=after)) is not None:
+                after = step
+                left = not self.do(run_id, step, self.read, last=last) or left
+            if not left:
+                return
+            self.wait(self.settings.daily_pause_seconds)
+
+    def next_step(self, run_id: int, files: bool, after: int = 0) -> int | None:
+        """None: nothing is left, or the owner turned the automatic runs off."""
+        with Session(self.engine) as session, session.begin():
+            run = session.get_one(FloorRun, run_id)
+            if run.ended_at is None and run.kind == "daily":
+                if not is_automatic(session, self.settings):
+                    end_early(run, "switched_off", self.now())
+            wanted = [
+                step.position
+                for step in run.steps
+                if step.state == "open" and (step.what == "file") == files and step.position > after
+            ]
+            return wanted[0] if wanted else None
+
+    def do(
+        self, run_id: int, position: int, how: Callable[[int, int], Ended], last: bool = True
+    ) -> bool:
+        """False: nobody answered, and the step stays open for another round."""
+        with Session(self.engine) as session, session.begin():
+            step = session.get_one(FloorStep, (run_id, position))
+            if step.company is not None and step.company.hidden_at is not None:
+                step.state, step.ended_at = "dropped", self.now()  # no longer on the list
+                return True
+            # What a file cost is counted from its first start, also when the app stopped since.
+            if step.what != "file" or step.started_at is None:
+                step.started_at = self.now()
+        try:
+            state, note = how(run_id, position)
+        except AWAY:
+            raise  # nothing can be noted now, so the step stays open
+        except Exception:
+            log.exception("a step failed", extra={"fields": {"run": run_id, "step": position}})
+            state, note = "failed", "fault"
+        if not last and note.endswith("unreachable"):
+            return False
+        with Session(self.engine) as session, session.begin():
+            step = session.get_one(FloorStep, (run_id, position))
+            step.state, step.note, step.ended_at = state, note, self.now()
+            fields = {"run": run_id, "step": position, "what": step.what, "note": note}
+        log.info("a step ended", extra={"fields": fields})
+        return True
+
+    # --- Reading, which is free
+
+    def read(self, run_id: int, position: int) -> Ended:
+        with Session(self.engine) as session:
+            step = session.get_one(FloorStep, (run_id, position))
+            company = step.company
+            if company is None:
+                source = self.prices
+                read = source.dollar
+                return of_reading(
+                    price_reading.refresh(
+                        *(session, price_reading.DOLLAR, source.source, read), self.settings
+                    )
+                )
+            if step.what == "prices":
+                ticker, prices = company.ticker, self.prices
+                return of_reading(
+                    price_reading.refresh(
+                        *(session, ticker, prices.source, lambda: prices.share(ticker)),
+                        self.settings,
+                    )
+                )
+            if step.what == "news":
+                return of_reading(news_reading.refresh(session, company, self.news))
+            if company.sec_id is None:  # the owner changed the list since the run was made
+                return "done", "none"
+            if already := earlier(session, run_id, "reports", SAME_FOR_ALL):
+                return "put_off", already
+            return self.read_reports(session, company)
+
+    def read_reports(self, session: Session, company: Company) -> Ended:
+        """The figures, and the text of a report that is new. As the Refresh button does."""
+        before = {one.report_id for one in texts_of(session, company)}
+        problem = reading.refresh(session, company, self.reports)
+        if problem in SAME_FOR_ALL:
+            return "failed", str(problem)
+        text_problem = text_reading.refresh(session, company, self.reports)
+        if problem or text_problem:
+            return "failed", problem or f"text_{text_problem}"
+        after = {one.report_id for one in texts_of(session, company)}
+        return "done", "new_report" if after - before else "nothing_new"
+
+    # --- Writing a file, which costs money
+
+    def file(self, run_id: int, position: int) -> Ended:
+        waited = 0.0
+        while True:
+            with Session(self.engine) as session, session.begin():
+                ended = self.without_writing(session, run_id, position)
+                if ended:
+                    return ended
+                company_id = session.get_one(FloorStep, (run_id, position)).company_id
+            ask = self.asker()
+            if ask is None or company_id is None:  # both were looked at above
+                return "put_off", "no_key"
+
+            def go(work: Callable[[], None], number: int = company_id) -> None:
+                with Session(self.engine) as session, session.begin():
+                    begun = runs.last_run(session, number)
+                    session.get_one(FloorStep, (run_id, position)).file_run_id = (
+                        begun.id if begun else None
+                    )
+                work()
+
+            if runs.start(self.engine, self.settings, ask, company_id, go) is None:
+                with Session(self.engine) as session:
+                    step = session.get_one(FloorStep, (run_id, position))
+                    return of_file(session.get_one(FileRun, step.file_run_id))
+            # The owner pressed the button of a company. Its end may even leave nothing to do.
+            if waited >= self.settings.daily_wait_minutes * 60:
+                return "put_off", "busy"
+            waited += self.settings.daily_check_seconds
+            self.wait(self.settings.daily_check_seconds)
+
+    def without_writing(self, session: Session, run_id: int, position: int) -> Ended | None:
+        """How the step ends when no model is to be asked. None: the file is to be written."""
+        step = session.get_one(FloorStep, (run_id, position))
+        company = step.company
+        if company is None or company.reports == "none":
+            return "done", "none"
+        begun = session.get(FileRun, step.file_run_id) if step.file_run_id else None
+        if begun and begun.ended_at:  # the app stopped before the end was noted here
+            return of_file(begun)
+        need = need_of(session, company)
+        if not need.is_one:
+            return "done", need.kind
+        run = session.get_one(FloorRun, run_id)
+        if (
+            need.kind == "no_file"
+            and run.kind == "daily"
+            and not was_asked_for(session, company.id)
+        ):
+            return "done", "no_file"
+        if tries(session, company.id, need.reports) >= self.settings.daily_tries:
+            return "done", "gave_up"
+        step.reports = need.reports
+        if problem := off_because(self.settings):
+            return "put_off", problem
+        if already := earlier(session, run_id, "file", NOT_NOW):
+            return "put_off", already
+        return None
+
+
+def of_reading(problem: str | None) -> Ended:
+    return ("failed", problem) if problem else ("done", "read")
+
+
+def of_file(run: FileRun) -> Ended:
+    if run.state == "done":
+        return "done", "written"
+    problem = run.problem or "fault"
+    return "put_off" if problem in NOT_NOW else "failed", problem
+
+
+def earlier(session: Session, run_id: int, what: str, notes: tuple[str, ...]) -> str | None:
+    """What an earlier step of this run met that this one would only meet again."""
+    return session.scalars(
+        select(FloorStep.note)
+        .where(FloorStep.run_id == run_id, FloorStep.what == what, FloorStep.note.in_(notes))
+        .limit(1)
+    ).first()
+
+
+def end_early(run: FloorRun, why: Literal["switched_off", "overtaken"], now: datetime) -> None:
+    run.why, run.ended_at = why, now
+    for step in run.steps:
+        if step.state == "open":
+            step.state, step.ended_at = "dropped", now
+
+
+# --- The thread
+
+nudged = Event()  # something changed, so look at once
+
+
+def floor() -> Floor:
+    engine, settings = get_engine(), get_settings()
+    return Floor(
+        engine,
+        settings,
+        get_company_reports(),
+        get_prices(),
+        get_news(),
+        lambda: get_asker(engine, settings),
+    )
+
+
+def keep_going(make: Callable[[], Floor], every_seconds: float, stop: Event) -> None:
+    """Looks every minute at the clock, never "in so many hours": while the computer sleeps, no
+    time passes for a program, and the clock jumps when it wakes."""
+    while not stop.is_set():
+        nudged.clear()
+        try:
+            make().work()
+        except AWAY:
+            log.warning("the runs wait: the database is not answering")
+        except Exception:
+            log.exception("the runs stopped, and are tried again")
+        nudged.wait(every_seconds)
+
+
+def in_background() -> Event:
+    """Set what it gives to end it. A step that is under way ends with the app."""
+    stop = Event()
+    every = get_settings().daily_check_seconds
+    Thread(target=keep_going, args=(floor, every, stop), name="floor", daemon=True).start()
+    return stop
