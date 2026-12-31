@@ -81,6 +81,7 @@ GUARDED_PATHS = {
     "apps/api/floor/core/requests.py",
     "apps/api/floor/core/settings.py",
     "apps/api/floor/evals.py",
+    "apps/api/tests/test_evals.py",
     "apps/api/tests/test_llm.py",
     "apps/api/tests/ways_to_a_model.py",
     "apps/web/lib/hosts.ts",
