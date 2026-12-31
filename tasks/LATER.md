@@ -16,6 +16,7 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **A page footer with the page number in its middle** stays in a report's text (seen at one utility, 71 times). When such lines disturb the analyst (T008).
 - **A title without its item number that is not bold, or not the item's usual title,** inside a part. The app cannot see that another item begins there. When a real report does so.
 - **Reports without any bold or capitals in their headings.** There a line that only names another item looks like a heading, and a part can end or begin at it. When a real report does so.
+- **Small flaws in the columns of tables,** seen in the 237 reports: 4 rows of one report have an amount one column too far left; signs other than $, €, £, ¥ and ₪ ("￦", "Rs.") stand in a cell of their own, and in three tables that moves the first year's figure one cell to the right of its title. When an agent reads a figure from a table wrongly (T008, T009).
 - **Raised figures and tables of one line:** `10` with a raised 6 reads as `10 [6]`, and a table of one line loses an empty column. When a real report's meaning suffers.
 - **Text that is hidden by other means than its own style or a simple rule,** such as a script, a picture laid over it, a colour like its ground, or a rarer form of rule (`calc()`, `polygon()`, `.a.b`, `.a > .b`). Such text is shown and could reach a model, as data only. When one is seen in a real report.
 - **Hiding stories about a namesake.** When one shows up on the owner's list; a later agent could also judge it.

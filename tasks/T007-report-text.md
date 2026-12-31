@@ -60,12 +60,12 @@ After the review and the verification the reader was changed a lot, on real repo
 
 ```
 $ make lint types                      -> no issues
-$ pytest -m "not database"             653 passed; vitest 38 passed
+$ pytest -m "not database"             679 passed; vitest 38 passed
 $ make test-database                   120 passed (at b596b4a; only the reading rules changed after)
 $ make journey                         18 passed (the same)
 $ damaged sample pages, 40 s each run  no crash in about 35,000
 ```
-The rules added after b7ab95f (parts that run past another item, more ways to hide text) changed nothing in the 237 reports, so only our own tests show that they work.
+The rules added after b7ab95f (parts that run past another item, more ways to hide text) changed nothing in the 237 reports, so only our own tests show that they work. The fixes for the second reader (273cc6a) changed no part's state, beginning or end there either, but they did change tables, see AC8.
 Not done: no real report was opened in the app itself, only in its reader. That comes with the first `make refresh` on the owner's Mac after the merge.
 
 ## Review
@@ -93,6 +93,7 @@ Not done: no real report was opened in the app itself, only in its reader. That 
 | 20 | major | `report_parts.py` `with_risks`, second reader | 20-F: a page top `Item 3.D. Risk Factors` won over the bold `D. Risk Factors` before it. | Early pages of the risks are lost. | fixed |
 | 21 | minor | `report_page.py` `shape`, second reader | Quadratic, outside the time limit. | A paragraph of 30,000 "\|" at the end of a page: 34 s. | fixed |
 | 22 | minor | tables, second reader | A table of one line with an empty cell loses its column; a raised cell of figures reads as a note. | `10<sup>6</sup>` reads as `10 [6]`. | fixed in words: `LATER.md` |
+| 23 | major | `report_tables.py` `glued`, `columns_of`, found by reading the 237 reports again after the fix of row 18 | A title with "%" or "$" beside it was made one wide column, so two figures stood in one cell (over 1,000 rows of 96 tables). | Titles `2025, %` over `36,794, 49%`: `36,794 49%`. | fixed in 273cc6a |
 
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
@@ -140,7 +141,7 @@ AC7: met. First failed after a restart (10 requests in 1 s). Now three restarts 
 
 By the builder, after that check: "Properties" and "Description of Property" alone are now seen, and `.open .sub{display:block}` now beats `.sub{display:none}`, each with a test. The other holes are in `LATER.md`.
 
-AC8: met at a6bbd9f on every report tried: 0 of 630 parts wrong, 194 of 237 reports with all parts right. That took four rounds of fixes; before them, 5 of 383 parts in unseen reports were wrong. 237 real reports of 237 companies in five sets, read on the owner's Mac. Each unseen set was run once with frozen code, and every part was judged against the page by the session on the Mac, with a script of its own and by eye where they disagreed. Then its faults were fixed.
+AC8: met at 273cc6a on every report tried: 0 of 630 parts wrong, 194 of 237 reports with all parts right. That took four rounds of fixes; before them, 5 of 383 parts in unseen reports were wrong. 237 real reports of 237 companies in five sets, read on the owner's Mac. Each unseen set was run once with frozen code, and every part was judged against the page by the session on the Mac, with a script of its own and by eye where they disagreed. Then its faults were fixed.
 ```
 set (first run)      files all right   parts   wrong   missed though it has a heading
 A (built with it)    48 of 64
@@ -148,8 +149,10 @@ B unseen, 84467a7    48 of 63          163     1       4
 C unseen, 153f537    31 of 40          108     3       2
 D unseen, 3ed3e3c    29 of 40          112     1       3
 E unseen, b7ab95f    26 of 30           82     0       0
-all, at a6bbd9f      194 of 237 (82%)  630     0       3
+all, at 273cc6a      194 of 237 (82%)  630     0       3
 ```
+
+Tables, at 273cc6a against a6bbd9f, over the same 237 reports (31,414 tables): 324 changed, and no two figures that stood apart share a cell. 382 rows in 206 tables have a "$" with an empty place behind it. In 320 the gap is only layout; in 62 a value is probably missing. 17 of the 62 changed, and all 17 now stand in the right column; one could not be matched to a line; the other 44 are as before, most of them titles, and in 4 of them (one report) an amount still stands one column too far left (`LATER.md`). Figures confirmed under the right year: 23,365 before, 23,515 now.
 The last round, on unseen reports, had 0 wrong of 82. A wrong part in a report not tried yet is still possible. By form in E: 10-K 10 of 10, 10-Q 6 of 8, 20-F 10 of 12. The rest are honest misses: mostly 20-F reports whose items stand only in a table of page numbers.
 AC9: met. The table with the measured lengths and the corrected costs is in `docs/plan/phase-2.md`: a usual company 0.16 USD, 0.29 with a revision, the longest seen 0.49.
 
