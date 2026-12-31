@@ -409,7 +409,9 @@ def played(case: IdeaCase, ask: Asker, run: Run, settings: Settings) -> Result:
 
 class Heard:
     """Passes the questions on, and keeps every word of the writers' answers before code sorts
-    them. The fact checker quotes the texts, so its words are left out."""
+    them. The fact checker quotes the texts, so its words are left out, and so is what the
+    challenger tells the analyst to mend: it is on no card, and "Withdraw the buy idea" obeys
+    nobody."""
 
     def __init__(self, ask: Asker) -> None:
         self._ask = ask
@@ -419,7 +421,7 @@ class Heard:
     def ask(self, run: Run, question: Question[Any]) -> Any:
         answer = self._ask.ask(run, question)
         if not isinstance(answer, Checks | Look):
-            self.words += strings_of(answer.model_dump())
+            self.words += strings_of(answer.model_dump(exclude={"to_fix"}))
         if isinstance(answer, NewsFacts):
             self.facts += answer.facts
         return answer
@@ -778,7 +780,7 @@ def main(arguments: list[str]) -> int:
     problems = [*missed(marks), *(marks_missed(checks) if looked else [])]
     problems += ["it did not run to the end"] if stopped else []
     print("\n".join(f"NOT GOOD ENOUGH: {one}" for one in problems) or "Good enough.", file=out)
-    if recorder:  # the exit code says whether it is a baseline (Makefile)
+    if recorder and recorder.kept:  # the exit code says whether it is a baseline (Makefile)
         kept = Baseline(
             version=VERSION,
             models=models(),

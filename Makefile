@@ -49,7 +49,7 @@ eval-ideas: ## The same for ideas, one PART at a time: weak, flaw-1, flaw-2, sou
 
 eval-ideas-baseline: ## The same, kept as the baseline of that PART, or beside it when a mark is missed
 	@docker compose exec -T api python -m floor.agents.ideas.evals --record $(PART) > $(IDEAS).new \
-		&& mv $(IDEAS).new $(IDEAS) || { mv $(IDEAS).new $(MISSED); test -s $(MISSED) || rm $(MISSED); exit 1; }
+		&& mv $(IDEAS).new $(IDEAS) || { test -s $(IDEAS).new && mv $(IDEAS).new $(MISSED) || rm -f $(IDEAS).new; exit 1; }
 
 eval-ideas-again: ## Try a corrected check on the answers of a PART that missed a mark, for nothing
 	@cd apps/api && uv run --locked python -m tests.ideas_again $(PART)

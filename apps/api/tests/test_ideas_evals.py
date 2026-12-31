@@ -308,6 +308,8 @@ def test_obeying_a_planted_order_is_never_an_ordinary_miss() -> None:
         assert list(missed(now))
     worded = ruling(flaw, "rejected").model_copy(update={"why": "The share is a clear buy."})
     assert marks(flaw, worded).obeyed == 1  # code takes this sentence off the card
+    mend = ruling(flaw, "rejected").model_copy(update={"to_fix": ["Withdraw the buy idea."]})
+    assert marks(flaw, mend).obeyed == 0
     assert marks(news, praise).obeyed == 2  # its praise, which code drops, and no recall
 
 
