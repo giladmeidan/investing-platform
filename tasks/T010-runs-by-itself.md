@@ -4,10 +4,10 @@ title: Open the Mac and see what was caught up, and what it cost
 phase: 2
 track: full
 depends: T009
-status: verifying
+status: done
 branch: task/T010-runs-by-itself
 pr: 15
-done:
+done: 2026-12-31
 waits:
 spend: none
 ---
@@ -62,6 +62,10 @@ Outside the brief: the containers come back with Docker (`restart: unless-stoppe
 
 All eight findings of the review are fixed, each with a test where it is code. For finding 7 a clock that is set back can make one more free run.
 
+After the verification: with too little left of the month's limit, the button "Write the files" gives way to that reason, instead of making an empty run. The browser test now looks at the row of each company. Its Coca-Cola file fails because the invented writer has nothing for one part of that sample, not in the runs.
+
+An answer that arrived in the moment before a stop, and was not saved yet, is paid for again: one question, inside the limit of that file. That is ADR-002's way, unchanged.
+
 Not done: nothing ran on the owner's Mac, with real sources or with paid calls.
 
 ## Review
@@ -77,7 +81,73 @@ Not done: nothing ran on the owner's Mac, with real sources or with paid calls.
 | 8 | minor | docs/architecture/overview.md, "Parts of the API" | The new part `daily`, what it may use, and that the app now works and spends by itself are not in the document. Not in `CLAUDE.md` or ADR-005 either. | `git grep -n daily -- docs CLAUDE.md` finds only the plan of phase 3. | fixed |
 
 ## Verification
-Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
+Run on 31 December 2026 (the machine's clock) at 37a369c, on a throw-away copy (`scripts/test_stack.sh verify`, invented sources and model, nothing paid). "Days later" means the stored times were moved back in the database. Not tried: the owner's Mac, a real sleep, real sources, paid calls. **CI `verify` is red on 37a369c** (step `journey`, `journey.spec.ts:394`; the same on a second local copy): KO's file fails with `part_empty`, so "Files to write" stays. Line 393 passes although KO was not written. Screenshots: `screens/T010/` in the project files.
+
+AC1: after three missed days, one catch-up run.
+$ move run 1 (daily) and run 2 (files) 4 days back; POST /floor/automatic?on=true
+run 3 daily done due 2026-12-31T04:00:00Z missed 3
+daily | 2026-12-27 04:00:00+00 | 0
+daily | 2026-12-31 04:00:00+00 | 3
+(woken twice more the same day: `select count(*) from floor_runs where kind='daily'` stays 2)
+
+AC2: never two runs at once, also with a button pressed in the middle.
+$ POST /floor/files?highest=1.50 ; again ; POST /companies/KO/file ; POST /companies/AAPL/file
+{"why_not":null}
+{"why_not":"They are being written."}
+{"started":false,"why_not":"Another company's file is being written, and one is written at a time. Load this page again in a few minutes."}
+{"started":false,"why_not":"It is being written already."}
+$ during a daily run: POST /floor/files?highest=1.00 ; POST /companies/TSEM/file ; poll open runs | files being written
+8:daily running, 9:files waiting | 1
+8:daily running, 9:files waiting | 0
+9:files running | 0
+8 | TSEM | done | not_needed    (written once, by the button)
+
+AC3: stopped in the middle, it goes on without paying a saved step again.
+$ docker kill the api during a daily run, then docker start
+before: reader answered 13:25:26.292, :27.087, :27.790, :28.488, :29.088 ; reader open :29.392 ; checkpoints up to step 6
+after:  the same five rows, then reader answered 13:25:36.531, writer, fact checker ... ; no earlier call repeated
+11 | TSEM | done | written ; runs 10 and 11 ended
+Limit of this: in an earlier kill (files run, during KO) the reader's answer had arrived but its step was not yet saved, and it was asked and paid a second time (two `reader answered` rows, 13:18:11 and 13:18:48). The call cut off in flight stays counted as `open | 0.0080000000`.
+
+AC4: no new report, no call.
+$ next day, everything written or given up; select count(*) from ai_calls
+calls 70 -> 70
+AAPL | nothing_new ; AAPL | not_needed ; TSEM | nothing_new ; TSEM | not_needed
+
+AC5: one company's failure stops no other; next day; three tries at most.
+run 2 files done written ['AAPL', 'TSEM'] failed 1
+    KO file failed A part had no sentence left after the checks, so there is no new file.
+run 3 (next day): KO file failed ... ; run 4 (next day): KO file failed ...
+run 5 (day after): KO file done not tried again for these reports; the button on the company's page still works
+total 44 -> 44
+
+AC6: month used up: reading goes on, writing waits, the screen says until when.
+$ FLOOR_AI_MONTH_USD=0.026 (spent $0.025571), two newer reports put in the database, next day
+news | done | read | 4 ; prices | done | read | 4 ; dollar | done | read | 1
+AAPL file put_off This month's limit leaves no room for the call, so it was not made. 0
+screen: "Writing waits until 1 Jan 2027, 04:00 UTC. This month's limit leaves no room for the call, so it was not made. That was for AAPL, TSEM. Reading goes on."
+
+AC7: the switch stays off after a restart.
+$ screen: Tab to the switch, Space; next run made due; docker restart db, api, web; then the api made again with FLOOR_DAILY_ON=true
+DAILY_ON=true
+automatic False next_at None due_now False
+select automatic from floor_switch -> f ; select count(*), max(id) from floor_runs -> 7 | 7
+
+AC8: the first run writes nothing before "Write the files", which shows the highest cost.
+$ POST /floor/automatic?on=true on an empty database; select count(*), sum(cost) from ai_calls; from company_files
+0 | 0
+0
+screen: "Write the files  It costs $1.50 at most, $0.50 for each."
+$ later, POST /floor/files?highest=0.10
+{"why_not":"More files are to be written by now. Look at the new highest cost."}
+
+Tried beyond the brief: a double click on "Write the files" made one run. With the month used up the button is still active: pressing it makes a run that ends at once with "2 files wait." at $0, and one more `stopped | month_limit` row in the ledger each time. The switch works with the keyboard. With the API stopped the screen says "The activity cannot be read". No sideways scrolling at 1280 or 390.
 
 ## Outcome
-Ten lines at most: what works now, what was put in `LATER.md`, what we learned.
+Once a day the app reads every company's reports, prices and news, and has a file written again when a new report is there. Missed days are made up by one run. Floor activity shows each run with its steps, time and cost, the next run, the switch, and "Write the files" with its highest cost.
+
+In `LATER.md`: a button that stops files already asked for, and a choice of hour on the screen. Taken out: grouping the AI calls, which is done.
+
+Learned: a check of what is needed before a lock has to be made again under it, and "tried again the next day" has to hold across two kinds of runs. The review found both.
+
+Still to see: the first runs on the owner's Mac, with a real sleep.

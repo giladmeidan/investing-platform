@@ -684,6 +684,15 @@ def test_without_money_reading_goes_on_and_files_wait_for_the_new_month(
         "why": words,
         "until": "2027-01-01T04:00:00Z",
     }
+    # The button would only make an empty run, unless the owner has raised the limit.
+    assert shown["offer"]["why_not"] is None
+    limit = world.settings
+    world.settings = limit.model_copy(update={"ai_month_usd": Decimal("0.05")})
+    few = page(with_files)["offer"]["why_not"]
+    assert few == "What is left of this month's limit is too little for them."
+    assert ask(with_files, "POST", "/floor/files?highest=1.00") == {"why_not": few}
+    world.settings = limit
+
     # Only the first of them asked the ledger, once a run.
     with Session(world.engine) as session:
         stopped = select(func.count(AiCall.id)).where(AiCall.state == "stopped")

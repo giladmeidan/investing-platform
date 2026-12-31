@@ -390,8 +390,15 @@ test("turn on the automatic runs, have the files written, and turn them off", as
   await files.getByRole("button", { name: "Write the files" }).click();
   const asked = runs.locator("details").filter({ hasText: "Files you asked for" });
   await expect(asked).toContainText(/UTC\s*done,/, { timeout: 60_000 });
-  await expect(asked.getByText(/Files written: .*KO/)).toBeVisible();
-  await expect(files).toBeHidden();
+  await expect(asked.getByRole("row", { name: /^TSEM/ })).toContainText(
+    /Company file: written/,
+  );
+  // The invented writer has nothing to say about one part of Coca-Cola's sample. That stops no
+  // other file, and it can be asked for again.
+  await expect(asked.getByRole("row", { name: /^KO/ })).toContainText(
+    /Company file: A part had no sentence left/,
+  );
+  await expect(files.getByText(/^1 company has no file.*: KO\.$/)).toBeVisible();
   await fits();
 
   // Off stays off, also after a start of the app.

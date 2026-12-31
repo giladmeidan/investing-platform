@@ -128,13 +128,14 @@ def floor_page_of(session: Session, settings: Settings, now: datetime) -> FloorP
     rows = session.scalars(
         select(FloorRun).order_by(FloorRun.id.desc()).limit(settings.daily_runs_shown)
     ).all()
+    waits = waits_of(session, settings, now, companies, automatic)
     return FloorPage(
         automatic=automatic,
         hour_utc=settings.daily_hour_utc,
         next_at=last_due(now, settings) + DAY if automatic else None,
         due_now=automatic and is_due(session, settings, now),
-        offer=offer_of(session, settings, now, companies),
-        waits=waits_of(session, settings, now, companies, automatic),
+        offer=offer_of(session, settings, now, companies, waits),
+        waits=waits,
         runs=[run_of(session, row, working) for row in rows],
         files=files_of(session, settings),
     )
@@ -219,7 +220,11 @@ def cost_of(session: Session, step: FloorStep) -> Decimal:
 
 
 def offer_of(
-    session: Session, settings: Settings, now: datetime, companies: list[Company]
+    session: Session,
+    settings: Settings,
+    now: datetime,
+    companies: list[Company],
+    waits: Waits | None,
 ) -> Offer:
     left = max(settings.ai_month_usd - spent_in_month(session, "run", now), Decimal(0))
     problem = off_because(settings)
@@ -231,6 +236,9 @@ def offer_of(
         why_not = "They are being written."
     elif left == 0:
         why_not = "This month's limit is used up."
+    elif waits and waits.until and left < settings.ai_one_run_usd:
+        # A run has already tried, and the owner has not raised the limit since.
+        why_not = "What is left of this month's limit is too little for them."
     return Offer(
         tickers=[one.ticker for one in companies],
         highest=highest_cost(companies, settings),

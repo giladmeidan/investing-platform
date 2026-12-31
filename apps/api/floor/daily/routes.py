@@ -13,8 +13,8 @@ from sqlalchemy.orm import Session
 from floor.core.database import get_session
 from floor.core.errors import ErrorAnswer
 from floor.core.settings import Settings, get_settings
-from floor.daily.page import FloorPage, floor_page_of, offer_of
-from floor.daily.plan import make_files, switch, to_write
+from floor.daily.page import FloorPage, floor_page_of, offer_of, waits_of
+from floor.daily.plan import is_automatic, make_files, switch, to_write
 from floor.daily.work import nudged
 
 router = APIRouter()
@@ -61,7 +61,8 @@ def write_files(
     """Has all files written that are missing or behind their reports. `highest` is the cost that
     the owner saw beside the button: without it, or for more than it, nothing begins."""
     companies = to_write(session, settings)
-    offer = offer_of(session, settings, now, companies)
+    waits = waits_of(session, settings, now, companies, is_automatic(session, settings))
+    offer = offer_of(session, settings, now, companies, waits)
     if offer.why_not or not offer.tickers:
         return Asked(why_not=offer.why_not or "There is no file to write.")
     if offer.highest > highest:
