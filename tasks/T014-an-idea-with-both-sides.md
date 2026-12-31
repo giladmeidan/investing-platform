@@ -4,9 +4,9 @@ title: Press "Look for an idea" and get a card with both sides, or "no idea here
 phase: 3
 track: full
 depends: T013
-status: todo
+status: review
 branch: task/T014-an-idea-with-both-sides
-pr:
+pr: 21
 done:
 waits:
 spend:
@@ -57,7 +57,23 @@ A challenger that agrees with everything, or rejects everything. Both are measur
 The largest task of the phase. If the planner finds it too large, "collect and the case" may be built first, but no card is shown before the challenger exists.
 
 ## Build log
-Written by `builder`, 30 lines at most: what was built, choices, differences from the brief, commands and results, what is not done.
+Built in `floor/agents/ideas` (its own questions, version and evaluation), migration 0014, the Ideas screen, the card, and the button on a company's page.
+
+Choices:
+- A point is facts with sources plus one view without a number. A view goes to a second, cheap question: does it add a fact, or give an order?
+- Sentences about the price are written by code; a model only names them.
+- "Rejected" is final at once. Only doubts, or a test that code refused, lead to the one revision. A revision may not change the time frame, because the case against was written for the first one.
+- Code lowers a verdict (a point fails, got no answer or lost its facts) and never lifts it.
+- A rejected idea that also lost all facts of a side has no card, and the company rests all the same.
+- Of a report's announcements the newest 12 are read; the card names what was not.
+
+Different from the brief: a "wrong if" is always "below a value". "Above" cannot prove an idea to buy wrong with our measures (`LATER.md`).
+
+Changed outside the package: `question_for_checker` takes names for announcements (its words for company files are the same, the baseline of T009 still holds), `Sources` of the file page is its own component, Floor activity names the runs of ideas.
+
+Evaluation: 40 invented cases (11 weak points, 10 flaws at the root, 10 sound, 4 revisions, 4 for the analyst, 1 for the reader) and 47 sentences for the fact checker, in 7 runs of less than 0.50 USD.
+
+Not done: the paid runs, so seven baselines are missing and the gate is red; AC9.
 
 ## Review
 | # | Severity | Where | What is wrong | How to see it fail | Status |
