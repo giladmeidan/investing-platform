@@ -147,12 +147,14 @@ class Floor:
         news, piece = pieces_of(plan)[at]
         answer = self._asker.ask(self._run, question_for_news(plan, news, piece, held))
         shown = places_of([f"{news.letter}{one}" for one in news.pieces[piece]], held.given)
+        found = [(one, problem_with(one.text, one.passages, shown, {})) for one in answer.facts]
         kept = [
             GivenFact(text=one.text, passages=one.passages).model_dump()
-            for one in answer.facts
-            if not problem_with(one.text, one.passages, shown, {})
+            for one, problem in found
+            if not problem
         ]
-        self._say("facts of an announcement", kept=len(kept), of=len(answer.facts))
+        why = ", ".join(sorted(problem for _, problem in found if problem))
+        self._say("facts of an announcement", kept=len(kept), of=len(found), refused=why)
         if at + 1 == len(pieces_of(plan)):
             self._note("writing")
         return {"read": at + 1, "news": kept}

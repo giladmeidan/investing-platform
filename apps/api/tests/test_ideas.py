@@ -21,17 +21,21 @@ from floor.agents.ideas.checking import (
     view_problem,
     views_to_judge,
 )
+from floor.agents.ideas.material import Held, given_to_all, names_of
+from floor.agents.ideas.prompts import material_lines
 from floor.agents.ideas.prompts import test_words as words_of
 from floor.agents.ideas.shapes import (
     Answer,
     Case,
     Event,
+    GivenFact,
     IdeaPlan,
     Known,
     KnownValue,
     LoggedPrice,
     Look,
     Looked,
+    NewsUsed,
     Point,
     Ruling,
     Statement,
@@ -418,3 +422,24 @@ def test_our_sentence_on_the_price_is_no_fact_for_a_side() -> None:
     assert lost_points(items, lost)
     with pytest.raises(NothingLeft):
         must_stand(items, lost, "long")
+
+
+def test_the_marks_and_the_tables_count_for_the_room() -> None:
+    """A report cut into short lines once cost more for its marks than for its words, so that a
+    run had no money left for the revision."""
+    lines = {f"B{at}": Given(1, at, "text", Place("Its sales rose again.")) for at in range(900)}
+    tables = {f"C{at}": Given(1, at, "table", Place("12 34 56 " * 30, True)) for at in range(90)}
+    used = [
+        NewsUsed(letter=one, announcement_id=1, name="form 6-K", numbers=[], pieces=[[0]])
+        for one in "BC"
+    ]
+    facts = [GivenFact(text="A table.", passages=[name]) for name in tables]
+    plan = PLAN.model_copy(update={"news": used, "facts": facts})
+    news = [GivenFact(text="A line.", passages=[name]) for name in lines]
+    held = Held(lines | tables, {"B": 1})
+    shown = given_to_all(plan, news, held, 10_000)
+    assert {name[0] for name in shown} == {"B", "C"}  # neither keeps the other out
+    without = material_lines(plan, news, [], held.given, names_of(plan))
+    whole = material_lines(plan, news, shown, held.given, names_of(plan))
+    # A table counts twice, so less than the room is really sent.
+    assert 5_000 < sum(map(len, whole)) - sum(map(len, without)) <= 10_000

@@ -11,6 +11,7 @@ from collections.abc import Mapping, Sequence
 from dataclasses import dataclass
 from datetime import date, timedelta
 from decimal import Decimal
+from itertools import zip_longest
 
 from sqlalchemy import select
 from sqlalchemy.orm import Session
@@ -40,7 +41,7 @@ from floor.agents.material import (
 )
 from floor.agents.models import CompanyFile
 from floor.agents.numbers import Place
-from floor.agents.prompts import named
+from floor.agents.prompts import lines_of, named
 from floor.companies.announcement_page import state_of
 from floor.companies.models import (
     Announcement,
@@ -296,18 +297,27 @@ def names_of(plan: IdeaPlan) -> dict[str, str]:
 
 def given_to_all(plan: IdeaPlan, news: Sequence[GivenFact], held: Held, most: int) -> list[str]:
     """The names of the passages that the analyst and the challenger read in full: the short
-    announcements, and then those behind the facts, as long as there is room."""
-    names = [
+    announcements, and then those behind the facts, as long as there is room. A fact of the file
+    and one of the announcements take turns, so that neither keeps the other out."""
+    short = [
         f"{one.letter}{number}" for one in plan.news if not one.pieces for number in one.numbers
     ]
-    names += [name for one in [*news, *plan.facts] for name in one.passages]
-    chosen, size = [], 0
-    for name in dict.fromkeys(names):
-        text = held.given[name].place.text
-        if size + len(text) <= most and not TO_A_MACHINE.search(text):
+    turns = [one for pair in zip_longest(plan.facts, news) for one in pair if one]
+    marks, chosen, size = names_of(plan), [], 0
+    for name in dict.fromkeys([*short, *(name for one in turns for name in one.passages)]):
+        place = held.given[name].place
+        length = as_sent(place, f'id="{name}" from="{marks[name[0]]}"')
+        if size + length <= most and not TO_A_MACHINE.search(place.text):
             chosen.append(name)
-            size += len(text)
+            size += length
     return chosen
+
+
+def as_sent(place: Place, mark: str) -> int:
+    """How long a passage is for a model, with the marks around it. They can be longer than a
+    short passage itself, and the numbers of a table take about twice the tokens of words."""
+    length = sum(len(line) for line in lines_of(place, mark))
+    return 2 * length if place.is_table else length
 
 
 # --- Our own numbers

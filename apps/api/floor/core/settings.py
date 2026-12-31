@@ -128,8 +128,10 @@ class Settings(BaseSettings):
     # than this is made into facts first.
     idea_announcements: int = Field(default=12, ge=0, le=21)
     idea_news_characters: int = Field(default=6_000, gt=0)
-    # The analyst and the challenger read so many characters of passages, about 10,000 tokens.
-    idea_characters: int = Field(default=40_000, gt=0)
+    # The analyst and the challenger read so many characters of passages, about 8,000 tokens. The
+    # marks around a passage count, and a table counts twice. With more, a revision does not fit
+    # into the limit of one run.
+    idea_characters: int = Field(default=30_000, gt=0)
     # A "wrong if" has so many days at least, and lies at most so many percent below the newest
     # value, and at most so many widths of the company's own past below that past.
     idea_test_least_days: int = Field(default=7, gt=0)
