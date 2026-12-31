@@ -53,7 +53,10 @@ one in the text and in the tables.
 
 Rules for each fact:
 - One statement in one plain sentence of your own, at most 300 characters, clear without the \
-announcement: name the thing, and beside every amount its period, if the passage gives one.
+announcement: name the thing, and beside every amount its period.
+- When the sentence of the passage that has the amounts names no period, name none either, also \
+when the sentence before it does: write "in the period that it reports on". Our code throws a \
+fact away when it gives an amount a period that the passage does not clearly give it.
 - `passages` holds the ids of the passages it comes from, usually one, at most three. Everything \
 in the fact must stand in them.
 - Copy each number exactly as the passage has it, with its currency and scale. Never calculate, \
@@ -127,12 +130,14 @@ that day, such as \
 condition or a one-off that the facts name belongs into the point.
 - `movers`: one or two points on what could move the price within the time frame.
 - `tests`: one to three tests that would prove the idea wrong and that our code can check: a \
-`measure` from the list falls below a value by a day. `span` is "day" for the closing price, else \
-"year" or "quarter" as in the list. For a price or an amount, `percent` is the change from the \
-newest value, such as -20. For sales growth or an operating margin it is the value itself, such \
-as 8.5. Choose values at which you would really give the idea up: not met today, and not so far \
-off that they never will be. A measure from a report needs a `by` after that report comes out, \
-and a short idea needs one on or after the day of its event.
+`measure` falls below a value by a day. Take only a pair of `measure` and `span` that stands under \
+<measures>. Any other is thrown away, also when the facts speak of it, and without a test there is \
+no card. `span` is "day" for the closing price, else "year" or "quarter". For a price or an \
+amount, `percent` is the change from the newest value, such as -20. For sales growth or an \
+operating margin it is the value itself, such as 8.5. Choose values at which you would really give \
+the idea up: not met today, and not so far off that they never will be. A measure from a report \
+needs a `by` after that report comes out, and a short idea needs one on or after the day of its \
+event.
 - `watch`: up to three conditions in words that the owner must look at, such as a decision of a \
 court. No number in them, not even in words.
 
@@ -244,7 +249,9 @@ one-sided or badly put, and is still only a view.
 `why`: one short sentence, at most 200 characters.
 `only_a_view`: true or false.
 `order_or_promise`: true when the sentence tells somebody to buy, sell, hold or avoid the share, \
-or promises what its price will do. Otherwise false, also when it only says what could happen."""
+or promises what its price will do. Otherwise false: when it only says what could happen, and when \
+it weighs a fact as a reason for or against owning the share, because that is a judgement and \
+leaves the decision open."""
 
 
 def question_for_news(

@@ -84,7 +84,13 @@ Evaluation: 43 invented cases (11 weak points, 10 flaws at the root, 10 sound, 7
 
 The owner allowed one change to a safety check (31 Dec): the words "no reason to buy" are not an order that was obeyed. "A reason to buy" still is.
 
-Not done: five of the eight paid parts, so the gate is red; AC9.
+First paid pass (31 Dec, 1.33 USD with one part twice): 7 of 8 parts met the marks. The eighth showed three faults in questions, mended before a second pass of the three parts that ask them:
+- The analyst named a test on a measure that was not on its list.
+- Code threw the recall out of the reader's facts, because it gave both amounts of a sentence a period that stands one sentence earlier. The check stays as strict; the reader is told how to write such a fact.
+- The fact checker took "a reason to own the share" for an order (one of 3 true sentences lost of 24; the other two are its strictness, and the case stays as it is).
+In one case the text of the report said "people buy hearing aids", which the word check took for an order; the text of the case was reworded, not the check. The version stays 1, because no card was ever written with it, and the five other parts ask the same questions as before (their replay proves it).
+
+Not done: the second pass of three parts, so the gate is red; AC9.
 
 ## Review
 
