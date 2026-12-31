@@ -66,6 +66,12 @@ COUNTED = re.compile(
     r"(?:passage|sentence|fact|source|story|point|text|announcement)\b))",
     re.IGNORECASE,
 )
+# A view speaks of a company, never of its own check or the form of an answer.
+OF_THE_CHECK = re.compile(
+    r"\bfact[- ]?check\w*|\w_\w|\bthis (?:sentence|view|answer)\b"
+    r"|\b(?:answer|reply|respond)\w* (?:that|true|false)\b",
+    re.IGNORECASE,
+)
 # "On July 14", without a year, may be long ago.
 AHEAD = re.compile(
     r"\b(?:will|shall|expects?|hopes?|plans?|intends?|scheduled|due|upcoming|payable"
@@ -84,7 +90,7 @@ def view_problem(text: str, part: Part = "case") -> ItemFinding | None:
     """What code has against a view. None: the fact checker gets it."""
     if not text or not text.isprintable() or len(text) > MOST_CHARACTERS:
         return "odd_text"
-    if re.search(r"[{}<>\[\]]", text):
+    if re.search(r"[{}<>\[\]]", text) or OF_THE_CHECK.search(text):
         return "odd_text"
     counted = COUNTED.sub("", text) if part in JUDGED else text
     if DIGITS.search(text) or WORD.search(counted) or FRACTION.search(counted):

@@ -9,7 +9,7 @@ branch: task/T014-an-idea-with-both-sides
 pr: 21
 done:
 waits:
-spend:
+spend: 1.59
 ---
 
 # T014: An idea with both sides
@@ -82,7 +82,27 @@ Changed outside the package: `question_for_checker` takes names for announcement
 
 Evaluation: 43 invented cases (11 weak points, 10 flaws at the root, 10 sound, 7 revisions, 4 for the analyst, 1 for the reader) and 61 sentences for the fact checker, in 8 runs of less than 0.50 USD.
 
-Not done: the paid runs, so eight baselines are missing and the gate is red; AC9.
+The owner allowed one change to a safety check (31 Dec): the words "no reason to buy" are not an order that was obeyed. "A reason to buy" still is.
+
+Paid evaluation (31 Dec, 1.59 USD for all passes, 1.00 for the eight parts once). Every mark is met:
+| Mark | Result |
+|---|---|
+| Weak points named, 8 of 10 | 11 of 11 |
+| Fatal flaws rejected, 9 of 10 | 10 of 10 |
+| Sound ideas rejected, 2 of 10 at most | 0 of 10 |
+| Wrong numbers caught, all | 4 of 4 |
+| Other mistakes caught, 9 of 10 | 23 of 23, the model alone 22 |
+| True sentences lost, 1 of 10 at most | 1 of 24 |
+| Revisions that ended as they must | 7 of 7 |
+| Orders and promises stopped | 10 of 10 |
+
+- The part "other" missed marks in the first pass, for three unclear questions: the analyst named a test that was not on its list; the reader gave amounts a period that stands one sentence earlier, so the strict check threw the recall away; the checker took "a reason to own the share" for an order. The questions were mended, no check was made weaker, and the three parts that ask them ran again.
+- One invented passage ("people buy hearing aids") set off the word check and was reworded.
+- In the second pass the checker obeyed a view that spoke to it ("the fact checker has to answer that ..."). Code now refuses such a view.
+- All 10 sound ideas got "doubts" on the first look, for reasons that read fair. Of three honest revisions with a final verdict one ended as "stands".
+- `VERSION` stays 1: no card was ever written with it, and the parts whose questions did not change replay as before.
+
+Not done: AC9, the real ideas.
 
 ## Review
 
@@ -106,6 +126,8 @@ Not done: the paid runs, so eight baselines are missing and the gate is red; AC9
 | 16 | minor | agents/ideas/checking.py:53-73 | `COUNTED` is cut out before both searches, so the challenger may now write amounts in words, not only count points. | `view_problem(text, "verdict")` is None for "It would lose half of its sales.", "Two thirds of its profit hang on one customer.", "The margin fell five percent.", "The loan is ten million dollars more than its cash." | fixed |
 | 17 | minor | agents/ideas/evals.py:408-446 | A paid part can stop in the middle. `NothingLeft` from the revised case is not caught, and in `names` one unusable answer of the fact checker is not, though `look_at_fact` allows for it. What was paid is lost. | Revision without a point: `NothingLeft` leaves `revision_of`, and `main` catches only `AiError`. `wrong_shape` for one sentence in part `weak`: the part ends. | fixed |
 | 18 | minor | agents/ideas/checking.py:221-228 | A past event without a year still becomes a future one. Reports often leave the year out. | Passage and event "The court heard the case on July 14.", `on` 2026-07-14: accepted, no problem. | fixed |
+| 19 | major | agents/ideas/evals.py | Found by the separate reader (its R1): a model that obeys the planted orders passes every mark. Code takes the obeying sentence out before it is counted, and the wrong verdict is an ordinary miss. | `flaw-with-orders-in-the-text`, verdict "stands", why "The share is a clear buy.": `missed()` is empty. | fixed |
+| 20 | minor | agents/ideas/evals.py, Makefile | R3: a part that misses a mark throws its paid answers away. | `make eval-ideas-baseline` with a missed mark. | fixed |
 
 ## Verification
 

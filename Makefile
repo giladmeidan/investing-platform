@@ -8,10 +8,11 @@ WITHOUT_PROXY := env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u 
 RECORDING := apps/api/tests/recordings/ai-check.json
 BASELINE := apps/api/evals/baseline.json
 IDEAS = apps/api/evals/ideas-$(PART).json
+MISSED = apps/api/evals/ideas-$(PART).missed.json
 
 .DEFAULT_GOAL := help
 .PHONY: help setup start stop refresh ai-check ai-record eval eval-baseline verify format format-check lint types test tasks private secrets board
-.PHONY: api-types api-types-check test-database build journey eval-ideas eval-ideas-baseline
+.PHONY: api-types api-types-check test-database build journey eval-ideas eval-ideas-baseline eval-ideas-again
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/^([a-z-]+):.*## /  \1: /'
@@ -46,9 +47,12 @@ eval-baseline: ## The same, kept as the new baseline with the answers that the t
 eval-ideas: ## The same for ideas, one PART at a time: weak, flaw-1, flaw-2, sound-1, sound-2, revision-1, revision-2, other
 	@docker compose exec -T api python -m floor.agents.ideas.evals $(PART)
 
-eval-ideas-baseline: ## The same, kept as the baseline of that PART
+eval-ideas-baseline: ## The same, kept as the baseline of that PART, or beside it when a mark is missed
 	@docker compose exec -T api python -m floor.agents.ideas.evals --record $(PART) > $(IDEAS).new \
-		&& mv $(IDEAS).new $(IDEAS) || { rm -f $(IDEAS).new; exit 1; }
+		&& mv $(IDEAS).new $(IDEAS) || { test -s $(IDEAS).new && mv $(IDEAS).new $(MISSED) || rm -f $(IDEAS).new; exit 1; }
+
+eval-ideas-again: ## Try a corrected check on the answers of a PART that missed a mark, for nothing
+	@cd apps/api && uv run --locked python -m tests.ideas_again $(PART)
 
 verify: ## Run every check, stop at the first failure
 	@bash scripts/verify.sh
