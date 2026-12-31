@@ -227,6 +227,13 @@ def test_an_old_profit_says_nothing_about_today(world: World) -> None:
     assert (page["today"]["years"], page["today"]["why"]) == (None, "old_profit")
 
 
+def test_a_last_price_from_before_the_year_ended_is_not_todays(world: World) -> None:
+    world.reports.figures = (figure(2024, "5"), figure(2025, "8"))
+    world.prices.shares["AAPL"] = history((date(2024, 12, 30), "50"), (date(2025, 6, 2), "60"))
+    today = world.page()["today"]
+    assert (today["years"], today["why"]) == (None, "no_price")
+
+
 @pytest.mark.parametrize(
     ("currency", "profit", "now", "last"),
     [("USD", "2", 25, 20), ("ILS", "8", 25, 15)],

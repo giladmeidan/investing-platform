@@ -169,6 +169,8 @@ def valuation_page_of(
     now = divided(material, label, end, values, prices[-1].day, today, settings)
     if now.price and (now.price.day - end).days > settings.profit_old_days:
         now.years, now.why = None, "old_profit"
+    if now.price and now.price.day < end:
+        now.years, now.why = None, "no_price"
     numbers = [one.years for one in past if one.years is not None]
     enough = len(numbers) > 1
     oldest = min(one.year_end for one in past if one.year_end)

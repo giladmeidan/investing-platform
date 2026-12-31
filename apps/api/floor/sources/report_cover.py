@@ -8,32 +8,38 @@ What is not marked is not there. Pure: no network, no database.
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from decimal import Decimal, InvalidOperation
 from html import unescape
 from typing import Literal
 
 from floor.sources.company_reports import Cover, Security
 
-# A marked word or number. The lengths keep an odd page from taking long.
-MARKED = re.compile(
-    r"<ix:non(?:numeric|fraction)\s([^<>]{0,2000}?\bdei:"
-    r"(TradingSymbol|Security12bTitle|EntityCommonStockSharesOutstanding)\b[^<>]{0,2000})>"
-    r"(.{0,3000}?)</ix:non(?:numeric|fraction)\s*>",
-    re.IGNORECASE | re.DOTALL,
+# The beginning or the end of a marked word or number. One can stand inside another.
+MARK = re.compile(r"<(/?)ix:non(?:numeric|fraction)\b([^<>]{0,3000})>", re.IGNORECASE)
+NAME = re.compile(
+    r"\bdei:(TradingSymbol|Security12bTitle|EntityCommonStockSharesOutstanding)\b", re.IGNORECASE
 )
+MOST_INSIDE = 3000  # characters of code in one mark
 CONTEXT = re.compile(r"""\bcontextref\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 SCALE = re.compile(r"""\bscale\s*=\s*["'](\d{1,2})["']""", re.IGNORECASE)
 TAG = re.compile(r"<[^<>]*>")
 # These do not end a word: some pages split one between two of them ("Comm" + "on Shares").
 INSIDE_A_LINE = re.compile(r"</?(?:span|font|b|i|u|em|strong|a|sup|sub|ix:\w+)\b[^<>]*>", re.I)
 HIDDEN_END = re.compile(r"</ix:header\s*>", re.IGNORECASE)  # in front of it is nothing to see
-FIRST_PAGE = 9_000  # characters of it, as a reader sees them
+FIRST_PAGE = 9_000  # characters before and after the names of the shares, as a reader sees them
+# Every form 20-F has this heading in its list of contents.
+CONTENTS = re.compile(
+    r"\bOther\s+Securities\W{1,5}(?:\d{1,3}\W{1,5})?(?:Item\s+)?(?:12\W?)?D\W{1,5}"
+    r"American\s+Depositary\s+(?:Shares|Receipts)\b",
+    re.IGNORECASE,
+)
 # Words of a page that lists shares which stand for the company's own. Not those of a bank that
 # stand for a part of a preferred one.
 STANDS_FOR_OTHERS = re.compile(
     r"\b(?:American|Global)\s+Deposit[ao]ry\b|\bADSs?\b|\bADRs?\b"
-    r"|\bnot\s+for\s+trading\b"
-    r"|\bDeposit[ao]ry\s+(?:shares?|receipts?)\W[^.]{0,30}?\brepresent\w*\s+"
+    r"|\bnot\s+for\s+trading\b|\bDeposit[ao]ry\s+(?:receipts?|interests?)\b|\bCDIs?\b"
+    r"|\bDeposit[ao]ry\s+shares?\W[^.]{0,30}?\brepresent\w*\s+"
     r"(?:[\w()-]+\s+){1,5}?(?:ordinary|common)\b",
     re.IGNORECASE,
 )
@@ -46,20 +52,36 @@ def words(code: str) -> str:
     return " ".join(unescape(TAG.sub(" ", INSIDE_A_LINE.sub("", code))).split())
 
 
+def marks_of(page: str) -> Iterator[tuple[int, str, str, str]]:
+    """Where each one we want begins, its name, its attributes and what is in it."""
+    waiting: list[re.Match[str]] = []
+    for mark in MARK.finditer(page):
+        if not mark[1]:
+            if not mark[2].endswith("/"):
+                waiting.append(mark)
+        elif waiting:
+            begin = waiting.pop()
+            name = NAME.search(begin[2])
+            if name and mark.start() - begin.end() <= MOST_INSIDE:
+                yield begin.start(), name[1].lower(), begin[2], page[begin.end() : mark.start()]
+
+
 def cover_of(body: bytes) -> Cover:
     page = body.decode("utf-8", "replace")
     symbols: dict[str, str] = {}
     titles: dict[str, str] = {}
     counts: dict[str, Decimal | None] = {}
-    for attributes, name, content in MARKED.findall(page):
+    places: list[int] = []
+    for place, name, attributes, content in marks_of(page):
         context = CONTEXT.search(attributes)
         if context is None:
             continue
         text = words(content)
-        if name.lower() == "tradingsymbol":
+        if name == "tradingsymbol":
             symbols.setdefault(context[1], text)
-        elif name.lower() == "security12btitle":
+        elif name == "security12btitle":
             titles.setdefault(context[1], text)
+            places.append(place)
         else:
             scale = SCALE.search(attributes)
             counts.setdefault(context[1], number(text, int(scale[1]) if scale else 0))
@@ -71,11 +93,18 @@ def cover_of(body: bytes) -> Cover:
     )
     known = [count for count in counts.values() if count is not None]
     whole = len(known) == len(counts) > 0
+    depositary = STANDS_FOR_OTHERS.search(first_page(page, places)) is not None
+    return Cover(securities, sum(known, Decimal(0)) if whole else None, depositary)
+
+
+def first_page(page: str, places: list[int]) -> str:
+    """The words around the names of the shares. In some files a whole other report is in front."""
     hidden = HIDDEN_END.search(page)
     start = hidden.end() if hidden else 0
-    first = words(page[start : start + MOST_CODE])[:FIRST_PAGE]
-    depositary = STANDS_FOR_OTHERS.search(first) is not None
-    return Cover(securities, sum(known, Decimal(0)) if whole else None, depositary)
+    names = min((place for place in places if place >= start), default=start)
+    before = words(page[max(start, names - MOST_CODE) : names])[-FIRST_PAGE:]
+    after = words(page[names : names + MOST_CODE])[:FIRST_PAGE]
+    return CONTENTS.sub(" ", f"{before} {after}")
 
 
 def number(text: str, scale: int) -> Decimal | None:
@@ -91,7 +120,7 @@ def number(text: str, scale: int) -> Decimal | None:
 
 A_SHARE = re.compile(
     r"\b(?:common|ordinary|capital|registered)\s+(?:stock|shares?|units?)\b"
-    r"|\bclass\s+[a-z]\s+(?:stock|shares?)\b",
+    r"|\bclass\s+[a-z]\s+(?:stock|shares?)\b|^shares?\b",
     re.IGNORECASE,
 )
 # In front of the words above, these make another thing of it.
@@ -110,6 +139,15 @@ FOR_ONE = re.compile(
     re.IGNORECASE,
 )
 
+# Another number than one, or a part. After "one" and a word we do not know, such as the name of
+# the company, nothing is certain.
+FOR_OTHERS = re.compile(
+    r"\brepresent(?:s|ing)?\s+(?:(?!(?:one|1|the|by)\b)[\w./]+\s"
+    r"|(?:one|1)[\s,./-]+(?:and|half|halves|\d|hundred|thousand|(?:twen|thir|for|fif|six|seven|eigh"
+    r"|nine)\w*|third|quarter|fourth|tenth|\w*(?:tieth|dredth|sandth)|of)\b)",
+    re.IGNORECASE,
+)
+
 Stands = Literal["one", "several", "unknown"]
 
 
@@ -123,7 +161,7 @@ def stands_for(title: str) -> Stands:
     if DEPOSITARY.search(title):
         if FOR_ONE.search(title):
             return "one"
-        return "several" if re.search(r"\brepresent", title, re.IGNORECASE) else "unknown"
+        return "several" if FOR_OTHERS.search(title) else "unknown"
     return "one" if is_share(title) else "unknown"
 
 

@@ -64,6 +64,9 @@ def test_a_number_of_shares_that_is_not_understood_is_none(count: str) -> None:
         ("ADSs, each representing one thousand Class A ordinary shares", "several"),
         ("ADSs, each representing one and one-half ordinary shares", "several"),
         ("ADSs, each representing one twenty-fifth ordinary share", "several"),
+        ("ADSs (each representing one EXAMPLE PLC ordinary share)", "unknown"),
+        ("American Depositary Shares each represented", "unknown"),
+        ("Shares", "one"),
         ("American Depositary Shares", "unknown"),
         ("Preferred Stock Purchase Rights", "unknown"),
         ("Units, each of one share of common stock and one warrant", "unknown"),
@@ -92,6 +95,11 @@ TITLE, SIGN = "Security12bTitle", "TradingSymbol"
 OWN = fact(TITLE, "a", "Common Shares") + fact(SIGN, "a", "EX")
 LISTED = "<p>*Not for trading, but only in connection with the listing of ADSs.</p>"
 UNSIGNED = fact(TITLE, "b", "American Depositary Shares, each representing ten Common Shares")
+CONTENTS = "<p>C. Other securities 119 D. American Depositary Shares 119 PART II</p>"
+ANOTHER = "<p>A page of the yearly report, which comes first in this file.</p>" * 500
+NESTED = fact(TITLE, "b", "ADSs, " + fact(TITLE, "a", "Ordinary shares"), more='x="1"') + (
+    fact(SIGN, "b", fact(SIGN, "a", "EX"))
+)
 BANK = "<p>Depositary Shares, each representing a 1/400th interest in a share of Preferred</p>"
 
 
@@ -104,6 +112,11 @@ BANK = "<p>Depositary Shares, each representing a 1/400th interest in a share of
         (OWN + UNSIGNED, "unknown"),
         (f"<ix:header><p>ADS</p></ix:header>{OWN}{BANK}", "one"),
         (OWN + "<p>Page 2.</p>" * 2000 + LISTED, "one"),  # far behind the first page
+        (OWN + CONTENTS, "one"),
+        (OWN + CONTENTS + LISTED, "unknown"),
+        (OWN + "<p>Depositary Receipts, each for five Common Shares</p>", "unknown"),
+        (ANOTHER + OWN + LISTED, "unknown"),
+        (NESTED, "unknown"),
         (OWN.replace("Common", "<span>Comm</span><span>on</span>"), "one"),
         (fact(TITLE, "a", "ADSs, each representing one share") + fact(SIGN, "a", "EX"), "one"),
     ],
@@ -117,6 +130,7 @@ def test_an_odd_page_takes_no_time() -> None:
     page = b'<ix:nonNumeric name="dei:TradingSymbol" contextRef="a">' * 20_000
     assert cover_of(page).shares is None
     assert cover_of(b"<ix:nonNumeric " + b" dei:" * 300_000).shares is None
+    assert cover_of(page + b"</ix:nonNumeric>" * 20_000).securities == ()
     assert not cover_of(b"<ix:header>" * 100_000).depositary
     assert not cover_of(b"Depositary share represents " * 100_000).depositary
     assert cover_of(b"<ix:nonNumeric " * 100_000).shares == cover_of(b"").shares
