@@ -46,6 +46,11 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 - **It makes its own tables** (`checkpoint*`), not our migrations. `floor.prepare` does it at the start of the app. Its connection must be in autocommit.
 - **What a step returns must be plain data** (dicts, lists, words): other types come back from the database as something else, or not at all.
 
+## Daily runs (T010)
+
+- **A start of the app may begin a run at once,** when the last due hour has none. In a copy of the app, set `FLOOR_DAILY_ON=false` before the first start, as the tests' copy does.
+- **While the computer sleeps, no time passes for a program.** So the thread looks at the clock each minute, and just after waking a source may not answer yet: such steps are asked again in two more rounds.
+
 ## Machine
 
 - Cloud machines start with Node 22. Run `export PATH=/opt/node24/bin:$PATH` before `make setup`.

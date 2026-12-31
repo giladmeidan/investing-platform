@@ -116,6 +116,8 @@ function Files({ floor }: { floor: FloorPage }) {
             .
           </strong>{" "}
           {waits.why} That was for {waits.tickers.join(", ")}. Reading goes on.
+          {!floor.automatic &&
+            " Automatic runs are off, so nothing writes them by itself then."}
         </p>
       )}
       {offer.why_not ? (

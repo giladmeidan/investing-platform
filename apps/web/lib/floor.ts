@@ -38,22 +38,26 @@ export function byCompany(steps: Step[]): { ticker: string | null; steps: Step[]
 
 /** What a run brought: "New reports: KO. Files written: KO. 1 step failed." */
 export function broughtBy(run: Run): string {
-  const { new_reports: reports, written, failed } = run;
+  const { new_reports: reports, written, failed, put_off: putOff } = run;
   const parts = [
     ...(reports.length > 0 ? [`New reports: ${reports.join(", ")}.`] : []),
     ...(written.length > 0 ? [`Files written: ${written.join(", ")}.`] : []),
     ...(failed > 0 ? [failed === 1 ? "1 step failed." : `${failed} steps failed.`] : []),
+    ...(putOff > 0 ? [putOff === 1 ? "1 file waits." : `${putOff} files wait.`] : []),
   ];
   if (parts.length > 0) return parts.join(" ");
   return run.state === "done" ? "Nothing new." : "";
 }
 
-/** The time that steps took, added up. Empty while one is under way or none began. */
-export function took(steps: Pick<Step, "started_at" | "ended_at">[]): string {
+/** The time that steps took, added up. Empty while one is under way or none began. One that was
+ * dropped says nothing: the app may have been off for most of the time. */
+export function took(
+  steps: { state: string; started_at: string | null; ended_at: string | null }[],
+): string {
   let seconds = 0;
   let any = false;
-  for (const { started_at: start, ended_at: end } of steps) {
-    if (!start) continue;
+  for (const { state, started_at: start, ended_at: end } of steps) {
+    if (!start || state === "dropped" || state === "overtaken") continue;
     if (!end) return "";
     any = true;
     seconds += Math.max(0, (Date.parse(end) - Date.parse(start)) / 1000);

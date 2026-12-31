@@ -1037,6 +1037,8 @@ export interface components {
       written: string[];
       /** Failed */
       failed: number;
+      /** Put Off */
+      put_off: number;
       /** Steps */
       steps: components["schemas"]["ShownStep"][];
     };

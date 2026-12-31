@@ -18,6 +18,7 @@ A small system on one computer. Two apps and one database, not microservices.
 | `sources` | One interface per outside source, its real reader and its fake | `core` |
 | `calculations` | Pure functions: growth, margins, returns | `core` |
 | `agents` | The research runs. So far the analyst, who writes a company file, and the fact checker, who reads each sentence of it ([ADR-002](../decisions/ADR-002-langgraph.md)) | `core`, `companies`, `calculations`, `llm`, and types of `sources` |
+| `daily` | The runs by themselves: when one is due, its steps, the switch, and the files that the owner asks for ([ADR-007](../decisions/ADR-007-daily-runs.md)) | all of the above and `llm` |
 | `llm` | The only place that calls a model; checks the limit first and keeps the cost of each call ([ADR-006](../decisions/ADR-006-spending-limit.md)) | `core` |
 
 ## How a company file is made
@@ -38,6 +39,13 @@ A small system on one computer. Two apps and one database, not microservices.
 - What does not stand goes back to the analyst once, and so does a sentence in which code refused a number or a period. What fails again is taken out, and stays in `file_findings` with the reason. A part with no sentence left means no new file.
 - A file is stored only after the checker's last answer. Files from before T009 have no `checker`, and the page says that nobody checked them.
 - The questions are in `agents/prompts.py`, with one version number that each file shows.
+
+## How a daily run goes
+
+- A thread of the API looks each minute. When the last due hour has no run, it makes one, with all its steps.
+- First what is free: the dollar rate, then reports, prices and news of each company. Then the files, one at a time.
+- A file is written when a report is there that the last file was not made from. New reading rules or new questions are no reason. A company's first file waits for the owner's "Write the files".
+- A step ends as done, failed or put off. Put off means a reason that is not the company's, such as the month's limit, and counts as no try.
 
 ## Invariants
 
@@ -63,4 +71,4 @@ Breaking one of these blocks a merge.
 | Company file | The analyst's sourced write-up of one company |
 | Idea | A card with a case for, a case against, a time frame and a "wrong if" |
 | Limited | A company without SEC reports: prices and news only |
-| Run | One pass of the agents, with its steps and cost |
+| Run | One pass over the companies, daily or for the files that the owner asked for, with its steps and cost. Inside it, each file has a run of the analyst |

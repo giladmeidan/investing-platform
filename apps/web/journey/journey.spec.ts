@@ -374,13 +374,13 @@ test("turn on the automatic runs, have the files written, and turn them off", as
   await expect(automatic).toBeChecked();
   await expect(main.getByText(/^Next run: \d/)).toBeVisible();
   const daily = runs.locator("details").filter({ hasText: "Daily run" });
-  await expect(daily).toContainText(/, done/, { timeout: 60_000 });
+  await expect(daily).toContainText(/UTC\s*done,/, { timeout: 60_000 });
   await expect(daily).toContainText("$0");
   await expect(daily.getByRole("row", { name: /^BEZQ\.TA/ })).toContainText(
     /Prices: updated\s*News: updated/,
   );
   await expect(daily.getByRole("row", { name: /^KO/ })).toContainText(
-    "Company file: none yet, and none was asked for",
+    "Company file: none yet, and a first one is written only when you ask for it",
   );
   await fits();
 
@@ -389,7 +389,7 @@ test("turn on the automatic runs, have the files written, and turn them off", as
   await expect(files.getByText(/KO/)).toBeVisible();
   await files.getByRole("button", { name: "Write the files" }).click();
   const asked = runs.locator("details").filter({ hasText: "Files you asked for" });
-  await expect(asked).toContainText(/, done/, { timeout: 60_000 });
+  await expect(asked).toContainText(/UTC\s*done,/, { timeout: 60_000 });
   await expect(asked.getByText(/Files written: .*KO/)).toBeVisible();
   await expect(files).toBeHidden();
   await fits();

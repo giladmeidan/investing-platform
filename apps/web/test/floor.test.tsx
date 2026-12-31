@@ -26,6 +26,7 @@ const run: Run = {
   new_reports: [],
   written: [],
   failed: 0,
+  put_off: 0,
   steps: [step],
 };
 const floor: FloorPage = {
@@ -88,6 +89,9 @@ test("files that wait say why and until when", () => {
   expect(shown({ offer, waits })).toContain(
     "Writing waits until 1 Jan 2027, 04:00 UTC. No room. That was for KO. Reading goes on.",
   );
+  expect(shown({ offer, waits, automatic: false })).toContain(
+    "Automatic runs are off, so nothing writes them by itself then.",
+  );
   expect(shown({ offer, waits: { ...waits, until: null } })).toContain("Writing waits.");
 });
 
@@ -111,18 +115,22 @@ test("steps stand by company, and a run in one sentence", () => {
   ]);
   expect(broughtBy(run)).toBe("Nothing new.");
   expect(broughtBy({ ...run, state: "running" })).toBe("");
+  expect(broughtBy({ ...run, put_off: 2 })).toBe("2 files wait.");
   expect(broughtBy({ ...run, new_reports: ["KO"], written: ["KO"], failed: 2 })).toBe(
     "New reports: KO. Files written: KO. 2 steps failed.",
   );
 });
 
 test("the time of steps is added up, and never shown while one is under way", () => {
-  const open = { started_at: step.started_at, ended_at: null };
+  const open = { ...step, ended_at: null };
+  // The app was off for days before the next run took over.
+  expect(took([step, { ...step, state: "dropped" }])).toBe("2 s");
+  expect(took([{ ...run, state: "overtaken" }])).toBe("");
   expect(took([step, step])).toBe("4 s");
   expect(took([step, open])).toBe("");
-  expect(took([{ started_at: null, ended_at: null }])).toBe("");
+  expect(took([{ ...step, started_at: null, ended_at: null }])).toBe("");
   // A clock that was set back.
-  expect(took([{ started_at: step.ended_at, ended_at: step.started_at }])).toBe(
+  expect(took([{ ...step, started_at: step.ended_at, ended_at: step.started_at }])).toBe(
     "under 1 s",
   );
   expect(took([{ ...step, ended_at: "2026-12-31T10:17:00Z" }])).toBe("2 h 5 min");

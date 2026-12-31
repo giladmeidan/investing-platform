@@ -43,11 +43,12 @@ WORDS: dict[str, str] = {
 FINAL = ("run_limit", "nothing_left", "part_empty", "cut_off")
 
 Start = Callable[[Callable[[], None]], None]
-Busy = Literal["this_one", "another"]
+Busy = Literal["this_one", "another", "not_wanted"]
 SAID_OF_BUSY: dict[Busy, str] = {
     "this_one": "It is being written already.",
     "another": "Another company's file is being written, and one is written at a time. "
     "Load this page again in a few minutes.",
+    "not_wanted": "There is nothing to write any more.",
 }
 
 
@@ -115,8 +116,10 @@ def start(
     asker: Asker,
     company_id: int,
     go: Start = in_background,
+    wanted: Callable[[], bool] = lambda: True,
 ) -> Busy | None:
-    """None: it was started. Otherwise what is in the way."""
+    """None: it was started. Otherwise what is in the way. `wanted` is asked when nobody else can
+    write any more: a file that was just finished is not to be paid for again."""
     connection = connect(engine)
     try:
         in_the_way: Busy | None = None
@@ -124,6 +127,8 @@ def start(
             in_the_way = "this_one"
         elif not locks.take(connection, LOCK, ANY):
             in_the_way = "another"
+        elif not wanted():
+            in_the_way = "not_wanted"
         if in_the_way:
             connection.close()
             return in_the_way

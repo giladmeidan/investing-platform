@@ -33,9 +33,10 @@ GOOD = {
     "none": "it files none with the SEC",
     "written": "written",
     "not_needed": "no new report, so it stays as it is",
-    "no_file": "none yet, and none was asked for",
+    "no_file": "none yet, and a first one is written only when you ask for it",
     "no_text": "none, because no report's text could be read yet",
     "no_parts": "not written, because no main part was found in the new report",
+    "failed_today": "it failed a moment ago; the next daily run tries it again",
     "gave_up": "not tried again for these reports; the button on the company's page still works",
 }
 FAULT = "something unexpected happened in the app; the logs of the API say what"
@@ -80,6 +81,7 @@ class ShownRun(BaseModel):
     new_reports: list[str]  # the tickers of the companies
     written: list[str]
     failed: int  # steps
+    put_off: int  # files
     steps: list[ShownStep]
 
 
@@ -159,6 +161,7 @@ def run_of(session: Session, run: FloorRun, working: bool) -> ShownRun:
         new_reports=tickers_of(run, "reports", "new_report"),
         written=tickers_of(run, "file", "written"),
         failed=sum(step.state == "failed" for step in steps),
+        put_off=sum(step.state == "put_off" and step.what == "file" for step in steps),
         steps=steps,
     )
 

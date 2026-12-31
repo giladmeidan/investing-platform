@@ -6,7 +6,7 @@ One page, 60 lines at most. Rewritten, never appended to. Finished work is in gi
 
 Phase 1 is finished: the owner ran its demo on 30 December 2026 and accepted it. A company on the Companies screen opens to five years of figures from the SEC, each linked to its report, its share price in dollars or shekels, and recent headlines. The Refresh button or `make refresh` reads all three. What we learned is in `docs/plan/retro-phase-1.md`.
 
-The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. T006, the spending limit, is built and has made its one real call. T007 reads the text of the latest annual and quarterly report: the business, the risks and management's view, in numbered passages that open in the original. T008 writes a company file from it: press "Write the file" on a company. T009 adds the fact checker: a second model reads each sentence beside its passages, and what does not stand is corrected once or taken out. A file takes 2 to 3 minutes and 6 to 9 cents. Every number in the real files was right, but some sentences still leave out what matters: the list is under AC6 in `tasks/T009-fact-checker.md`.
+The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010, one after the other. T006, the spending limit, is built and has made its one real call. T007 reads the text of the latest annual and quarterly report: the business, the risks and management's view, in numbered passages that open in the original. T008 writes a company file from it: press "Write the file" on a company. T009 adds the fact checker: a second model reads each sentence beside its passages, and what does not stand is corrected once or taken out. A file takes 2 to 3 minutes and 6 to 9 cents. Every number in the real files was right, but some sentences still leave out what matters: the list is under AC6 in `tasks/T009-fact-checker.md`. T010 runs all of it once a day, makes up for missed days once, and shows each run on Floor activity; first files wait for "Write the files" there. That was the last task of phase 2.
 
 ## What a new session would get wrong
 
@@ -16,6 +16,7 @@ The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010,
 - The company list in the repository is only an example. The owner's real list is `config/companies.local.yaml` on their Mac. It never goes into git, a task file, a screenshot or a pull request.
 - On a cloud machine, Docker builds need one command first: "Machine" in `docs/process/gotchas.md`.
 - The browser never talks to the API. The web app does, in `apps/web/lib/api.ts`.
+- **The app spends money by itself now:** a new report has its file written again. When and how often: ADR-007.
 - After a change to the API's answers, run `make api-types`.
 - Which SEC value becomes a year's figure is decided in `apps/api/floor/sources/sec_answers.py`. Read "Data sources" in `docs/process/gotchas.md` before touching it.
 - Where a part of a report begins and ends is decided in `apps/api/floor/sources/report_parts.py`. When it is not clear, the part is "not found"; nothing is guessed. A company file says which part it did without.
@@ -27,7 +28,7 @@ The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010,
 
 ## Next
 
-T010, runs by themselves. Its brief is `tasks/T010-*.md`; `tasks/LATER.md` has an entry for it.
+The end of phase 2: the security pass over all that was merged in it, the owner's demo, and the retro.
 
 ## Waiting on the owner
 

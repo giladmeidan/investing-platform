@@ -265,9 +265,22 @@ def test_missed_days_are_made_up_by_one_run(client: TestClient, world: World) ->
     assert (shown["next_at"], shown["due_now"]) == ("2026-12-25T04:00:00Z", False)
     world.now = datetime(2026, 12, 25, 4, tzinfo=UTC)
     assert page(client)["due_now"]
-    world.now -= timedelta(days=30)  # a clock that is set back makes no run
+
+
+def test_a_clock_that_was_wrong_holds_up_no_later_run(client: TestClient, world: World) -> None:
+    world.now += timedelta(days=365)
     world.wake()
-    assert len(page(client)["runs"]) == 2
+    world.now = START
+    world.wake()
+    world.wake(days=1)
+    assert [one["missed"] for one in page(client)["runs"]] == [0, 0, 0]
+
+
+def test_another_hour_makes_no_odd_number_of_missed_days(client: TestClient, world: World) -> None:
+    world.wake()
+    world.settings = world.settings.model_copy(update={"daily_hour_utc": 0})
+    world.wake(days=1)
+    assert [one["missed"] for one in page(client)["runs"]] == [0, 0]
 
 
 def test_the_database_refuses_a_second_run_for_a_day(world: World) -> None:
@@ -308,11 +321,55 @@ def test_files_asked_for_in_the_middle_of_a_run_come_after_it(
     assert seen == [["waiting", "running", "done"]]
     files, daily, _ = page(client)["runs"]
     assert (files["kind"], files["state"], daily["kind"]) == ("files", "done", "daily")
-    # The daily run came to the files first, and they had been asked for by then. So nothing was
-    # left for the second one, and nothing was paid twice.
-    assert said(daily, "AAPL", "file") == ("done", "written")
-    assert said(files, "AAPL", "file") == ("done", "no new report, so it stays as it is")
+    # The daily run leaves the first files to the run that was asked for, so none is paid twice.
+    assert said(daily, "AAPL", "file")[1].startswith("none yet")
+    assert said(files, "AAPL", "file") == ("done", "written")
     assert world.paid == 2 * ONE_FILE
+
+
+def test_a_file_that_failed_is_not_tried_again_by_a_run_asked_for_meanwhile(
+    with_files: TestClient, world: World
+) -> None:
+    world.new_report()
+    paid = world.paid
+    world.player.written = dict.fromkeys(world.player.written, [])
+    done = False
+
+    def press() -> None:
+        nonlocal done
+        if not done and world.reports.read_so_far[-1] == COKE.sec_id:
+            done = True
+            # Apple's new report is there by now, and its file is behind.
+            assert ask(with_files, "POST", "/floor/files?highest=1.00") == {"why_not": None}
+
+    world.reports.meanwhile = press
+    world.wake(days=1)
+    files, daily, *_ = page(with_files)["runs"]
+    assert (files["kind"], said(daily, "AAPL", "file")[0]) == ("files", "failed")
+    assert said(files, "AAPL", "file")[1].startswith("it failed a moment ago")
+    once = world.paid - paid
+    world.wake(days=1)  # the next day it is tried again
+    assert world.paid - paid == 2 * once
+
+
+def test_a_file_finished_at_the_last_moment_is_not_paid_for_again(
+    client: TestClient, world: World, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    world.wake()
+    ask(client, "POST", "/floor/files?highest=1.00")
+    real: Any = runs.start
+
+    def start(*given: Any) -> Any:
+        """Between the look and the lock, the owner's own run of this company ends."""
+        monkeypatch.setattr(runs, "start", real)
+        assert real(*given[:4], until_it_stops) is None
+        return real(*given)
+
+    monkeypatch.setattr(runs, "start", start)
+    world.wake()
+    assert said(page(client)["runs"][0], "AAPL", "file")[0] == "done"
+    assert world.paid == 2 * ONE_FILE
+    assert len(ask(client, "GET", "/companies/AAPL/file")["versions"]) == 1
 
 
 def test_the_button_of_a_company_waits_for_no_run_and_starts_none_beside_it(
@@ -687,6 +744,24 @@ def test_the_switch_ends_a_run_after_the_step_it_is_at(client: TestClient, world
     assert said(run, "AAPL", "prices") == ("dropped", "not done")
 
 
+def test_the_switch_stops_a_file_that_still_waits(with_files: TestClient, world: World) -> None:
+    world.new_report()
+    paid = world.paid
+    owners = connect(world.engine)
+    assert locks.take(owners, runs.LOCK, runs.ANY)
+
+    def off() -> None:
+        ask(with_files, "POST", "/floor/automatic?on=false")
+        owners.close()
+
+    world.while_waiting = off
+    world.wake(days=1)
+    run = page(with_files)["runs"][0]
+    assert run["state"] == "switched_off"
+    assert said(run, "AAPL", "file") == ("dropped", "not done")
+    assert world.paid == paid
+
+
 def test_the_switch_does_not_stop_the_files_that_the_owner_asked_for(
     client: TestClient, world: World
 ) -> None:
@@ -704,7 +779,10 @@ def test_no_first_file_is_written_before_the_owner_asked(client: TestClient, wor
     world.wake(days=1)
     assert world.paid == 0
     shown = page(client)
-    assert said(shown["runs"][0], "AAPL", "file") == ("done", "none yet, and none was asked for")
+    assert said(shown["runs"][0], "AAPL", "file") == (
+        "done",
+        "none yet, and a first one is written only when you ask for it",
+    )
     offer = shown["offer"]
     assert (offer["tickers"], Decimal(offer["highest"])) == (["AAPL", "KO"], Decimal(1))
     assert (Decimal(offer["one_file"]), Decimal(offer["left"])) == (Decimal("0.50"), Decimal(7))

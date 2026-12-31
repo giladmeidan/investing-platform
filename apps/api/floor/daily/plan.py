@@ -43,19 +43,20 @@ def switch(session: Session, on: bool, now: datetime) -> None:
     )
 
 
-def last_daily(session: Session) -> datetime | None:
-    """For which day the last daily run was."""
-    return session.scalar(select(func.max(FloorRun.due_at)))
+def last_daily(session: Session, now: datetime) -> datetime | None:
+    """For which day the last daily run was. One from the future was made while the clock was
+    wrong, and must not hold up the others until its day comes."""
+    return session.scalar(select(func.max(FloorRun.due_at)).where(FloorRun.due_at <= now))
 
 
 def is_due(session: Session, settings: Settings, now: datetime) -> bool:
-    last = last_daily(session)
+    last = last_daily(session, now)
     return last is None or last < last_due(now, settings)
 
 
 def make_daily(session: Session, settings: Settings, now: datetime) -> FloorRun:
     """One run for the last day, however many were missed before it. What is free comes first."""
-    due, last = last_due(now, settings), last_daily(session)
+    due, last = last_due(now, settings), last_daily(session, now)
     companies = store.shown(session)
     with_reports = [one for one in companies if one.reports != "none"]
     steps = [FloorStep(what="dollar")]
@@ -64,7 +65,8 @@ def make_daily(session: Session, settings: Settings, now: datetime) -> FloorRun:
             if what != "reports" or company in with_reports:
                 steps.append(FloorStep(what=what, company_id=company.id))
     steps += [FloorStep(what="file", company_id=one.id) for one in with_reports]
-    missed = 0 if last is None else (due - last) // DAY - 1
+    # Less than a day lies between them after a change of the hour.
+    missed = 0 if last is None else max((due - last) // DAY - 1, 0)
     return add(session, FloorRun(kind="daily", due_at=due, missed=missed, made_at=now), steps)
 
 
@@ -133,12 +135,29 @@ def tries(session: Session, company_id: int, reports: str) -> int:
     return session.scalar(count) or 0
 
 
+def failed_since(session: Session, company_id: int, reports: str, moment: datetime) -> bool:
+    """The next try is for the next day, also when two runs follow each other closely."""
+    found = select(FloorStep.run_id).where(
+        FloorStep.what == "file",
+        FloorStep.company_id == company_id,
+        FloorStep.reports == reports,
+        FloorStep.state == "failed",
+        FloorStep.ended_at >= moment,
+    )
+    return session.scalars(found).first() is not None
+
+
 def was_asked_for(session: Session, company_id: int) -> bool:
-    """Did the owner once press "Write the files" with this company among them?"""
+    """Was this company among files that the owner had written? Not one that still waits: that
+    run writes it."""
     found = (
         select(FloorStep.run_id)
         .join(FloorRun, FloorRun.id == FloorStep.run_id)
-        .where(FloorRun.kind == "files", FloorStep.company_id == company_id)
+        .where(
+            FloorRun.kind == "files",
+            FloorRun.ended_at.is_not(None),
+            FloorStep.company_id == company_id,
+        )
     )
     return session.scalars(found).first() is not None
 

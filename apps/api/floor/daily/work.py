@@ -33,6 +33,7 @@ from floor.core.database import get_engine
 from floor.core.settings import Settings, get_settings
 from floor.daily.models import FloorRun, FloorStep
 from floor.daily.plan import (
+    failed_since,
     is_automatic,
     is_due,
     last_due,
@@ -58,8 +59,9 @@ NOT_NOW = (
     *("too_many", "unreachable"),
 )
 
-End = Literal["done", "failed", "put_off"]
-Ended = tuple[End, str]
+End = Literal["done", "failed", "put_off", "dropped"]
+Ended = tuple[End, str | None]
+DROPPED: Ended = ("dropped", None)
 
 
 @dataclass
@@ -165,7 +167,7 @@ class Floor:
         except Exception:
             log.exception("a step failed", extra={"fields": {"run": run_id, "step": position}})
             state, note = "failed", "fault"
-        if not last and note.endswith("unreachable"):
+        if not last and note and note.endswith("unreachable"):
             return False
         with Session(self.engine) as session, session.begin():
             step = session.get_one(FloorStep, (run_id, position))
@@ -238,10 +240,17 @@ class Floor:
                     )
                 work()
 
-            if runs.start(self.engine, self.settings, ask, company_id, go) is None:
+            def wanted() -> bool:
+                with Session(self.engine) as session, session.begin():
+                    return self.without_writing(session, run_id, position) is None
+
+            busy = runs.start(self.engine, self.settings, ask, company_id, go, wanted)
+            if busy is None:
                 with Session(self.engine) as session:
                     step = session.get_one(FloorStep, (run_id, position))
                     return of_file(session.get_one(FileRun, step.file_run_id))
+            if busy == "not_wanted":
+                continue  # and the look above says why
             # The owner pressed the button of a company. Its end may even leave nothing to do.
             if waited >= self.settings.daily_wait_minutes * 60:
                 return "put_off", "busy"
@@ -257,10 +266,13 @@ class Floor:
         begun = session.get(FileRun, step.file_run_id) if step.file_run_id else None
         if begun and begun.ended_at:  # the app stopped before the end was noted here
             return of_file(begun)
+        run = session.get_one(FloorRun, run_id)
+        # Also while it waited for another file: after "off" nothing more is paid for.
+        if run.kind == "daily" and not is_automatic(session, self.settings):
+            return DROPPED
         need = need_of(session, company)
         if not need.is_one:
             return "done", need.kind
-        run = session.get_one(FloorRun, run_id)
         if (
             need.kind == "no_file"
             and run.kind == "daily"
@@ -269,6 +281,8 @@ class Floor:
             return "done", "no_file"
         if tries(session, company.id, need.reports) >= self.settings.daily_tries:
             return "done", "gave_up"
+        if failed_since(session, company.id, need.reports, run.due_at or run.made_at):
+            return "done", "failed_today"
         step.reports = need.reports
         if problem := off_because(self.settings):
             return "put_off", problem
