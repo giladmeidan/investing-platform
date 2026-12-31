@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 
 from floor.agents.material import LETTERS, MEASURES, PARTS, amount, texts_of, used
 from floor.agents.models import CompanyFile, Doing, FileFinding, FileSentence, FileSource
-from floor.agents.runs import WORDS, can_go_on, is_running, last_run, why_not
+from floor.agents.runs import SAID_OF_BUSY, WORDS, busy, can_go_on, is_running, last_run, why_not
 from floor.agents.shapes import SECTIONS, Finding, SecondFinding, Section
 from floor.calculations.figures import rest
 from floor.companies.models import Company, ReportPart, ReportPassage
@@ -142,7 +142,8 @@ def file_page_of(
         for number, made_at in session.execute(
             select(CompanyFile.id, CompanyFile.made_at)
             .where(CompanyFile.company_id == company.id)
-            .order_by(CompanyFile.made_at.desc(), CompanyFile.id.desc())
+            # In the order they were made, also when the clock was wrong for one of them.
+            .order_by(CompanyFile.id.desc())
         )
     ]
     if wanted is not None and wanted not in [one.id for one in versions]:
@@ -151,7 +152,8 @@ def file_page_of(
     return FilePage(
         ticker=company.ticker,
         name=company.name,
-        why_not=why_not(session, company, settings),
+        why_not=why_not(session, company, settings)
+        or (SAID_OF_BUSY["another"] if busy(session, company.id) == "another" else None),
         one_run_limit=settings.ai_one_run_usd,
         run=run_of(session, company),
         file=shown(session, company, number) if number is not None else None,

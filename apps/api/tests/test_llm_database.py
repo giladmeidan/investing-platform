@@ -339,7 +339,7 @@ def activity(client: TestClient) -> Any:
 
 def test_the_screen_gets_the_calls_and_the_month(client: TestClient, ledger_engine: Engine) -> None:
     empty = activity(client)
-    assert (empty["off"], empty["calls"], empty["calls_in_all"]) == (None, [], 0)
+    assert (empty["off"], empty["runs"], empty["runs_in_all"]) == (None, [], 0)
     assert empty["month"] == "2026-12-01T00:00:00Z"
 
     asker(ledger_engine, Network(message())).ask(Run("test"), question(model=SONNET))
@@ -350,10 +350,22 @@ def test_the_screen_gets_the_calls_and_the_month(client: TestClient, ledger_engi
         ("run", 0),
         ("test", Decimal("0.0007")),  # 100 in at 2 dollars and 50 out at 10
     ]
-    stopped, answered = shown["calls"]
+    [stopped], [answered] = [one["calls"] for one in shown["runs"]]
     assert (stopped["state"], stopped["highest"]) == ("stopped", False)
     assert stopped["why"].startswith("This month's limit leaves no room")
     assert (answered["state"], answered["why"], answered["model"]) == ("answered", None, SONNET)
+
+
+def test_the_calls_of_a_run_stand_together(client: TestClient, ledger_engine: Engine) -> None:
+    runs = [Run("run"), Run("test")]
+    for run in (*runs, *runs, runs[0]):
+        asker(ledger_engine, Network(message())).ask(run, question())
+    shown = activity(client)
+    assert shown["runs_in_all"] == 2
+    first, second = shown["runs"]
+    assert (first["run_id"], len(first["calls"]), first["highest"]) == (runs[0].id, 3, False)
+    assert (second["run_id"], len(second["calls"])) == (runs[1].id, 2)
+    assert Decimal(first["cost"]) == sum(Decimal(one["cost"]) for one in first["calls"]) > 0
 
 
 @pytest.mark.parametrize(("minutes", "state"), [(1, "open"), (16, "unknown")])
@@ -363,7 +375,9 @@ def test_a_call_left_open_is_shown_as_unknown_after_a_while(
     asked = NOW - timedelta(minutes=minutes)
     ledger = Ledger(ledger_engine, Limits({"run": Decimal(7)}, Decimal(1)), lambda: asked)
     ledger.begin(Run("run"), "tester", "Anthropic", HAIKU, 1000, HIGHEST)
-    [call] = activity(client)["calls"]
+    [run] = activity(client)["runs"]
+    [call] = run["calls"]
+    assert (run["highest"], Decimal(run["cost"])) == (True, HIGHEST)
     assert (call["state"], call["highest"], Decimal(call["cost"])) == (state, True, HIGHEST)
 
 

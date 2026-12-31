@@ -257,6 +257,7 @@ def test_more_files_than_one_page(github: GitHub) -> None:
         "pyproject.toml",
         "pnpm-workspace.yaml",
         "apps/api/floor/agents/analyst.py",
+        "apps/api/floor/daily/work.py",
         "apps/api/floor/calculations/figures.py",
         "apps/api/floor/companies/price_page.py",
         "apps/api/floor/llm/ledger.py",

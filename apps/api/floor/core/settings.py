@@ -96,11 +96,29 @@ class Settings(BaseSettings):
     ai_one_run_usd: Decimal = Field(default=Decimal("0.50"), ge=0)
     # Anthropic's count of a question is an estimate. This part more is set aside.
     ai_count_margin: Decimal = Field(default=Decimal("0.02"), ge=0)
-    # The Floor activity screen shows so many of the last calls.
-    ai_calls_shown: int = Field(default=50, gt=0)
+    # The Floor activity screen shows the calls of so many of the last runs.
+    ai_runs_shown: int = Field(default=20, gt=0)
     # A long part of a report goes to the reader in pieces of so many characters, about 40,000
     # tokens. Over 100,000 tokens a question would cost five times as much.
     file_piece_characters: int = Field(default=120_000, ge=1000, le=250_000)
+
+    # The daily run is due at this hour, in UTC. At 4 the SEC has closed for the day, all year.
+    daily_hour_utc: int = Field(default=4, ge=0, le=23)
+    # Automatic runs, until the owner first uses the switch on Floor activity.
+    daily_on: bool = True
+    # How often the app looks whether a run is due.
+    daily_check_seconds: float = Field(default=60, gt=0)
+    # A source that does not answer is asked in so many rounds, with a pause between them.
+    daily_rounds: int = Field(default=3, gt=0)
+    daily_pause_seconds: float = Field(default=120, ge=0)
+    # So many tries, one a day, to write a file for the same reports.
+    daily_tries: int = Field(default=3, gt=0)
+    # A daily run leaves a file alone that failed less than so many hours before it.
+    daily_apart_hours: float = Field(default=6, ge=0)
+    # A run waits so long for a file that the owner has written meanwhile.
+    daily_wait_minutes: float = Field(default=30, ge=0)
+    # The Floor activity screen shows so many of the last runs.
+    daily_runs_shown: int = Field(default=14, gt=0)
 
     # Shown on a company's page. One more year is read, so that the oldest one has a growth.
     years_shown: int = 5

@@ -10,7 +10,7 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Corrections that a company files between two annual reports (form 8-K).** Now they show with the next annual report. When one is found that matters.
 - **Hooks that refuse risky commands.** When sessions often run on the owner's Mac.
 - **Splitting CI into parallel parts.** When the gate takes longer than 10 minutes.
-- **Traces and dashboards for agent runs (OpenTelemetry, Grafana).** After T010, the first scheduled runs.
+- **Traces and dashboards for agent runs (OpenTelemetry, Grafana).** When Floor activity does not show why a run was slow or failed.
 - **Search by meaning (pgvector).** When Ask cannot find what is in the files.
 - **Sign-in and cloud hosting.** When the owner wants to use it away from the Mac.
 - **More news for Tel Aviv companies, from Google News.** Its feed had far more on Bezeq than Yahoo's, but it is for personal feed readers only and searches by name. When the owner misses news on one of them.
@@ -31,6 +31,7 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Comparing the ledger with the Claude Console's cost.** One tiny call was too small to show there in cents, and the owner said to go on without it (T006). After the first real runs of T008: compare a day's tokens and cost.
 - **What the fact checker cannot see:** it gets only the passages that a sentence names. A one-off amount or a limit in the next paragraph is missed, and so is a sentence that loses its sense when the one before it is taken out. When the owner or a reading of real files finds one that misleads: give it the neighbouring passages, and measure the cost.
 - **What the fact checker sees and still lets stand:** a sentence that leaves out a limit, a one-off or the bad half of its own passage. Its question names this since version 5, and the last real file still had four such sentences (T009, AC6). When a file misleads the owner, or the questions change for another reason: ask it first what the passage says against the sentence.
-- **The fact checker's calls crowd the list on Floor activity:** 21 to 25 for a file, of the 50 rows shown. T010, which writes files by itself, should group them by run.
+- **A button that stops the files the owner asked for.** The switch stops the daily run only. When the owner presses "Write the files" and regrets it.
+- **A choice of hour on the screen.** Now `FLOOR_DAILY_HOUR_UTC` in `.env`. When the owner changes it more than once.
 - **Web search for the agents.** At the end of phase 3, when we know what the ideas miss. It costs 1 cent a search plus tokens, brings in text of unknown quality, and ADR-006 allows no such tool today.
 - **Sales of shares by a company's own managers (form 4).** Free at the SEC. When the challenger should have known of one.
