@@ -679,6 +679,15 @@ test("turn on the automatic runs, have the files written, and turn them off", as
   await expect(daily.getByRole("row", { name: /^KO/ })).toContainText(
     "Company file: none yet, and a first one is written only when you ask for it",
   );
+  // The floor's own search looked too. Without a file there is nothing to work out, and no call.
+  await expect(daily.getByRole("row", { name: /^All/ })).toContainText(
+    "The floor's search for ideas: something is new, but at no company that can be worked out",
+  );
+  const search = main.getByRole("region", { name: "Ideas the floor looks for" });
+  await expect(search.getByText("0 of 2 chosen this week.")).toBeVisible();
+  await expect(search.getByText("Coca-Cola")).toBeVisible();
+  await expect(search.getByText(/An idea is open already: AAPL\./)).toBeVisible();
+  await expect(search.getByText(/^It has no company file yet/).first()).toBeVisible();
   await fits();
 
   const files = main.getByRole("region", { name: "Files to write" });

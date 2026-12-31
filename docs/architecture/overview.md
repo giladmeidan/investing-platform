@@ -58,6 +58,22 @@ A small system on one computer. Two apps and one database, not microservices.
 - An idea is stored in one transaction. After that the database refuses each UPDATE, DELETE and late INSERT on it (migration 0016).
 - One idea at a time. A run that stopped goes on after its last saved step, as with a file.
 
+## How the floor looks for ideas itself
+
+```
+ list what is new ──► may it be worked out? ──► choose ──► check by code ──► check the reason ──► the ideas
+  code, per company    code                     Sonnet: at   its facts are     Haiku              one by one, as
+                                                most two     in the list                          "How an idea is made"
+```
+
+- The code is in `agents/scout`, and it is the last step of a daily run. A week begins on Saturday. Its first run looks at every company; on other days a look happens only after results or another large announcement, and only while the week has ideas left. At most two are chosen a week. What the owner asks for does not count.
+- New is what was filed or read since the company's last look, or its last idea, and a price that moved more than usual for it or left the range of its last years of profit (`news.py`). Nothing new: no model is asked.
+- Left alone: a company with an open idea, one whose idea was rejected in the last 30 days without news, and one that cannot be worked out, such as before its file is written. The news of that last kind waits.
+- A choice counts only when all facts that it names stand in that company's list and one of them is new. Its reason goes through the same two checks as a view of an idea. Words that fail are not shown, and the facts stay.
+- A choice becomes a step of the run. One that a stop, the switch or the limit put off is worked out on a later day of the same week, and is given up after that.
+- The search ends when the month's spending leaves no room for one more idea under `scout_month_usd` (5 USD). Files and the owner's own questions go on.
+- Each look is stored with everything it saw, and Floor activity shows it.
+
 ## What happens to an idea later
 
 - The logged price is never touched. Later prices are brought back into the shares of the logged day (`calculations/record.py`). When today's reading of that day does not fit the logged price, there is no number.
@@ -87,7 +103,7 @@ A small system on one computer. Two apps and one database, not microservices.
 ## How a daily run goes
 
 - A thread of the API looks each minute. When the last due hour has no run, it makes one, with all its steps.
-- First what is free: the dollar rate, then reports, announcements, prices and news of each company. Then it looks whether an idea has ended. Then the files, one at a time.
+- First what is free: the dollar rate, then reports, announcements, prices and news of each company. Then it looks whether an idea has ended. Then the files, one at a time. Last the floor looks for ideas itself.
 - A file is written when a report is there that the last file was not made from. New reading rules or new questions are no reason. A company's first file waits for the owner's "Write the files".
 - A step ends as done, failed or put off. Put off means a reason that is not the company's, such as the month's limit, and counts as no try.
 
@@ -120,5 +136,6 @@ Breaking one of these blocks a merge.
 | Years of profit | The price divided by the diluted profit of one share of a financial year, both in today's shares (P/E). No number when a split or the kind of share is not certain |
 | Announcement | What a company told the SEC between its reports: form 8-K, or 6-K for a foreign company. Its text is read once and never changed |
 | Question | What the owner asked on the Ask screen, with its answer. Hidden at most, never deleted |
+| Look | One time that the floor went over what is new, by itself, to choose what to work out |
 | Limited | A company without SEC reports: prices and news only |
 | Run | One pass over the companies, daily or for the files that the owner asked for, with its steps and cost. Inside it, each file has a run of the analyst |

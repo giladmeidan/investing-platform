@@ -1,4 +1,5 @@
 import Link from "next/link";
+import { LINK } from "../../components/ideas";
 import { Ideas } from "../../components/record";
 import { Retry } from "../../components/retry";
 import { Reading, Screen } from "../../components/screen";
@@ -6,6 +7,15 @@ import { read } from "../../lib/api";
 import { statusEveryMs } from "../../lib/settings";
 
 export const metadata = { title: "Ideas" };
+
+/** The start of a sentence. */
+function Search() {
+  return (
+    <Link href="/activity#search" className={LINK}>
+      What the floor looked at by itself, and what it chose
+    </Link>
+  );
+}
 
 export default async function Page() {
   const ideas = await read("/record");
@@ -34,18 +44,24 @@ export default async function Page() {
         <Reading>
           <p>
             No ideas yet. Open{" "}
-            <Link
-              href="/companies"
-              className="underline decoration-faint underline-offset-4 hover:decoration-accent"
-            >
+            <Link href="/companies" className={LINK}>
               a company
             </Link>{" "}
             and press &quot;Look for an idea&quot;. What comes of it is kept here, with
             the case for and the case against, also when the challenger rejects it.
           </p>
+          <p>
+            Once a week the floor also looks by itself, when automatic runs are on.{" "}
+            <Search /> is on Floor activity.
+          </p>
         </Reading>
       ) : (
-        <Ideas page={ideas.data} />
+        <>
+          <Ideas page={ideas.data} />
+          <p className="px-4 py-5 text-sm text-dim sm:px-6">
+            <Search /> is on Floor activity.
+          </p>
+        </>
       )}
     </Screen>
   );

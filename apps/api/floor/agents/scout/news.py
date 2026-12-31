@@ -264,18 +264,20 @@ def against_profit(
     if now is None or page.lowest is None or page.highest is None:
         return []
     ends = sum(one.years is not None for one in page.past)
+    lowest, highest = round(page.lowest, 1), round(page.highest, 1)
 
     def place(years: float) -> str:
-        if years < page.lowest:  # type: ignore[operator]  # both are there, see above
+        """As it is shown: 28.6 is not below 28.6."""
+        if round(years, 1) < lowest:
             return "below"
-        return "above" if years > page.highest else "within"  # type: ignore[operator]
+        return "above" if round(years, 1) > highest else "within"
 
     # The same profit with the price of then. A new report is news by itself.
     then = now * float(move.since.value / move.until.value) if move else now
     return [
         note(
             f"The price is {now:.1f} years of profit, {place(now)} the range of the ends of its "
-            f"last {ends} financial years, {page.lowest:.1f} to {page.highest:.1f}.",
+            f"last {ends} financial years, {lowest:.1f} to {highest:.1f}.",
             new=place(now) != place(then),
         )
     ]
@@ -287,12 +289,11 @@ def against_profit(
 def figure_notes(session: Session, company: Company, settings: Settings) -> list[Noted]:
     """How the newest period compares with the same one a year before."""
     page = page_of(session, company, settings)
-    pairs: Sequence[tuple[Sequence[Period], int]] = ((page.quarters, 4), (page.years, 1))
-    for periods, back in pairs:
-        if not periods or periods[0].end is None:
+    for periods in (page.quarters, page.years):
+        now = periods[0] if periods else None
+        if now is None or now.end is None:
             continue
-        now = periods[0]
-        before = periods[back] if len(periods) > back else None
+        before = a_year_before(now.end, periods)
         return [
             note(line)
             for name, measure in (
@@ -302,6 +303,15 @@ def figure_notes(session: Session, company: Company, settings: Settings) -> list
             if (line := ratio_words(name, measure, now, before))
         ]
     return []
+
+
+def a_year_before(end: date, periods: Sequence[Period]) -> Period | None:
+    """By its last day: a quarter can be missing between them. A financial year has 52 or 53
+    weeks."""
+    return next(
+        (one for one in periods if one.end and 350 <= (end - one.end).days <= 380),
+        None,
+    )
 
 
 def ratio_words(name: str, measure: str, now: Period, before: Period | None) -> str:

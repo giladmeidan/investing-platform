@@ -96,6 +96,9 @@ OF_IDEAS = {
 }
 
 
+WORKED_OUT = ("idea_stands", "idea_doubts", "idea_rejected", "idea_none", "no_card")
+
+
 class ShownStep(BaseModel):
     ticker: str | None  # empty: the dollar rate, the indexes or the ideas
     what: What
@@ -120,6 +123,7 @@ class ShownRun(BaseModel):
     new_reports: list[str]  # the tickers of the companies
     announced: list[str]
     written: list[str]
+    looked_for: list[str]  # an idea was looked for by the floor itself
     failed: int  # steps
     put_off: int  # files
     steps: list[ShownStep]
@@ -203,6 +207,11 @@ def run_of(session: Session, run: FloorRun, working: bool) -> ShownRun:
         new_reports=tickers_of(run, "reports", "new_"),
         announced=tickers_of(run, "announcements", "new_"),
         written=tickers_of(run, "file", "written"),
+        looked_for=[
+            step.company.ticker
+            for step in run.steps
+            if step.company and step.what == "idea" and (step.note or "") in WORKED_OUT
+        ],
         failed=sum(step.state == "failed" for step in steps),
         put_off=sum(step.state == "put_off" and step.what == "file" for step in steps),
         steps=steps,

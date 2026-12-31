@@ -18,6 +18,8 @@ T014: press "Look for an idea" on a company. The analyst makes a case for buying
 
 T015: each idea shows how its share did beside the index since it was logged, ends by itself when a "wrong if" is met or its time is up, and takes the owner's feedback. No AI.
 
+T016: once a week, in the first daily run from Saturday on, the floor lists what is new at each company and chooses at most two to work out, or none. Floor activity shows what it looked at, chose and passed over. It ends at 5 USD a month.
+
 T018 was brought forward, beside T014: on Ask the owner puts a question about their companies and gets sentences with sources, or is told what the floor cannot see. It does not know ideas yet (`tasks/LATER.md`).
 
 ## What a new session would get wrong
@@ -28,7 +30,7 @@ T018 was brought forward, beside T014: on Ask the owner puts a question about th
 - The company list in the repository is only an example. The owner's real list is `config/companies.local.yaml` on their Mac. It never goes into git, a task file, a screenshot or a pull request.
 - On a cloud machine, Docker builds need one command first: "Machine" in `docs/process/gotchas.md`.
 - The browser never talks to the API. The web app does, in `apps/web/lib/api.ts`.
-- **The app spends money by itself now:** a new report has its file written again. When and how often: ADR-007.
+- **The app spends money by itself now:** a new report has its file written again. It also looks for ideas, at most two a week. When and how often: ADR-007.
 - After a change to the API's answers, run `make api-types`.
 - Which SEC value becomes a year's figure is decided in `apps/api/floor/sources/sec_answers.py`. Read "Data sources" in `docs/process/gotchas.md` before touching it.
 - Where a part of a report begins and ends is decided in `apps/api/floor/sources/report_parts.py`. When it is not clear, the part is "not found"; nothing is guessed. A company file says which part it did without.

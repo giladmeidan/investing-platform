@@ -66,3 +66,5 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **A view that speaks to the fact checker** (T014). The model obeyed one of the planted ones, and code stops the known wordings only. When a real card shows a sentence about its own check.
 - **A test on a figure that nobody looks at for years** (T015). The app keeps the last 6 years and 12 quarters of figures. An idea lasts three years at most, so daily or yearly looks see everything. A single look long after its end can miss a quarter. When the app was off for more than a year.
 - **A company that corrects its own report soon after** (T015). A "wrong if" counts what a period's first report said, and no later correction, form 10-K/A included. When a correction decides an idea.
+- **A choice of the scout that is paid twice** (T016). When the app stops in the seconds between its answer and storing it, the next start asks again, for about 2 cents. When it happens often.
+- **News for a company whose idea came to "no idea" the same week** (T016). It waits for the next Saturday when the two are used up. When the owner misses something large because of it.

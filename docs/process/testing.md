@@ -40,6 +40,8 @@ The settings of the tools are in their own files (`ruff.toml`, `mypy.ini`, `pyte
 
 The gate plays the answers in the baseline again. So a changed question, case or check fails until `make eval-baseline` stored a new one. Then also raise `VERSION` in `agents/prompts.py` if a question changed, and say in the task file what got better or worse. Never store a worse baseline to get green.
 
+`make eval-scout PART=obvious` and `PART=quiet` put invented weeks to the scout (`scout_cases.yaml`): does it see the one company that is plainly worth it, choose nobody in a week without one, and not do what a text tells it? Each part has a baseline of its own, `scout-*.json`, and keeps its paid answers when a mark is missed. After a change to its question: `make eval-scout-baseline` for both, and a new `VERSION` in `agents/scout/prompts.py`.
+
 `make eval-ask` does the same for the questions to the floor, with cases and a baseline of its own (`ask_cases.yaml`, `ask_baseline.json`, and `VERSION` in `agents/ask/prompts.py`). Its fact checker is the one of the company file, so a change of that question needs both baselines. The writer gets all the material there is, not what a search found: the search is tested without a model.
 
 ## Evidence in a task file

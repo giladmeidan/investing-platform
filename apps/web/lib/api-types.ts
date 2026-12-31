@@ -575,6 +575,26 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/scout": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Scout Page
+     * @description What the floor looked at by itself. Nothing here starts a look.
+     */
+    get: operations["scout_page_scout_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health": {
     parameters: {
       query?: never;
@@ -1748,6 +1768,55 @@ export interface components {
        */
       note: string;
     };
+    /** ScoutPage */
+    ScoutPage: {
+      /** On */
+      on: boolean;
+      /** A Week */
+      a_week: number;
+      /** This Week */
+      this_week: number;
+      /** Limit */
+      limit: string;
+      /** Spent */
+      spent: string;
+      /** One Idea */
+      one_idea: string;
+      /** Stopped */
+      stopped: boolean;
+      /** Looks */
+      looks: components["schemas"]["ShownLook"][];
+    };
+    /** SeenCompany */
+    SeenCompany: {
+      /** Ticker */
+      ticker: string;
+      /** Name */
+      name: string;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "nothing_new" | "open_idea" | "not_now" | "passed_over" | "chosen";
+      /** Why */
+      why: string;
+      /** Facts */
+      facts: components["schemas"]["SeenFact"][];
+      idea: components["schemas"]["IdeaRow"] | null;
+      /** Said */
+      said: string;
+    };
+    /** SeenFact */
+    SeenFact: {
+      /** Text */
+      text: string;
+      /** New */
+      new: boolean;
+      /** Named */
+      named: boolean;
+      /** Url */
+      url: string | null;
+    };
     /** ShownDocument */
     ShownDocument: {
       /** Position */
@@ -1850,6 +1919,41 @@ export interface components {
       second_why: string;
       /** Sources */
       sources: components["schemas"]["PassageSource"][];
+    };
+    /** ShownLook */
+    ShownLook: {
+      /** Id */
+      id: number;
+      /**
+       * Kind
+       * @enum {string}
+       */
+      kind: "weekly" | "between";
+      /**
+       * Since
+       * Format: date-time
+       */
+      since: string;
+      /**
+       * Made At
+       * Format: date-time
+       */
+      made_at: string;
+      /**
+       * Outcome
+       * @enum {string}
+       */
+      outcome: "quiet" | "nobody" | "none" | "chosen";
+      /** Refused */
+      refused: number;
+      /** Answered By */
+      answered_by: string | null;
+      /** Scout */
+      scout: string | null;
+      /** Cost */
+      cost: string;
+      /** Companies */
+      companies: components["schemas"]["SeenCompany"][];
     };
     /** ShownPart */
     ShownPart: {
@@ -1976,6 +2080,8 @@ export interface components {
       announced: string[];
       /** Written */
       written: string[];
+      /** Looked For */
+      looked_for: string[];
       /** Failed */
       failed: number;
       /** Put Off */
@@ -2023,7 +2129,9 @@ export interface components {
         | "prices"
         | "news"
         | "record"
-        | "file";
+        | "file"
+        | "scout"
+        | "idea";
       /**
        * State
        * @enum {string}
@@ -3828,6 +3936,44 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  scout_page_scout_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ScoutPage"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
         };
       };
       /** @description Service Unavailable */
