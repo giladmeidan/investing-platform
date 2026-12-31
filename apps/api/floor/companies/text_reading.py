@@ -18,8 +18,10 @@ from sqlalchemy.orm import Session
 from floor.companies.models import (
     Company,
     Report,
+    ReportCover,
     ReportPart,
     ReportPassage,
+    ReportSecurity,
     ReportText,
     ReportTextTry,
 )
@@ -92,6 +94,11 @@ def read_one(
 
 
 def is_stored(session: Session, report_id: int) -> bool:
+    """Its passages, and what its first page says of the shares, which T013 added."""
+    return has_text(session, report_id) and session.get(ReportCover, report_id) is not None
+
+
+def has_text(session: Session, report_id: int) -> bool:
     return (
         session.scalars(
             select(ReportText.id).where(
@@ -106,7 +113,21 @@ def save(session: Session, report_id: int, text: source_types.ReportText) -> Non
     # Holds the report's row: of two readings at once, the second finds the first one's text.
     session.scalars(select(Report.id).where(Report.id == report_id).with_for_update()).one()
     note(session, report_id, None)
-    if is_stored(session, report_id):
+    if session.get(ReportCover, report_id) is None:
+        securities = [
+            ReportSecurity(position=position, symbol=one.symbol, title=one.title)
+            for position, one in enumerate(text.cover.securities, start=1)
+        ]
+        session.add(
+            ReportCover(
+                report_id=report_id,
+                shares=text.cover.shares,
+                read_at=datetime.now(UTC),
+                securities=securities,
+            )
+        )
+        session.flush()
+    if has_text(session, report_id):
         return
     row = ReportText(
         report_id=report_id,

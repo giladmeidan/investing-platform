@@ -50,7 +50,16 @@ NAMES: dict[Measure, tuple[str, ...]] = {
 }
 # These name all sales. The others name sales to customers, which can be all or only a part.
 TOTALS = NAMES["sales"][:2]
+NET_PROFIT = NAMES["net_profit"][0]
 WITH_TAX = "RevenueFromContractWithCustomerIncludingAssessedTax"  # may be more than all sales
+
+# The profit of one share, counting the shares that options and such can still become. A company
+# without any gives one name for both ways of counting. Never what is left after the parts it sold.
+PER_SHARE = ("EarningsPerShareDiluted", "EarningsPerShareBasicAndDiluted")
+SHARES = "WeightedAverageNumberOfDilutedSharesOutstanding"
+# Times its shares, it gives the net profit. Seen: one a thousand times too large. A larger part
+# for owners of other shares moves it a little, and a number of shares in thousands makes it small.
+TOO_LARGE = 5
 
 # Never shown, but they tell which value is the whole.
 MINORITIES = "NetIncomeLossAttributableToNoncontrollingInterest"
@@ -382,6 +391,25 @@ def profits_of(names: tuple[str, ...], periods: list[Said]) -> list[list[Stateme
 type Pair = tuple[Row, Row]  # the profit before tax, and the other income
 
 
+def per_share_of(periods: list[Said]) -> list[list[Statement]]:
+    """The profit per share as each report gives it. One that does not fit its report's own net
+    profit and number of shares is unclear."""
+    return [
+        [
+            (filed, accn, None if row and is_too_large(row, one.reports[accn]) else row)
+            for filed, accn, row in statements
+        ]
+        for one, statements in zip(periods, profits_of(PER_SHARE, periods), strict=True)
+    ]
+
+
+def is_too_large(row: Row, values: dict[str, Row]) -> bool:
+    shares, profit = values.get(SHARES), values.get(NET_PROFIT)
+    if shares is None or profit is None or profit.val == 0:
+        return False
+    return abs(row.val * shares.val) > TOO_LARGE * abs(profit.val)
+
+
 def unnamed_profits(
     stated: list[list[Statement]], sales: list[list[Statement]], periods: list[Said]
 ) -> tuple[list[list[Statement]], list[dict[str, Pair]]]:
@@ -614,9 +642,10 @@ def reading_of(
         *(name for names in SUMS for name in names),
         *(name for line in COSTS for name in line),
     }
+    given = facts.facts.get("us-gaap", {})
     concepts = {
         name: checked(name, content)
-        for name, content in facts.facts.get("us-gaap", {}).items()
+        for name, content in given.items()
         if name in shown | helping or ("Revenue" in name and not NOT_A_TOTAL.search(name))
     }
     annual = [
@@ -636,6 +665,16 @@ def reading_of(
     rows: Rows = defaultdict(list)
     for name, concept in concepts.items():
         rows[name] = [row for row in concept.units.get(currency, []) if row.form in FORMS]
+    # Counted in other units, and kept apart: they never decide which years there are.
+    of_shares = {
+        name: [
+            row
+            for row in checked(name, given[name]).units.get(unit, [])
+            if row.form in FORMS and in_span(row, "year")
+        ]
+        for name, unit in (*((one, f"{currency}/shares") for one in PER_SHARE), (SHARES, "shares"))
+        if name in given
+    }
     every = [row for name, some in rows.items() if name in shown for row in some]
     year_periods = periods_of(every, "year", years)
     if not year_periods:
@@ -668,6 +707,11 @@ def reading_of(
                 stated[measure] = sales_of(said) if measure == "sales" else profits_of(names, said)
             elif measure == "operating_cash_flow":  # the rest have quarters of their own
                 stated[measure] = profits_of(names, said)
+        if span == "year":
+            with_net_profit = {**of_shares, NET_PROFIT: fitting[NET_PROFIT]}
+            stated["profit_per_share"] = per_share_of(
+                [Said(with_net_profit, period) for period in periods]
+            )
         proofs: list[dict[str, Pair]] = [{} for _ in periods]
         if span != "to_date":
             profits, proofs = unnamed_profits(stated["operating_profit"], stated["sales"], said)
@@ -685,17 +729,17 @@ def reading_of(
                     report = reports.get(first.accn) or Report(
                         first.accn, first.form, first.filed, None, report_url(sec_id, first.accn)
                     )
-                    given: list[tuple[Measure, Row]] = [(measure, first)]
+                    parts: list[tuple[Measure, Row]] = [(measure, first)]
                     if measure == "operating_profit" and first.accn in pairs:
                         # Kept are the two that the report gives. The page calculates again.
                         before_tax, other_income = pairs[first.accn]
-                        given = [("profit_before_tax", before_tax), ("other_income", other_income)]
+                        parts = [("profit_before_tax", before_tax), ("other_income", other_income)]
                     figures += [
                         Figure(
                             *(name, span, label, start, end),
                             *(row.val, currency, report, is_current, until),
                         )
-                        for name, row in given
+                        for name, row in parts
                     ]
     return reading("figures", tuple(figures))
 

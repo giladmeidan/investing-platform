@@ -4,12 +4,12 @@ title: See how many years of profit the price is, beside the last five years
 phase: 3
 track: full
 depends: T012
-status: todo
+status: building
 branch: task/T013-price-against-profit
 pr:
 done:
 waits:
-spend:
+spend: 0
 ---
 # T013: The price against the profit
 
@@ -45,7 +45,16 @@ Forecasts, profit "as adjusted" by the company, price targets, a comparison with
 The most dangerous figure so far: a wrong split gives a number that looks right. Read "Data sources" in `gotchas.md` and the retro of phase 1.
 
 ## Build log
-Written by `builder`, 30 lines at most: what was built, choices, differences from the brief, commands and results, what is not done.
+- **Figure:** `profit_per_share`, diluted, chosen by the same rules as the others. It is not in the table of years and not in the material of the AI, so the stored baseline is untouched.
+- **Calculation:** `calculations/valuation.py`, pure. Price of the day ÷ profit of one share of the last financial year whose report was out on that day, both in today's shares.
+- **Splits:** the free source mixes real splits with spin-offs. A split counts only when the reports show it (a year moved by just that factor), or when it is a plain one after the newest report. Otherwise the years before it are left out, and the page says why.
+- **Kind of share:** read from the marked words on the first page of the report (ticker, name of the share, number of shares). An ADR for several shares, a second kind of share the figure is not for, or a page that does not say: no number.
+- **Rates:** a dollar profit against a shekel price uses the app's rate of that day.
+- **Prices** now go back six years, because the oldest of the five years ends more than five years ago.
+- **Indexes:** S&P 500 and TA-125 are read in the daily run and by `make refresh`, for T015. No screen shows them yet.
+- **Migration 0013.** After an update the app needs one refresh; until then the page says so.
+- **Tried on 150 real companies** (real figures and prices from this machine, a made-up first page): 131 have a number today; the rest say why (7 a loss, 3 more than 200 years, 3 an unsure split, 2 no profit, 4 no figures or prices). The other figures of these companies did not change.
+- **Not tried yet:** the first pages of real reports, which need the owner's Mac.
 
 ## Review
 Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.

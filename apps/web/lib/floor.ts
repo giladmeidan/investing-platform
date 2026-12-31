@@ -22,6 +22,7 @@ export const STATE: Record<Run["state"], string> = {
 
 export const WHAT: Record<Step["what"], string> = {
   dollar: "Dollar in shekels",
+  indexes: "S&P 500 and TA-125",
   reports: "Reports",
   announcements: "Announcements",
   prices: "Prices",
@@ -29,7 +30,8 @@ export const WHAT: Record<Step["what"], string> = {
   file: "Company file",
 };
 
-/** The steps of one company together, in the order of the run. The dollar rate has no company. */
+/** The steps of one company together, in the order of the run. The dollar rate and
+ * the indexes have no company. */
 export function byCompany(steps: Step[]): { ticker: string | null; steps: Step[] }[] {
   const rows = new Map<string | null, Step[]>();
   for (const step of steps)

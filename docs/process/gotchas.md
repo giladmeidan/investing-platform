@@ -12,6 +12,11 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 - **A day of the dollar rate (`ILS=X`) ends up with the value at which it began** in London, so it is the close of the day before, and is stored under that one. Taken as it is dated, it is 0.6% off on average. While the day lasts it holds the live rate. When Yahoo rewrites it is not known: it had 18 hours after the end of the day, so newer ones wait.
 - **The last day in the answer is still moving** until its market closes. It is left out until then.
 - **Prices are adjusted for splits, not for dividends** (`close`). After a split all older ones change, so only one reading's prices may stand in one chart.
+- **Yahoo's list of splits also holds spin-offs,** written like 1281 for 1000, because it lowers the older prices by them. 13 of 150 large companies had one in six years. No profit per share moves with it. `calculations/valuation.py` tells the two apart by the reports, and leaves years out when it cannot.
+- **A report's profit per share is in the shares of its own day.** The next report gives the last two years again in new shares, but no report ever gives the older ones again. The real splits tried moved a year by just their size, give or take 1%.
+- **A profit per share can be a thousand times too large** in the SEC's data (seen at one company), and more often the number of shares beside it a thousand times too small. Only the first is a reason to leave it out.
+- **Nothing in the SEC's data says that a share is an ADR for several others.** Only the first page of a report does, as marked words (`dei:Security12bTitle`). `report_cover.py` reads them.
+- **A company with a profit per share for each kind of its shares has none in the SEC's data** (seen at a card network, an insurer and a home builder). Some others give only the one "from continuing operations".
 - **A share that was taken off the market** answers with one single day, or with none.
 - **Yahoo refuses about half of the requests with a bare name** (429). `Mozilla/5.0 (compatible; research-floor/1.0)`, the usual form for a program that says its name, was never refused.
 - **The same figure has several names** in SEC data. Sales can be `Revenues` or `RevenueFromContractWithCustomerExcludingAssessedTax`, and one company uses different names in different years.

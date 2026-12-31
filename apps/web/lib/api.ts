@@ -49,6 +49,13 @@ export function readPrices(
   return known(ask("GET", path, timeoutMs()));
 }
 
+export function readValuation(
+  ticker: string,
+): Promise<Result<Answer<"/companies/{ticker}/valuation", "get">>> {
+  const path = `/companies/${encodeURIComponent(ticker)}/valuation`;
+  return known(ask("GET", path, timeoutMs()));
+}
+
 export function readNews(ticker: string): Promise<Result<Answer<NewsPath, "get">>> {
   const path = `/companies/${encodeURIComponent(ticker)}/news`;
   return known(ask("GET", path, timeoutMs()));

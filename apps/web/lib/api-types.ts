@@ -229,6 +229,46 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/indexes/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Refresh Indexes
+     * @description The S&P 500 and the TA-125, against which an idea will be measured.
+     */
+    post: operations["refresh_indexes_indexes_refresh_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/companies/{ticker}/valuation": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /**
+     * Valuation Page
+     * @description How many years of profit the share's price is, and was at the end of the last years.
+     */
+    get: operations["valuation_page_companies__ticker__valuation_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/companies/{ticker}/news": {
     parameters: {
       query?: never;
@@ -827,7 +867,8 @@ export interface components {
         | "net_profit"
         | "operating_cash_flow"
         | "profit_before_tax"
-        | "other_income";
+        | "other_income"
+        | "profit_per_share";
       /**
        * Start
        * Format: date
@@ -926,10 +967,45 @@ export interface components {
       /** Problem */
       problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
     };
+    /** PriceThen */
+    PriceThen: {
+      /** Value */
+      value: string;
+      /**
+       * Currency
+       * @enum {string}
+       */
+      currency: "USD" | "ILS";
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** Old */
+      old: boolean;
+      rate: components["schemas"]["Rate"] | null;
+    };
     /** PricesRefreshed */
     PricesRefreshed: {
       /** Problem */
       problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
+    };
+    /** ProfitPerShare */
+    ProfitPerShare: {
+      /** Value */
+      value: string;
+      /**
+       * Currency
+       * @enum {string}
+       */
+      currency: "USD" | "ILS";
+      report: components["schemas"]["ReportLink"];
+      /** Corrected */
+      corrected: boolean;
+      /** Splits */
+      splits: components["schemas"]["SplitDay"][];
+      /** Today */
+      today: string;
     };
     /**
      * Rate
@@ -1259,7 +1335,8 @@ export interface components {
        * What
        * @enum {string}
        */
-      what: "dollar" | "reports" | "announcements" | "prices" | "news" | "file";
+      what:
+        "dollar" | "indexes" | "reports" | "announcements" | "prices" | "news" | "file";
       /**
        * State
        * @enum {string}
@@ -1273,6 +1350,18 @@ export interface components {
       ended_at: string | null;
       /** Cost */
       cost: string;
+    };
+    /** SplitDay */
+    SplitDay: {
+      /**
+       * Day
+       * Format: date
+       */
+      day: string;
+      /** New */
+      new: string;
+      /** Old */
+      old: string;
     };
     /** Started */
     Started: {
@@ -1326,6 +1415,32 @@ export interface components {
       /** Context */
       ctx?: Record<string, never>;
     };
+    /** ValuationPage */
+    ValuationPage: {
+      /** Why */
+      why:
+        | (
+            | "no_figures"
+            | "unsupported"
+            | "no_prices"
+            | "read_again"
+            | "no_cover"
+            | "several"
+            | "unknown_share"
+            | "two_kinds"
+            | "currency"
+          )
+        | null;
+      today: components["schemas"]["YearsOfProfit"] | null;
+      /** Past */
+      past: components["schemas"]["YearsOfProfit"][];
+      /** Lowest */
+      lowest: number | null;
+      /** Highest */
+      highest: number | null;
+      /** Unsure */
+      unsure: string[];
+    };
     /** Value */
     Value: {
       /** Ids */
@@ -1374,6 +1489,33 @@ export interface components {
       why: string;
       /** Until */
       until: string | null;
+    };
+    /**
+     * YearsOfProfit
+     * @description The price of one day divided by the profit per share of one financial year.
+     */
+    YearsOfProfit: {
+      /** Label */
+      label: string;
+      /** Year End */
+      year_end: string | null;
+      price: components["schemas"]["PriceThen"] | null;
+      profit: components["schemas"]["ProfitPerShare"] | null;
+      /** Years */
+      years: number | null;
+      /** Why */
+      why:
+        | (
+            | "loss"
+            | "near_zero"
+            | "too_many"
+            | "no_profit"
+            | "old_profit"
+            | "no_price"
+            | "no_rate"
+            | "split"
+          )
+        | null;
     };
   };
   responses: never;
@@ -1928,6 +2070,84 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["PricesRefreshed"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  refresh_indexes_indexes_refresh_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["PricesRefreshed"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  valuation_page_companies__ticker__valuation_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ValuationPage"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
       /** @description Service Unavailable */

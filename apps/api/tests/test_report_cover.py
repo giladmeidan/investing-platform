@@ -1,0 +1,89 @@
+"""What the first page of a report says about the shares. The pages here are invented."""
+
+from __future__ import annotations
+
+import pytest
+
+from floor.sources.company_reports import Security
+from floor.sources.report_cover import Stands, cover_of, kinds_of, share_of, stands_for
+
+
+def fact(name: str, context: str, text: str, kind: str = "nonNumeric", more: str = "") -> str:
+    return f'<ix:{kind} contextRef="{context}" name="dei:{name}" {more}>{text}</ix:{kind}>'
+
+
+COUNT = "EntityCommonStockSharesOutstanding"
+
+
+def test_each_name_with_its_own_sign_and_all_shares_together() -> None:
+    page = (
+        fact("Security12bTitle", "a", "<span>Class A&#160;Common\n Stock</span>, $0.01")
+        + fact("TradingSymbol", "b", "EX.B")
+        + fact("Security12bTitle", "b", "Class B Common Stock")
+        + fact("TradingSymbol", "a", "EX.A")
+        + fact("Security12bTitle", "c", "Notes due 2030")  # without a sign
+        + fact(COUNT, "d", "1,200", "nonFraction", 'scale="3"')
+        + fact(COUNT, "e", "34", "nonFraction")
+        + fact(COUNT, "e", "34", "nonFraction")  # the same once more
+    )
+    cover = cover_of(page.encode())
+    assert cover.securities == (
+        Security("EX.A", "Class A Common Stock , $0.01"),
+        Security("EX.B", "Class B Common Stock"),
+    )
+    assert cover.shares == 1_200_034
+
+
+@pytest.mark.parametrize("count", ["", "none", "1.5 million", "1.234"])
+def test_a_number_of_shares_that_is_not_understood_is_none(count: str) -> None:
+    page = fact(COUNT, "d", "5", "nonFraction") + fact(COUNT, "e", count, "nonFraction")
+    assert cover_of(page.encode()).shares is None
+    assert cover_of(b"<html><p>No marks: Common Stock, EX</p></html>").shares is None
+
+
+@pytest.mark.parametrize(
+    ("title", "stands"),
+    [
+        ("Common Stock, $0.00001 par value per share", "one"),
+        ("Ordinary Shares, par value NIS 0.01 per share", "one"),
+        ("Common Shares of Beneficial Interest", "one"),
+        ("Class A Shares", "one"),
+        ("American Depositary Shares, each representing one Ordinary Share", "one"),
+        ("American Depositary Shares, each representing one (1) Class A ordinary share", "one"),
+        ("ADSs, each of which represents 1 fully paid ordinary share", "one"),
+        ("American Depositary Shares, each representing five Common Shares", "several"),
+        ("American Depositary Shares, each representing 10 ordinary shares", "several"),
+        ("American depositary shares, each representing one-half of one ordinary share", "several"),
+        ("American Depositary Shares, each representing one tenth of one share", "several"),
+        ("American Depositary Shares, each representing 1/5 of an ordinary share", "several"),
+        ("American Depositary Shares, each representing 1.5 ordinary shares", "several"),
+        ("American Depositary Shares", "unknown"),
+        ("Preferred Stock Purchase Rights", "unknown"),
+        ("Units, each of one share of common stock and one warrant", "unknown"),
+        ("Warrants to purchase common stock", "unknown"),
+        ("4.25% Notes due 2030", "unknown"),
+    ],
+)
+def test_what_one_share_stands_for(title: str, stands: Stands) -> None:
+    assert stands_for(title) == stands
+
+
+def test_the_share_is_found_by_its_sign() -> None:
+    two = (Security("EX.A", "Class A Common Stock"), Security("EX.B", "Class B Common Stock"))
+    assert (share_of("EX-B", two), share_of("EX", two), share_of("EXB.TA", two)) == (
+        *("one", "unknown"),
+        "one",
+    )
+    assert kinds_of(two) == 2
+    depositary = Security("EX", "American Depositary Shares, each representing two ordinary shares")
+    own = Security("EX", "Ordinary Shares, not for trading")
+    assert share_of("EX", (depositary,)) == "several"
+    assert share_of("EX", (depositary, own)) == "unknown"  # two answers
+    assert kinds_of((depositary, own)) == 1
+
+
+def test_an_odd_page_takes_no_time() -> None:
+    page = b'<ix:nonNumeric name="dei:TradingSymbol" contextRef="a">' * 20_000
+    assert cover_of(page).shares is None
+    assert cover_of(b"<ix:nonNumeric " + b" dei:" * 300_000).shares is None
+    assert cover_of(b"<ix:nonNumeric " * 100_000).shares == cover_of(b"").shares

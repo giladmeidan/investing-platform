@@ -5,6 +5,7 @@ from __future__ import annotations
 import threading
 from collections.abc import Iterator
 from datetime import date
+from decimal import Decimal
 from typing import Any
 
 import pytest
@@ -21,12 +22,14 @@ from floor.core.database import get_session
 from floor.prepare import migrate
 from floor.refresh import refresh_reports
 from floor.sources.company_reports import (
+    Cover,
     Part,
     Passage,
     Problem,
     Reading,
     Report,
     ReportText,
+    Security,
     SourceError,
 )
 from floor.sources.report_parts import RULES
@@ -48,6 +51,9 @@ YEAR = report("10-K", date(2025, 2, 1))
 QUARTER = report("10-Q", date(2025, 5, 1))
 
 
+COVER = Cover((Security("AAPL", "Common Stock"), Security("AAPL30", "Notes")), Decimal(1000))
+
+
 def made(word: str, rules: int = RULES) -> ReportText:
     """Business is there, the risks are elsewhere, and management's view is not found."""
     return ReportText(
@@ -61,6 +67,7 @@ def made(word: str, rules: int = RULES) -> ReportText:
             Part("risks", "elsewhere", "Item 1A", "", (Passage(3, "table", "See | page 9", ""),)),
             Part("management", "not_found", "", "", ()),
         ),
+        COVER,
     )
 
 
@@ -310,3 +317,32 @@ def test_make_refresh_reads_the_text_too(
         "AAPL announcements: updated, 0 new",
         "BEZQ.TA: limited, it files no reports with the SEC",
     ]
+
+
+def test_a_report_read_before_its_first_page_was_kept_is_read_once_more(
+    client: TestClient, fake: Fake, engine: Engine
+) -> None:
+    def covers() -> list[Any]:
+        with engine.connect() as connection:
+            rows = connection.execute(
+                text(
+                    "SELECT symbol, title, shares FROM report_covers"
+                    " JOIN report_securities USING (report_id) ORDER BY report_id, position"
+                )
+            )
+            return [tuple(row) for row in rows]
+
+    refresh(client)
+    both = [("AAPL", "Common Stock", 1000), ("AAPL30", "Notes", 1000)] * 2
+    assert covers() == both
+    before = stored(engine)
+    with engine.begin() as connection:  # as an update of the app finds it
+        connection.execute(text("DELETE FROM report_securities"))
+        connection.execute(text("DELETE FROM report_covers"))
+    fake.asked.clear()
+    assert refresh(client) is None
+    assert sorted(fake.asked) == sorted([YEAR.url, QUARTER.url])
+    assert (covers(), stored(engine)) == (both, before)  # no passage twice
+    fake.asked.clear()
+    refresh(client)
+    assert fake.asked == []

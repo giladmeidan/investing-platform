@@ -27,6 +27,7 @@ from floor.companies.page import CompanyPage, page_of
 from floor.companies.price_page import PricePage, RowPrice, Span, price_page_of, row_price_of
 from floor.companies.text_page import TextPage, TextState, states_of, text_page_of
 from floor.companies.text_reading import Which
+from floor.companies.valuation_page import ValuationPage, valuation_page_of
 from floor.core.database import get_session
 from floor.core.errors import ErrorAnswer
 from floor.core.once import once
@@ -247,6 +248,25 @@ def refresh_dollar(
             settings=get_settings(),
         )
     )
+
+
+@router.post("/indexes/refresh", responses={503: {"model": ErrorAnswer}})
+def refresh_indexes(
+    session: Annotated[Session, Depends(get_session)],
+    source: Annotated[Prices, Depends(get_prices)],
+) -> PricesRefreshed:
+    """The S&P 500 and the TA-125, against which an idea will be measured."""
+    return PricesRefreshed(problem=price_reading.refresh_indexes(session, source, get_settings()))
+
+
+@router.get("/companies/{ticker}/valuation", responses=ERRORS)
+def valuation_page(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+    today: Annotated[date, Depends(get_today)],
+) -> ValuationPage:
+    """How many years of profit the share's price is, and was at the end of the last years."""
+    return valuation_page_of(session, company, today, get_settings())
 
 
 @router.get("/companies/{ticker}/news", responses=ERRORS)

@@ -14,13 +14,13 @@ from sqlalchemy.orm import Session
 
 from floor.app import create_app
 from floor.companies.list_file import ListedCompany
-from floor.companies.price_reading import current, series_of
+from floor.companies.price_reading import current, series_of, splits_of
 from floor.companies.routes import get_prices, get_today
 from floor.companies.store import take_in
 from floor.core.database import get_session
 from floor.prepare import migrate
 from floor.refresh import refresh_all
-from floor.sources.prices import Close, Currency, History, PriceError
+from floor.sources.prices import Close, Currency, History, Index, PriceError, Split
 
 pytestmark = pytest.mark.database
 
@@ -35,12 +35,19 @@ class Fake:
     def __init__(self) -> None:
         self.shares: dict[str, History | PriceError] = {}
         self.rate: History | PriceError = PriceError("unreachable", "nothing set")
+        self.indexes: dict[str, History | PriceError] = {
+            "S&P 500": daily("7000", 5),
+            "TA-125": daily("4000", 5, currency="ILS"),
+        }
 
     def share(self, ticker: str) -> History:
         return self.give(self.shares.get(ticker, PriceError("unknown_ticker", ticker)))
 
     def dollar(self) -> History:
         return self.give(self.rate)
+
+    def index(self, name: Index) -> History:
+        return self.give(self.indexes[name])
 
     def give(self, answer: History | PriceError) -> History:
         if isinstance(answer, PriceError):
@@ -55,7 +62,8 @@ def history(
     split: tuple[date, float] | None = None,
 ) -> History:
     found = tuple(Close(day, Decimal(value)) for day, value in closes)
-    return History("Example Inc.", currency, found, (split,) if split else (), cut)
+    splits = (Split(split[0], Decimal(str(split[1])), Decimal(1)),) if split else ()
+    return History("Example Inc.", currency, found, splits, cut)
 
 
 def daily(value: str, days: int, last: date = date(2026, 12, 29), **more: Any) -> History:
@@ -339,11 +347,50 @@ def test_the_whole_list(client: TestClient, fake: Fake, capsys: pytest.CaptureFi
     assert not refresh_all(ask)
     said = capsys.readouterr().out
     assert "SEC_CONTACT=" in said
-    assert "Dollar in shekels: updated\nAAPL prices: Yahoo has no prices under this ticker" in said
+    assert "Dollar in shekels: updated\n" in said
+    assert "AAPL prices: Yahoo has no prices under this ticker" in said
     # A problem with one source stops no other.
     assert said.endswith("BEZQ.TA prices: updated\n" + news)
+    assert "S&P 500 and TA-125: updated\n" in said
     fake.rate = PriceError("refused", "")
     assert not refresh_all(ask)
     said = capsys.readouterr().out
     assert "Dollar in shekels: Yahoo refused; the last ones stay\n" in said
     assert said.endswith("BEZQ.TA prices: updated\n" + news)
+
+
+def test_each_index_is_kept_also_when_the_other_one_fails(
+    client: TestClient, fake: Fake, engine: Engine
+) -> None:
+    fake.indexes["S&P 500"] = PriceError("refused", "")
+    assert refresh(client, "/indexes") == "refused"
+    with Session(engine) as session:
+        assert current(session, "INDEX/SP500") == []
+        assert current(session, "INDEX/TA125")[-1].value == 4000
+    fake.indexes["S&P 500"] = daily("7000", 5)
+    assert refresh(client, "/indexes") is None
+    with Session(engine) as session:
+        assert current(session, "INDEX/SP500")[-1].value == 7000
+    assert [one["ticker"] for one in client.get("/companies").json()] == ["AAPL", "BEZQ.TA"]
+
+
+def test_only_the_splits_of_the_last_good_reading_count(
+    client: TestClient, fake: Fake, engine: Engine
+) -> None:
+    def kept() -> list[Split] | None:
+        with Session(engine) as session:
+            return splits_of(session, "AAPL")
+
+    assert kept() is None
+    fake.shares["AAPL"] = daily("10", 30, split=(date(2026, 12, 15), 4))
+    refresh(client)
+    assert kept() == [Split(date(2026, 12, 15), Decimal(4), Decimal(1))]
+    fake.shares["AAPL"] = PriceError("unreachable", "")
+    refresh(client)
+    assert kept() == [Split(date(2026, 12, 15), Decimal(4), Decimal(1))]
+    fake.shares["AAPL"] = daily("10", 30)  # the source took it back
+    refresh(client)
+    assert kept() == []
+    with engine.begin() as connection:  # as after an update of the app
+        connection.execute(text("UPDATE price_series SET splits_read_at = NULL"))
+    assert kept() is None

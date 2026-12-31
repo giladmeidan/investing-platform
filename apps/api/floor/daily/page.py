@@ -24,7 +24,7 @@ from floor.llm.ledger import limits_of, spent_in_month
 from floor.llm.models import AiCall
 from floor.llm.problems import SAID
 
-What = Literal["dollar", "reports", "announcements", "prices", "news", "file"]
+What = Literal["dollar", "indexes", "reports", "announcements", "prices", "news", "file"]
 StepState = Literal["open", "done", "failed", "put_off", "dropped"]
 
 GOOD = {
@@ -60,7 +60,7 @@ OF_YAHOO = {
 
 
 class ShownStep(BaseModel):
-    ticker: str | None  # empty: the dollar rate
+    ticker: str | None  # empty: the dollar rate or the indexes
     what: What
     state: StepState
     said: str  # how it ended, in words; empty while it is open

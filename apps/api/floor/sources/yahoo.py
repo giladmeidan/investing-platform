@@ -13,11 +13,12 @@ from urllib.parse import quote
 from zoneinfo import ZoneInfo
 
 from floor.core.settings import Settings
-from floor.sources.prices import Close, History, PriceError, Prices
+from floor.sources.prices import Close, History, Index, PriceError, Prices
 from floor.sources.web import Pace, Web, WebError
 from floor.sources.yahoo_answers import history_of
 
-CHART = "v8/finance/chart/{}?range=5y&interval=1d&events=split"
+CHART = "v8/finance/chart/{}?period1={}&period2={}&interval=1d&events=split"
+INDEX: dict[Index, str] = {"S&P 500": "^GSPC", "TA-125": "^TA125.TA"}
 DOLLAR = "ILS=X"  # shekels for one dollar
 LONDON = ZoneInfo("Europe/London")  # where the days of a rate begin
 # The usual form for a program that says its name. Yahoo refuses about half of the requests
@@ -50,9 +51,18 @@ class YahooPrices:
     def dollar(self) -> History:
         return dollar_of(self.get(DOLLAR), self.now(), self.settings)
 
+    def index(self, name: Index) -> History:
+        symbol = INDEX[name]
+        return history_of(symbol, self.get(symbol), self.now(), self.settings, traded=False)
+
     def get(self, symbol: str) -> bytes:
         try:
-            answer = self.web.get(CHART.format(quote(symbol, safe="")), WHO)
+            now = self.now()
+            begin = now - timedelta(days=self.settings.prices_days)
+            path = CHART.format(
+                quote(symbol, safe=""), int(begin.timestamp()), int(now.timestamp())
+            )
+            answer = self.web.get(path, WHO)
         except WebError as error:
             raise PriceError(error.problem, str(error)) from None
         if answer is None:
@@ -101,11 +111,17 @@ class InventedPrices:
     def dollar(self) -> History:
         return dollar_of(invented(DOLLAR, "ILS", 3.5, self.now()), self.now(), self.settings)
 
+    def index(self, name: Index) -> History:
+        symbol = INDEX[name]
+        currency = "USD" if name == "S&P 500" else "ILS"
+        answer = invented(symbol, currency, 5000.0, self.now())
+        return history_of(symbol, answer, self.now(), self.settings, traded=False)
+
 
 def invented(symbol: str, currency: str, about: float, now: datetime) -> bytes:
     zone = ZoneInfo("Asia/Jerusalem" if currency == "ILA" else "America/New_York")
     today = now.astimezone(zone).date()
-    days = [today - timedelta(days=back) for back in range(5 * 365, 0, -1)]
+    days = [today - timedelta(days=back) for back in range(6 * 365, 0, -1)]
     days = [day for day in days if day.weekday() < 5]
 
     def at(day: date, hour: int) -> int:

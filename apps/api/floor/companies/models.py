@@ -66,7 +66,7 @@ class Figure(Base):
     __table_args__ = (
         CheckConstraint(
             "measure IN ('sales', 'operating_profit', 'net_profit', 'operating_cash_flow',"
-            " 'profit_before_tax', 'other_income')",
+            " 'profit_before_tax', 'other_income', 'profit_per_share')",
             name="figures_measure",
         ),
         CheckConstraint("span IN ('year', 'quarter', 'to_date')", name="figures_span"),
@@ -121,19 +121,21 @@ class ReportReading(Base):
 
 
 class PriceSeries(Base):
-    """The prices of one share, or of the dollar, and how their last reading went."""
+    """The prices of one share, of the dollar or of an index, and how their last reading went."""
 
     __tablename__ = "price_series"
     __table_args__ = (CheckConstraint("currency IN ('USD', 'ILS')", name="price_series_currency"),)
 
     id: Mapped[int] = mapped_column(primary_key=True)
-    symbol: Mapped[str] = mapped_column(Text, unique=True)  # a ticker, or DOLLAR
+    symbol: Mapped[str] = mapped_column(Text, unique=True)  # a ticker, DOLLAR or an INDEX
     # All empty until a first reading works.
     source: Mapped[str | None] = mapped_column(Text)
     name: Mapped[str | None] = mapped_column(Text)  # as the source calls it
     currency: Mapped[str | None] = mapped_column(Text)
     cut: Mapped[bool]  # the source's older prices are in another unit, and left out
     read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))  # last success
+    # Of the last reading that stored its splits. Another time than `read_at`: they are not known.
+    splits_read_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     tried_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     problem: Mapped[str | None] = mapped_column(Text)  # of the last try; empty when it worked
     # When the source first gave an answer that does not fit the prices we have, why it does not,
@@ -162,6 +164,22 @@ class Price(Base):
     value: Mapped[Decimal] = mapped_column(Numeric)
     currency: Mapped[str] = mapped_column(Text)
     source: Mapped[str] = mapped_column(Text)
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+
+class PriceSplit(Base):
+    """A split that is worked into the prices before it. As with prices, only those of the last
+    good reading count."""
+
+    __tablename__ = "price_splits"
+    __table_args__ = (
+        CheckConstraint("new_shares > 0 AND old_shares > 0", name="price_splits_shares"),
+    )
+
+    series_id: Mapped[int] = mapped_column(ForeignKey("price_series.id"), primary_key=True)
+    day: Mapped[date] = mapped_column(primary_key=True)
+    new_shares: Mapped[Decimal] = mapped_column(Numeric)  # so many for the old ones
+    old_shares: Mapped[Decimal] = mapped_column(Numeric)
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
 
@@ -214,6 +232,32 @@ class ReportText(Base):
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     report: Mapped[Report] = relationship(lazy="joined", innerjoin=True)
+
+
+class ReportCover(Base):
+    """What the first page of a report says about the company's shares."""
+
+    __tablename__ = "report_covers"
+
+    report_id: Mapped[int] = mapped_column(ForeignKey("reports.id"), primary_key=True)
+    shares: Mapped[Decimal | None] = mapped_column(Numeric)  # of all kinds; empty: not marked
+    read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
+
+    report: Mapped[Report] = relationship(lazy="joined", innerjoin=True)
+    securities: Mapped[list[ReportSecurity]] = relationship(
+        order_by="ReportSecurity.position", lazy="selectin"
+    )
+
+
+class ReportSecurity(Base):
+    """One of its shares, or something else of it on an exchange, in the report's words."""
+
+    __tablename__ = "report_securities"
+
+    report_id: Mapped[int] = mapped_column(ForeignKey("report_covers.report_id"), primary_key=True)
+    position: Mapped[int] = mapped_column(primary_key=True)
+    symbol: Mapped[str] = mapped_column(Text)
+    title: Mapped[str] = mapped_column(Text)
 
 
 class ReportPart(Base):

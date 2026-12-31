@@ -9,6 +9,9 @@ from typing import Literal, Protocol
 
 # Tel Aviv prices come in agorot. A reader gives them in shekels.
 Currency = Literal["USD", "ILS"]
+# The market of each share is measured by one of these.
+Index = Literal["S&P 500", "TA-125"]
+INDEXES: tuple[Index, ...] = ("S&P 500", "TA-125")
 # unreachable: slow or away. refused: it said no. unknown_ticker: it has no prices under this
 # ticker. odd: an answer we cannot trust.
 PriceProblem = Literal["unreachable", "refused", "unknown_ticker", "odd"]
@@ -23,12 +26,26 @@ class Close:
 
 
 @dataclass(frozen=True)
+class Split:
+    """`new` shares for `old` ones. A source can write a spin-off like this too, as 1281 for
+    1000, because the price fell by that part of the company."""
+
+    day: date
+    new: Decimal
+    old: Decimal
+
+    @property
+    def times(self) -> float:
+        return float(self.new / self.old)
+
+
+@dataclass(frozen=True)
 class History:
     name: str  # the name the source has for this share
     currency: Currency
     # Oldest first, adjusted for splits, so the last one is the real price. Not for dividends.
     closes: tuple[Close, ...]
-    splits: tuple[tuple[date, float], ...]  # the day, and the new shares for one old
+    splits: tuple[Split, ...]  # oldest first
     # The source has older prices than the first one here, but in another unit, or
     # from before a split that it has not worked into them.
     cut: bool
@@ -46,9 +63,13 @@ class Prices(Protocol):
     source: str
 
     def share(self, ticker: str) -> History:
-        """Five years of daily prices at once, or PriceError. Never a part."""
+        """Six years of daily prices at once, or PriceError. Never a part."""
         ...
 
     def dollar(self) -> History:
         """The same for one US dollar, in shekels."""
+        ...
+
+    def index(self, name: Index) -> History:
+        """The same for an index. Its values are points, whatever the currency."""
         ...

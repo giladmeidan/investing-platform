@@ -16,6 +16,8 @@ Measure = Literal[
     # without the second is one: see `unnamed_profits` in sec_answers.py.
     "profit_before_tax",
     "other_income",
+    # Diluted, of one share, as the report counts its shares. For years only.
+    "profit_per_share",
 ]
 # to_date: from the start of the financial year to the end of its second or third quarter.
 Span = Literal["year", "quarter", "to_date"]
@@ -85,10 +87,25 @@ class Part:
 
 
 @dataclass(frozen=True)
+class Security:
+    """Something of the company on an exchange, as the first page of a report names it."""
+
+    symbol: str
+    title: str
+
+
+@dataclass(frozen=True)
+class Cover:
+    securities: tuple[Security, ...] = ()
+    shares: Decimal | None = None  # of all kinds together; empty: not marked
+
+
+@dataclass(frozen=True)
 class ReportText:
     rules: int  # the edition of our reading rules
     characters: int  # of the whole report, as a reader sees it
     parts: tuple[Part, ...]
+    cover: Cover = Cover()
 
 
 class SourceError(Exception):
