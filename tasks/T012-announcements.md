@@ -4,9 +4,9 @@ title: Read what a company announced since its last report
 phase: 3
 track: full
 depends: T010
-status: building
+status: review
 branch: task/T012-announcements
-pr:
+pr: 18
 done:
 waits:
 spend: 0
@@ -68,7 +68,7 @@ Built 31 December 2026, without AI and without cost.
 
 **Checked.** CI runs all of it on each push; the browser journey opens an announcement, an unreadable exhibit and a company without any. Screens looked at, at 1280 and 390 wide.
 
-**Tried on real pages** (the owner's Mac, 31 December 2026): the 44 newest announcements of Apple, Coca-Cola, Tower and TSMC, 64 pages, no error; one page of pictures. The SEC's index page is as expected. It showed that the press release of a 6-K often stands below the signature, and that a headline can be two headings; the title rules were changed for that.
+**Tried on real pages** (the owner's Mac, 31 December 2026): the 44 newest announcements of Apple, Coca-Cola, Tower and TSMC, 64 pages, no error; one page of pictures. The SEC's index page is as expected. It showed that the press release of a 6-K often stands below the signature, and that a headline can be two headings; the title rules were changed for that. After that (c44abd0), the 25 newest of each: 98 pages, no error, two of pictures only, and four titles that still end at a line break.
 
 **Not done.** When nothing in the words says that a headline goes on in the next heading, the title is its first line only. Two refreshes of one company at once ask the SEC twice and store once. Announcements already stored are not read again when the rules change (`LATER.md`).
 
@@ -119,4 +119,8 @@ Seen, not against a criterion: the "Rate Threshold" page in place of the LIST gi
 CI: run 52982180406, success. Screens (invented): project files `screens/T012/verify/`.
 
 ## Outcome
-Ten lines at most: what works now, what was put in `LATER.md`, what we learned.
+A company's page lists what it announced to the SEC since its last report and over the last 12 months. Each one opens in the app, press releases included, with a link to the original. The daily run, Refresh and `make refresh` read new ones. No AI, no cost.
+
+Put in `LATER.md`: reading stored ones again after better rules, and attachments other than exhibits 99.
+
+Learned: a source whose form is only known from a description must be tried on real pages before the separate reader gets it. One run of a minute showed what the review could not: where foreign companies put the press release.
