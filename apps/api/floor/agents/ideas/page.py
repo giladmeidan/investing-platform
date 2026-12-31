@@ -292,7 +292,9 @@ def card_of(session: Session, idea: Idea) -> IdeaCard:
 
 
 def words_of(one: models.IdeaTest) -> str:
-    return test_words(MadeTest.model_validate(one, from_attributes=True))
+    """For the models "now" is the day it was written. For a reader it is any later day."""
+    words = test_words(MadeTest.model_validate(one, from_attributes=True))
+    return words.replace(" (now ", " (when written ")
 
 
 class Texts:

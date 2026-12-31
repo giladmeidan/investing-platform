@@ -1,7 +1,7 @@
 // The record of ideas, as the server writes it.
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
-import { failureOf, Ideas, Record } from "../components/record";
+import { Ideas, Record } from "../components/record";
 import type { IdeaRow } from "../lib/ideas";
 import {
   againstIndex,
@@ -45,7 +45,14 @@ const end: End = {
   reason: "",
   noted: true,
 };
-const row: RecordRow = { idea, end: null, result, you_check: false, opinion: null };
+const row: RecordRow = {
+  idea,
+  end: null,
+  waits: false,
+  result,
+  you_check: false,
+  opinion: null,
+};
 const tally: Tally = {
   logged: 4,
   open: 2,
@@ -138,7 +145,6 @@ test("an open idea can be judged and ended", () => {
   expect(shown).toContain("never goes to an AI");
   expect(shown).toContain("End this idea yourself");
   expect(shown).not.toContain("You check");
-  expect(shown).not.toContain("not stored");
   const split = { ...record, row: { ...row, result: { ...result, times: 10 } } };
   expect(words(<Record record={split} watch={[]} />)).toContain("counts as 10 today");
 });
@@ -155,19 +161,17 @@ test("an ended idea shows why, keeps older feedback, and cannot end again", () =
       { ...said, opinion: "useful", note: "A <b>note</b>" },
     ],
   };
-  const shown = words(<Record record={ended} watch={["It leaves."]} failed="feedback" />);
+  const shown = words(<Record record={ended} watch={["It leaves."]} />);
   expect(shown).toContain("You ended it on 18 Jun 2026.");
   expect(shown).toContain("none of these happened");
   expect(shown).toMatch(/What you said before .*: Useful/);
-  expect(shown).toContain("It was not stored.");
   expect(shown).not.toContain("End this idea yourself");
   expect(html(<Record record={ended} watch={[]} />)).not.toContain("<b>");
   const seen = { ...ended, row: { ...ended.row, end: { ...end, noted: false } } };
   expect(words(<Record record={seen} watch={[]} />)).toContain("next daily run records");
 });
 
-test("only what the page knows can have failed", () => {
-  expect(failureOf("end")).toBe("end");
-  expect(failureOf(["end"])).toBeUndefined();
-  expect(failureOf("<script>")).toBeUndefined();
+test("an idea whose last day is not known yet says so", () => {
+  const waits = { ...record, row: { ...row, waits: true } };
+  expect(words(<Record record={waits} watch={[]} />)).toContain("Its time is up, but");
 });

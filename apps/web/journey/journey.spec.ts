@@ -646,11 +646,18 @@ test("without the database the screens say so, and recover by themselves", async
     .getByRole("alert")
     .filter({ hasText: "The database is not answering." });
 
-  await page.goto("/today");
+  // There is an idea since the test above. What was typed about it must not get lost.
+  await page.goto("/ideas");
+  await page.getByRole("region", { name: "Open" }).getByRole("link").first().click();
+  const said = page.getByRole("region", { name: "What you think of it" });
+  await said.getByRole("textbox").fill("Typed while the database was away");
   await expect(page.getByText("Database connected")).toBeVisible();
   compose("stop --timeout 5 db");
   try {
     await expect(banner).toBeVisible({ timeout: 15_000 });
+    await said.getByRole("button", { name: "Store" }).click();
+    await expect(said.getByRole("alert")).toContainText("It was not stored.");
+    await expect(said.getByRole("textbox")).toHaveValue(/^Typed while/);
     await page.getByRole("link", { name: "Companies" }).click();
     await expect(page.getByText("The company list cannot be read")).toBeVisible();
   } finally {

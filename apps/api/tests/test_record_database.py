@@ -59,6 +59,7 @@ class World:
         """An idea as `agents/ideas` stores one."""
         self.made += 1
         name, outcome = f"run {self.made}", more.pop("outcome", "stands")
+        made = more.pop("made", MADE)
         tests, watch = more.pop("tests", []), more.pop("watch", ["The supplier leaves."])
         with Session(self.engine) as session, session.begin():
             company = session.scalars(select(Company).where(Company.ticker == ticker)).one()
@@ -76,7 +77,7 @@ class World:
                 **(common | models | counts),
                 run_id=name,
                 file_id=file.id,
-                made_at=MADE,
+                made_at=made,
                 outcome=outcome,
                 frame=None if outcome == "none" else "short",
                 ends_on=None if outcome == "none" else more.pop("ends_on", ENDS),
@@ -320,6 +321,43 @@ def test_prices_that_do_not_fit_the_logged_one_end_nothing(
     assert (row["end"], row["result"]["why"]) == (None, "not_comparable")
 
 
+def test_a_share_that_was_not_traded_for_weeks_still_ends(client: TestClient, world: World) -> None:
+    idea = world.log()
+    world.now = datetime(2026, 12, 1, 9, tzinfo=UTC)
+    world.prices("AAPL", (LOGGED, "100"), (date(2026, 8, 20), "90"))
+    assert world.look() == Looks() and of(client, idea)["row"]["waits"]
+    world.prices("AAPL", (LOGGED, "100"), (date(2026, 8, 20), "90"), (date(2026, 10, 1), "50"))
+    assert world.look() == Looks(ended=1)
+    row = of(client, idea)["row"]
+    assert (row["end"]["how"], row["result"]["change"], row["waits"]) == ("time_up", -0.1, False)
+
+
+def test_a_close_from_before_the_idea_ends_it_on_its_own_day(
+    client: TestClient, world: World
+) -> None:
+    idea = world.log(tests=[below("80")], made=datetime(2026, 6, 15, 9, tzinfo=UTC))
+    world.prices("AAPL", (LOGGED, "100"), (june(12), "79"), (june(16), "85"))
+    world.look()
+    end = of(client, idea)["row"]["end"]
+    assert end["day"] == "2026-06-15" and "79.00 on 12 June" in end["decided"]
+
+
+def test_a_test_that_nothing_could_answer_says_so_after_the_end(
+    client: TestClient, world: World
+) -> None:
+    idea = world.log(tests=[sales_below(120)])
+    world.now = datetime(2026, 9, 20, 9, tzinfo=UTC)
+    world.prices("AAPL", (LOGGED, "100"), (date(2026, 9, 18), "120"))
+    sec = Sec()
+    sec.answer = read_of(figure(2025, 150))
+    with Session(world.engine) as session:
+        company = session.scalars(select(Company).where(Company.ticker == "AAPL")).one()
+        assert reading.refresh(session, company, sec) is None
+    assert world.look() == Looks(ended=1)
+    shown = of(client, idea)
+    assert (shown["row"]["end"]["how"], shown["tests"]) == ("time_up", ["unknown"])
+
+
 def test_time_is_not_up_while_its_reports_are_unread(client: TestClient, world: World) -> None:
     world.log(tests=[sales_below(120)])
     world.now = datetime(2026, 9, 20, 9, tzinfo=UTC)
@@ -417,6 +455,14 @@ def test_an_idea_that_had_ended_by_itself_keeps_that_end(client: TestClient, wor
     world.prices("AAPL", (LOGGED, "100"), (june(25), "79"))
     assert "ended before" in str(tell(client, idea, "end", reason="Enough."))
     assert [(row["how"], row["day"]) for row in world.rows("idea_ends")] == [("wrong_if", june(25))]
+
+
+def test_an_idea_ended_at_once_never_gets_a_number(client: TestClient, world: World) -> None:
+    idea = world.log()
+    world.now = MADE
+    assert tell(client, idea, "end", reason="Enough.") is None
+    world.prices("AAPL", (LOGGED, "100"), (june(15), "110"))
+    assert of(client, idea)["row"]["result"]["why"] == "ended_at_once"
 
 
 def test_the_owner_is_reminded_of_what_only_they_can_check(

@@ -63,6 +63,7 @@ class End(BaseModel):
 class RecordRow(BaseModel):
     idea: IdeaRow
     end: End | None  # empty: it is open
+    waits: bool  # its time is up, and what is needed to end it is not known yet
     result: Result
     you_check: bool  # it is time for the owner to look at what only they can check
     opinion: Opinion | None
@@ -105,7 +106,7 @@ class IdeaRecord(BaseModel):
     """Beside one card."""
 
     row: RecordRow
-    tests: list[TestState | None]  # as on the card; empty: the idea ended without it
+    tests: list[TestState | None]  # as on the card; empty: the idea ended before its day
     checked_at: datetime | None  # when the owner last answered what only they can check
     happened: bool | None  # and what they said
     feedback: list[Feedback]  # newest first
@@ -145,9 +146,11 @@ def record_of(
     return IdeaRecord(
         row=record_row_of(stored, idea, said, today, now),
         tests=[
-            tested(stored, idea, test, today).state
-            if end is None
-            else ("met" if test.position == end.test else None)
+            "met"
+            if end and test.position == end.test
+            else tested(stored, idea, test, today).state
+            if end is None or test.by <= end.day
+            else None
             for test in idea.tests
         ],
         checked_at=checks[0].made_at if checks else None,
@@ -166,6 +169,7 @@ def record_row_of(
     return RecordRow(
         idea=row_of(idea),
         end=shown_end(idea, end, noted is not None, checks) if end else None,
+        waits=end is None and idea.ends_on is not None and idea.ends_on < today,
         result=result_of(stored, idea, end, today),
         you_check=must_check(idea, end, checks, today, stored.settings),
         opinion=said[0].opinion if said else None,

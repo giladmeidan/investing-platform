@@ -1458,6 +1458,8 @@ export interface components {
     RecordRow: {
       idea: components["schemas"]["IdeaRow"];
       end: components["schemas"]["End"] | null;
+      /** Waits */
+      waits: boolean;
       result: components["schemas"]["Result"];
       /** You Check */
       you_check: boolean;
@@ -1513,7 +1515,10 @@ export interface components {
      */
     Result: {
       /** Why */
-      why: ("no_prices" | "not_comparable") | ("no_close_yet" | "no_new_close") | null;
+      why:
+        | ("no_prices" | "not_comparable")
+        | ("no_close_yet" | "no_new_close" | "ended_at_once")
+        | null;
       /** Change */
       change: number | null;
       /** Until */

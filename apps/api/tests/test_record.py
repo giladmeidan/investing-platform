@@ -29,7 +29,7 @@ def split(day: int, times: str) -> Split:
 
 
 def followed(logged: Dated, closes: list[Dated], *splits: Split) -> Followed:
-    found = follow(logged, closes, splits, CLOSE)
+    found = follow(logged, logged.day, closes, splits, CLOSE)
     assert isinstance(found, Followed), found
     return found
 
@@ -69,7 +69,7 @@ def test_the_change_since_it_was_logged(
 def test_prices_that_do_not_fit_the_logged_one_say_nothing(
     closes: list[Dated], splits: list[Split], why: str
 ) -> None:
-    assert follow(at(2, "100"), closes, splits, CLOSE) == why
+    assert follow(at(2, "100"), date(2026, 3, 2), closes, splits, CLOSE) == why
 
 
 def test_the_first_close_below_a_value() -> None:
@@ -95,7 +95,20 @@ def test_a_day_counts_as_known_once_something_newer_is_there() -> None:
     assert up_to(values, date(2026, 3, 5), 14) == at(5, "11")
     assert up_to(values, date(2026, 3, 6), 14) is None
     assert up_to([], date(2026, 3, 6), 14) is None
-    assert up_to([at(1, "9"), at(30, "11")], date(2026, 3, 29), 14) is None  # a hole
+    hole = [at(1, "9"), at(30, "11")]
+    assert up_to(hole, date(2026, 3, 29), 14) is None
+    assert up_to(hole, date(2026, 3, 29)) == at(1, "9")  # a share that was not traded
+
+
+def test_a_split_on_the_day_of_the_idea_may_be_in_the_logged_price_already() -> None:
+    """Read before that day's close: the last close is the day before, and divided already."""
+    closes, ten = [at(2, "10"), at(4, "7")], [split(3, "10")]
+    made = date(2026, 3, 3)
+    after = follow(at(2, "10"), made, closes, ten, CLOSE)
+    assert isinstance(after, Followed) and after.change(Decimal(7)) == Decimal("-0.3")
+    before = follow(at(2, "100"), made, closes, ten, CLOSE)  # not divided yet
+    assert isinstance(before, Followed) and before.change(Decimal(7)) == Decimal("-0.3")
+    assert follow(at(2, "10"), date(2026, 3, 2), closes, ten, CLOSE) == "not_comparable"
 
 
 def test_no_code_that_asks_a_model_can_reach_the_owners_words() -> None:

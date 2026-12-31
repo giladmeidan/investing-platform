@@ -43,9 +43,12 @@ class Followed:
 
 
 def follow(
-    logged: Dated, closes: Sequence[Dated], splits: Sequence[Split], close: Decimal
+    logged: Dated, made_on: date, closes: Sequence[Dated], splits: Sequence[Split], close: Decimal
 ) -> Followed | WhyNot:
-    """`close`: how far the two readings of the logged day may lie apart, as a part of it.
+    """`made_on`: the day of the idea, on which its price had been read. A split between the two
+    days may be in the logged price already, and the prices show whether it is.
+
+    `close`: how far the two readings of the logged day may lie apart, as a part of it.
 
     They lie further apart when the source corrected that day, or when it names a split that its
     prices do not show yet.
@@ -55,10 +58,11 @@ def follow(
     base = next((one.value for one in closes if one.day == logged.day), None)
     if base is None:
         return "not_comparable"
-    times = product(splits, logged.day)
-    if abs(base * times / logged.value - 1) > close:
-        return "not_comparable"
-    return Followed(logged, times, closes)
+    for day in (logged.day, max(logged.day, made_on)):
+        times = product(splits, day)
+        if abs(base * times / logged.value - 1) <= close:
+            return Followed(logged, times, closes)
+    return "not_comparable"
 
 
 def first_below(followed: Followed, value: Decimal, by: date) -> Dated | None:
@@ -73,8 +77,11 @@ def first_below(followed: Followed, value: Decimal, by: date) -> Dated | None:
     )
 
 
-def up_to(values: Sequence[Dated], day: date, gap_days: int) -> Dated | None:
-    """The value at the end of a day. None as long as nothing newer proves that it is known."""
+def up_to(values: Sequence[Dated], day: date, gap_days: int | None = None) -> Dated | None:
+    """The value at the end of a day. None as long as nothing newer proves that it is known.
+
+    Without `gap_days` it may be from long before: a share that was not traded for weeks has no
+    other price."""
     if not values or values[-1].day < day:
         return None
-    return on_or_before(values, day, gap_days)
+    return on_or_before(values, day, (day - date.min).days if gap_days is None else gap_days)

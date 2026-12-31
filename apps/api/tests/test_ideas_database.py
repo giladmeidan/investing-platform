@@ -307,7 +307,7 @@ def test_an_idea_from_the_button_to_the_card(ready: TestClient, floor: Floor) ->
         "One share cost USD 150.00 at the close of 10 June 2026."
     )
     assert [one["words"] for one in shown["tests"]] == [
-        "The closing price is below USD 120.00 by 31 December 2027 (now USD 150.00)."
+        "The closing price is below USD 120.00 by 31 December 2027 (when written USD 150.00)."
     ]
     assert shown["price"] == {
         **{"value": "150", "currency": "USD", "day": "2026-06-10"},

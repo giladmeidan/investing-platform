@@ -26,7 +26,10 @@ export default async function Page() {
   }
   const length = ideas.data.rows.length + ideas.data.none.length;
   return (
-    <Screen title="Ideas" fact={length > 0 ? `${length} logged` : undefined}>
+    <Screen
+      title="Ideas"
+      fact={length > 0 ? `${ideas.data.rows.length} logged` : undefined}
+    >
       {length === 0 ? (
         <Reading>
           <p>

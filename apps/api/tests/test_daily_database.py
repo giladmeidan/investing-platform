@@ -41,6 +41,7 @@ from floor.llm.ask import Asker
 from floor.llm.ledger import Ledger, Limits
 from floor.llm.models import AiCall
 from floor.prepare import migrate
+from floor.record.models import IdeaEnd, IdeaResult
 from floor.sources.company_reports import Reading, ReportText, SourceError
 from floor.sources.news import NewsError, Story
 from floor.sources.news_readers import news_reader
@@ -62,6 +63,7 @@ from tests.test_company_file_database import (
     report,
     until_it_stops,
 )
+from tests.test_record_database import World as RecordWorld
 
 pytestmark = pytest.mark.database
 
@@ -1025,3 +1027,27 @@ def test_the_ideas_are_looked_at_after_the_prices_and_before_the_files(
     assert max(whats.index("prices"), whats.index("news")) < whats.index("record")
     assert whats.index("record") < whats.index("file")
     assert said(run, None, "record") == ("done", "looked at, and none ended")
+
+
+def test_a_company_off_the_list_is_read_as_long_as_it_has_an_open_idea(
+    client: TestClient, world: World
+) -> None:
+    ideas = RecordWorld(world.engine)
+    idea = ideas.log()
+    world.wake()
+    with Session(world.engine) as session, session.begin():
+        take_in(session, [COKE])
+    world.wake(days=1)
+    run = page(client)["runs"][0]
+    assert [step["what"] for step in run["steps"] if step["ticker"] == "AAPL"] == [
+        *("reports", "prices"),
+    ]
+    assert said(run, "AAPL", "prices") == ("done", "updated")
+    with Session(world.engine) as session, session.begin():
+        session.add(IdeaEnd(idea_id=idea, how="you_saw", day=START.date(), found_at=START))
+        session.flush()
+        kept = {"index_from": 1, "index_to": 1, "index_name": "S&P 500", "made_at": START}
+        days = {"day": START.date(), "index_from_day": START.date(), "index_to_day": START.date()}
+        session.add(IdeaResult(idea_id=idea, close=1, times=1, **kept, **days))
+    world.wake(days=1)
+    assert "AAPL" not in {step["ticker"] for step in page(client)["runs"][0]["steps"]}

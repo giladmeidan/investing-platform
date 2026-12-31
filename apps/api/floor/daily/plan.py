@@ -17,8 +17,10 @@ from floor.companies import store
 from floor.companies.models import Company, ReportPart, ReportText
 from floor.core.settings import Settings
 from floor.daily.models import FloorRun, FloorStep, FloorSwitch
+from floor.record.look import still_followed
 
 DAY = timedelta(days=1)
+FOR_IDEAS = ("reports", "prices")  # all that is read of a company that is off the list
 OF_THE_SEC = ("reports", "announcements")  # steps that ask it
 
 
@@ -64,6 +66,10 @@ def make_daily(session: Session, settings: Settings, now: datetime) -> FloorRun:
     for company in companies:
         for what in ("reports", "announcements", "prices", "news"):
             if what not in OF_THE_SEC or company in with_reports:
+                steps.append(FloorStep(what=what, company_id=company.id))
+    for company in still_followed(session):
+        for what in FOR_IDEAS:
+            if what != "reports" or company.reports != "none":
                 steps.append(FloorStep(what=what, company_id=company.id))
     # The ideas are looked at after all that is read, and before the files, which can take long.
     steps.append(FloorStep(what="record"))

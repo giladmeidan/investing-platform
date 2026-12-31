@@ -33,6 +33,7 @@ from floor.core.database import get_engine
 from floor.core.settings import Settings, get_settings
 from floor.daily.models import FloorRun, FloorStep
 from floor.daily.plan import (
+    FOR_IDEAS,
     OF_THE_SEC,
     failed_lately,
     is_automatic,
@@ -161,7 +162,7 @@ class Floor:
         """False: nobody answered, and the step stays open for another round."""
         with Session(self.engine) as session, session.begin():
             step = session.get_one(FloorStep, (run_id, position))
-            if step.company is not None and step.company.hidden_at is not None:
+            if step.company is not None and not self.is_read(session, step, step.company):
                 step.state, step.ended_at = "dropped", self.now()  # no longer on the list
                 return True
             # What a file cost is counted from its first start, also when the app stopped since.
@@ -182,6 +183,13 @@ class Floor:
             fields = {"run": run_id, "step": position, "what": step.what, "note": note}
         log.info("a step ended", extra={"fields": fields})
         return True
+
+    @staticmethod
+    def is_read(session: Session, step: FloorStep, company: Company) -> bool:
+        """Off the list only what an open idea needs is read."""
+        return company.hidden_at is None or (
+            step.what in FOR_IDEAS and company in record.still_followed(session)
+        )
 
     # --- Reading, which is free
 

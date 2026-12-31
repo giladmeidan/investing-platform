@@ -1,6 +1,5 @@
 import { revalidatePath } from "next/cache";
 import Link from "next/link";
-import { redirect } from "next/navigation";
 import { checkIdea, endIdea, sayAboutIdea } from "../lib/api";
 import { day } from "../lib/figures";
 import { FRAME, type IdeaRow } from "../lib/ideas";
@@ -18,10 +17,11 @@ import {
   resultWords,
   splitWords,
   tallyWords,
+  WAITS,
 } from "../lib/record";
 import { LINK, Outcome, titleOf } from "./ideas";
+import { NoteButton, NoteForm } from "./note-form";
 import { Old } from "./old";
-import { SubmitButton } from "./refresh";
 import { Time } from "./time";
 
 const FIELD =
@@ -111,6 +111,7 @@ function Group(props: { title: string; about?: string; rows: RecordRow[] }) {
               </p>
             )}
             {row.end && <p className="text-sm">{endWords(row.end)}</p>}
+            {row.waits && <p className="text-sm">{WAITS}</p>}
             <p className="text-sm">
               {resultWords(row.result)}
               {row.result.old && <Old />}
@@ -168,13 +169,9 @@ const endWords = (end: End) =>
 
 // --- On the card
 
-type Failure = "end" | "check" | "feedback";
-export const failureOf = (asked: unknown): Failure | undefined =>
-  (["end", "check", "feedback"] as const).find((one) => one === asked);
-
 /** How the idea did, what ended it, and what the owner does with it. */
-export function Record(props: { record: IdeaRecord; watch: string[]; failed?: Failure }) {
-  const { record, watch, failed } = props;
+export function Record(props: { record: IdeaRecord; watch: string[] }) {
+  const { record, watch } = props;
   const { row } = record;
   const { id } = row.idea;
   return (
@@ -183,21 +180,14 @@ export function Record(props: { record: IdeaRecord; watch: string[]; failed?: Fa
         <h2 className="mb-2 text-lg font-semibold">Since it was logged</h2>
         <HowItDid result={row.result} />
         <p className="mt-3 max-w-[72ch]">
-          {row.end ? <Ended end={row.end} /> : "It is open."}
+          {row.end ? <Ended end={row.end} /> : row.waits ? WAITS : "It is open."}
         </p>
       </section>
       {(row.you_check || record.checked_at) && (
-        <YouCheck id={id} record={record} watch={watch} failed={failed === "check"} />
+        <YouCheck id={id} record={record} watch={watch} />
       )}
-      <WhatYouSay
-        id={id}
-        said={record.feedback}
-        most={record.note_characters}
-        failed={failed === "feedback"}
-      />
-      {!row.end && (
-        <EndIt id={id} most={record.note_characters} failed={failed === "end"} />
-      )}
+      <WhatYouSay id={id} said={record.feedback} most={record.note_characters} />
+      {!row.end && <EndIt id={id} most={record.note_characters} />}
     </>
   );
 }
@@ -243,37 +233,24 @@ function Ended({ end }: { end: End }) {
   );
 }
 
-/** After a press: the card again, with a word when it was not stored. */
-function back(id: number, what: Failure, stored: boolean): never {
-  revalidatePath("/ideas", "layout");
-  redirect(`/ideas/${id}${stored ? "" : `?failed=${what}`}#${what}`);
+/** Why it was not stored, in words, or null. Only what was stored shows the card anew, so that
+ * nothing that was typed gets lost. */
+function after(answer: Awaited<ReturnType<typeof endIdea>>): string | null {
+  if (!answer.ok) return "The app's API did not answer. Try again in a moment.";
+  if (answer.data.why_not === null) revalidatePath("/ideas", "layout");
+  return answer.data.why_not;
 }
 
-function NotStored() {
-  return (
-    <p role="status" className="mb-3">
-      <strong className="font-semibold text-bad">It was not stored.</strong> Look at what
-      the card shows now, and try again.
-    </p>
-  );
-}
-
-function YouCheck(props: {
-  id: number;
-  record: IdeaRecord;
-  watch: string[];
-  failed: boolean;
-}) {
+function YouCheck(props: { id: number; record: IdeaRecord; watch: string[] }) {
   const { id, record, watch } = props;
   async function answer(form: FormData) {
     "use server";
     const answered = await checkIdea(id, form.get("happened") === "yes");
-    back(id, "check", answered.ok && answered.data.why_not === null);
+    return after(answered);
   }
   return (
     <section id="check" aria-label="You check" className={BOX}>
       <h2 className="mb-2 text-lg font-semibold">You check</h2>
-      {props.failed && <NotStored />}
       {record.checked_at && (
         <p className="mb-2 text-dim">
           You looked on <Time at={record.checked_at} /> and said:{" "}
@@ -281,7 +258,7 @@ function YouCheck(props: {
         </p>
       )}
       {record.row.you_check && (
-        <form action={answer} className="max-w-[72ch] space-y-3">
+        <NoteForm action={answer} className="max-w-[72ch] space-y-3">
           <p>
             <strong className="font-semibold text-accent">It is time to look.</strong> The
             app cannot see whether one of these happened, which would prove the idea
@@ -301,9 +278,9 @@ function YouCheck(props: {
             <Choice name="happened" value="yes">
               One happened
             </Choice>
-            <SubmitButton pendingText="Storing">Store</SubmitButton>
+            <NoteButton pendingText="Storing">Store</NoteButton>
           </div>
-        </form>
+        </NoteForm>
       )}
     </section>
   );
@@ -330,12 +307,7 @@ function Choice(props: {
   );
 }
 
-function WhatYouSay(props: {
-  id: number;
-  said: Feedback[];
-  most: number;
-  failed: boolean;
-}) {
+function WhatYouSay(props: { id: number; said: Feedback[]; most: number }) {
   const { id, said, most } = props;
   const [newest, ...older] = said;
   async function say(form: FormData) {
@@ -345,19 +317,18 @@ function WhatYouSay(props: {
       reason: (String(form.get("reason") ?? "") || null) as Feedback["reason"],
       note: String(form.get("note") ?? ""),
     });
-    back(id, "feedback", answer.ok && answer.data.why_not === null);
+    return after(answer);
   }
   return (
     <section id="feedback" aria-label="What you think of it" className={BOX}>
       <h2 className="mb-2 text-lg font-semibold">What you think of it</h2>
-      {props.failed && <NotStored />}
       {newest && (
         <p className="mb-3 text-dim">
           Stored on <Time at={newest.made_at} />. When you change your mind, the old
           answer is kept too.
         </p>
       )}
-      <form
+      <NoteForm
         key={newest?.made_at ?? "new"}
         action={say}
         className="max-w-[72ch] space-y-3"
@@ -398,8 +369,8 @@ function WhatYouSay(props: {
             className={FIELD}
           />
         </label>
-        <SubmitButton pendingText="Storing">Store</SubmitButton>
-      </form>
+        <NoteButton pendingText="Storing">Store</NoteButton>
+      </NoteForm>
       {older.length > 0 && (
         <details className="mt-4">
           <summary className="cursor-pointer text-dim hover:text-accent">
@@ -424,20 +395,19 @@ function WhatYouSay(props: {
   );
 }
 
-function EndIt({ id, most, failed }: { id: number; most: number; failed: boolean }) {
+function EndIt({ id, most }: { id: number; most: number }) {
   async function end(form: FormData) {
     "use server";
     const answer = await endIdea(id, String(form.get("reason") ?? ""));
-    back(id, "end", answer.ok && answer.data.why_not === null);
+    return after(answer);
   }
   return (
     <section id="end" aria-label="End it yourself" className={BOX}>
-      {failed && <NotStored />}
-      <details open={failed}>
+      <details>
         <summary className="cursor-pointer font-semibold hover:text-accent">
           End this idea yourself
         </summary>
-        <form action={end} className="mt-3 max-w-[72ch] space-y-3">
+        <NoteForm action={end} className="mt-3 max-w-[72ch] space-y-3">
           <label className="block">
             <span className="mb-1 block text-dim">
               Why? This also stays on this computer and never goes to an AI.
@@ -451,12 +421,12 @@ function EndIt({ id, most, failed }: { id: number; most: number; failed: boolean
             />
           </label>
           <div className="flex flex-wrap items-center gap-x-4 gap-y-2">
-            <SubmitButton pendingText="Ending">End the idea</SubmitButton>
+            <NoteButton pendingText="Ending">End the idea</NoteButton>
             <p className="text-dim">
               This cannot be undone. The card and its result stay.
             </p>
           </div>
-        </form>
+        </NoteForm>
       </details>
     </section>
   );

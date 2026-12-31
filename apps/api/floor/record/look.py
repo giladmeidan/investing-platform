@@ -15,7 +15,7 @@ from datetime import date, datetime
 from decimal import Decimal
 from typing import Literal
 
-from sqlalchemy import Engine, select
+from sqlalchemy import ColumnElement, Engine, and_, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.orm import Session
@@ -71,8 +71,9 @@ class Measured:
     index: tuple[Dated, Dated] | None  # empty: it was not read up to that day
 
 
-# no_close_yet: the close of its last day is not known. no_new_close: none since it was logged.
-WhyNone = WhyNot | Literal["no_close_yet", "no_new_close"]
+# no_close_yet: the close of the day it ended is not known. no_new_close: none since it was logged.
+# ended_at_once: it ended before there was one, so there will never be a number.
+WhyNone = WhyNot | Literal["no_close_yet", "no_new_close", "ended_at_once"]
 
 
 class Stored:
@@ -106,6 +107,7 @@ class Stored:
     def followed(self, idea: Idea) -> Followed | WhyNot:
         return follow(
             Dated(idea.price_day, idea.price),
+            idea.made_at.date(),
             self.closes(idea.company.ticker),
             self.splits(idea.company.ticker),
             self.settings.record_price_close,
@@ -135,7 +137,8 @@ def tested_by_price(stored: Stored, idea: Idea, test: IdeaTest, today: date) -> 
 
 def price_of(idea: Idea, followed: Followed, close: Dated) -> Decided:
     return Decided(
-        day=close.day,
+        # A close from before the idea was made, but not read yet then, ends it at once.
+        day=max(close.day, idea.made_at.date()),
         value=followed.then(close.value),
         currency=idea.price_currency,
         label=close.day.isoformat(),
@@ -203,7 +206,7 @@ def end_of(stored: Stored, idea: Idea, today: date, now: datetime) -> IdeaEnd | 
     followed = stored.followed(idea)
     if idea.ends_on is None or not isinstance(followed, Followed):
         return None
-    last = up_to(followed.closes, idea.ends_on, stored.settings.price_gap_days)
+    last = up_to(followed.closes, idea.ends_on)
     if last is None or not reports_known(stored, idea, idea.ends_on):
         return None
     price = price_of(idea, followed, last)
@@ -241,11 +244,11 @@ def measured(stored: Stored, idea: Idea, until: date | None) -> Measured | WhyNo
     if not isinstance(followed, Followed):
         return followed
     gap = stored.settings.price_gap_days
-    close = up_to(followed.closes, until, gap) if until else followed.closes[-1]
+    close = up_to(followed.closes, until) if until else followed.closes[-1]
     if close is None:
         return "no_close_yet"
     if close.day <= idea.price_day:
-        return "no_new_close"
+        return "ended_at_once" if until else "no_new_close"
     name: Index = "TA-125" if idea.company.market == "IL" else "S&P 500"
     points = stored.closes(INDEX[name])
     begin, end = up_to(points, idea.price_day, gap), up_to(points, close.day, gap)
@@ -282,6 +285,24 @@ def keep_result(stored: Stored, idea: Idea, end: IdeaEnd, now: datetime) -> None
 # --- The looks
 
 
+def unfinished() -> ColumnElement[bool]:
+    """It has not ended, or its result is not known yet."""
+    return and_(Idea.outcome != "none", Idea.id.not_in(select(IdeaResult.idea_id)))
+
+
+def still_followed(session: Session) -> list[Company]:
+    """Companies that are off the owner's list, and have an idea whose record is not finished.
+    Without their prices it would stay open for ever, and the bad ones would never count."""
+    ideas = select(Idea.company_id).where(unfinished())
+    return list(
+        session.scalars(
+            select(Company)
+            .where(Company.hidden_at.is_not(None), Company.id.in_(ideas))
+            .order_by(Company.position, Company.id)
+        )
+    )
+
+
 def look_at(stored: Stored, idea: Idea, now: datetime) -> bool:
     """True: it has ended just now."""
     session = stored.session
@@ -316,12 +337,7 @@ def look_at_all(engine: Engine, settings: Settings, clock: Callable[[], datetime
     """Every idea that has not ended, and every ended one without its result."""
     looks = Looks()
     with Session(engine, expire_on_commit=False) as session:
-        wanted = session.scalars(
-            select(Idea.id)
-            .outerjoin(IdeaResult, IdeaResult.idea_id == Idea.id)
-            .where(Idea.outcome != "none", IdeaResult.idea_id.is_(None))
-            .order_by(Idea.id)
-        ).all()
+        wanted = session.scalars(select(Idea.id).where(unfinished()).order_by(Idea.id)).all()
         session.commit()
         stored = Stored(session, settings)
         for number in wanted:

@@ -6,10 +6,10 @@ track: full
 depends: T014
 status: review
 branch: task/T015-the-record
-pr:
+pr: 23
 done:
 waits:
-spend:
+spend: 0
 ---
 # T015: The record and your feedback
 
@@ -53,6 +53,8 @@ Choices:
 - The result of an ended idea is stored once, because Yahoo's prices go back six years only.
 - The page works an end out by itself. Before the daily run stored it, it says so.
 - "You check": a reminder on the day of the event, and 14 days before the time is up. It stays until answered, also after the time was up. "One happened" ends the idea.
+- A split between the logged day and the day of the idea may be in the logged price already. Both readings are tried, and one must fit.
+- A company taken off the list is read on (prices and reports) while an idea about it is unfinished. Otherwise the bad ones would never count.
 - An owner's end takes the close of that day, so its result comes a day later.
 - The note and the reason for ending are cleaned, limited to 1,000 characters, and in no log: the engine hides the values in its errors now (`hide_parameters`).
 - The short list of reasons is mine: 3 for good, 4 for bad.
@@ -61,16 +63,49 @@ Changed outside the package: `GET /ideas` became `GET /record`, which holds the 
 
 For whoever merges later: PR 22 also replaces the two rules about steps and sorts the steps into stages. The later migration must allow both `note` and `record`, and its `down_revision` must name the one before it.
 
-Not done: real prices and reports. The reasons are only counted; T016 is their first user.
+Not done: real prices and reports. The reasons are only counted; T016 is their first user. When a ticker changes, the old one gets no more prices and its idea stays open until the owner ends it. Should PostgreSQL refuse a feedback row, its own log would hold it; no input that the API lets through does that.
 
 ## Review
-Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.
+One reviewer, on a47c9c8, 31 Dec 2026.
 
 | # | Severity | Where | What is wrong | How to see it fail | Status |
 |---|---|---|---|---|---|
+| 1 | major | calculations/record.py `follow` | The logged price is in the shares of the day it was read, not of its own day. Read on the day of a split, before its close, it is divided already, and the split was counted again: never a number, never an end. | Closes of 9 and 10 June divided already, split 10:1 on 11 June, idea made that day: `not_comparable` for good. | fixed |
+| 2 | major | record/look.py, daily/plan.py | A company taken off the list is read no more, so its idea stays open for ever, and the bad ones never count. | Idea on AAPL, then AAPL off the list: no step for it, and 81 days after `ends_on` still open. | fixed |
+| 3 | minor | record/look.py `end_of` | When the last day lies over 14 days into a gap of the prices, the idea never ends. | Closes on 10 June, 20 August and 1 October, `ends_on` 11 September. | fixed |
+| 4 | minor | record/look.py `price_of` | A close between the logged day and the day of the idea ends it before it existed. | Price of 10 June, made on 15 June, 79 on 11 June, test below 80. | fixed |
+| 5 | minor | web components/record.tsx | Ending an idea that had ended already says nothing, and typed words are lost after a failure. | Press "End the idea" on such a card. | fixed |
+| 6 | minor | record/page.py `record_of` | A test that nothing could answer loses that remark when the time is up. | Sales test, only 2025 read, prices past the end: tests `[None]`. | fixed |
+| 7 | minor | record/look.py `measured` | An idea ended before the first new close says "No number yet" for good. | End it on the logged day. | fixed |
+
+The session that built it checked each fix with a test of that case. Also fixed from the verifier's list: "now" beside a level became "when written", a word for ideas whose time is up but whose last price is missing, and the count in the header.
 
 ## Verification
-Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.
+
+`verifier`, 31 Dec 2026, on a47c9c8, before the fixes above: a throw-away copy, invented prices and model, own numbers worked out by hand first. After the fixes: the tests of the record, the daily run and the ideas, and the browser journey.
+
+AC1: met. KO 64 to 73.60, TSEM 48 to 39.60, AAPL 240 to 57 after 4:1, BEZQ 6.40 to 5.60 shekels.
+`3 KO chg=0.15 idx=0.07 S&P 500` / `4 TSEM chg=-0.175` / `6 AAPL chg=-0.05 times=4.0` / `5 BEZQ.TA chg=-0.125 idx=0.16 TA-125`
+
+AC2: met. The page still says 240 after the split, and a test "below 200" did not fire on 57.
+`"price":{"value":"240","currency":"USD","day":"2026-09-01"}`
+
+AC3: met. A dip of one day, looked at 12 weeks later. A second look ended nothing more.
+`Looks(ended=5, failed=0)` / `7 | wrong_if | day 2026-10-07 | found_at 2026-12-31 | 59.1`
+
+AC4: met. Time frames that were over, with an old and with no price: both stay open and say why.
+`14 ZZOLD end=None chg=0.15 until=2026-11-12 old=True` / `13 ZZNOP end=None chg=None why=no_prices`
+
+AC5: met.
+`"rejected": {"logged": 2, "ended": 2, "how": {"wrong_if": 1, "time_up": 1}, "with_result": 2, "above_index": 1}`
+
+AC6: met. Three answers through the web page, the last one pressed twice.
+`1|3|useful|new_to_me` / `2|3|not_useful|too_risky` / `3|3|knew_it|`
+
+AC7: met. With the log level DEBUG, notes and a reason sent through the page, and a company file written after that.
+`log lines with notes: 0 (api, web, db)` / `record modules loaded by agents+llm: []`
+
+Not tried: real prices and real reports. The reader has to do that (`testing.md`).
 
 ## Outcome
-Ten lines at most: what works now, what was put in `LATER.md`, what we learned.
+The Ideas screen shows how each idea did beside its index, ends it on the right day, and takes the owner's feedback. No AI, no cost. Nothing was put in `LATER.md`. Learned: a price belongs to the shares of the day it was read, not of its own day.

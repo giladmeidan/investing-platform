@@ -184,7 +184,11 @@ export function Card(props: {
               <Points points={card.movers} challenged />
             </Box>
           )}
-          <WrongIf card={card} states={record?.tests} />
+          <WrongIf
+            card={card}
+            states={record?.tests}
+            split={record?.row.result.times != null}
+          />
         </>
       )}
       <Box title="What the floor has not seen">
@@ -363,12 +367,16 @@ function Answer({ point }: { point: IdeaPoint }) {
   );
 }
 
-function WrongIf(props: { card: IdeaCard; states?: IdeaRecord["tests"] }) {
-  const { card, states = [] } = props;
+function WrongIf(props: {
+  card: IdeaCard;
+  states?: IdeaRecord["tests"];
+  split?: boolean;
+}) {
+  const { card, states = [], split } = props;
   return (
     <Box
       title="The idea is wrong if"
-      about="The levels are the floor's own judgement. They stand in no report."
+      about={`The levels are the floor's own judgement. They stand in no report.${split ? " They count in the shares of the day it was written." : ""}`}
     >
       <div className="space-y-4 text-sm">
         {card.tests.length === 0 && (

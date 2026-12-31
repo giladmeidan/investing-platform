@@ -54,8 +54,9 @@ const NONE: Record<NonNullable<Result["why"]>, string> = {
   no_prices: "No number: there are no prices of this share.",
   not_comparable:
     "No number: today's prices do not fit the logged one, so the change would be a guess.",
-  no_close_yet: "No number yet: the close of its last day is not known.",
+  no_close_yet: "No number yet: the close of the day it ended is not known.",
   no_new_close: "No number yet: there was no close after the logged one.",
+  ended_at_once: "No number: it ended before there was a new close.",
 };
 
 /** The share and its index in the same days, in one sentence. */
@@ -70,6 +71,9 @@ export function resultWords(result: Result): string {
       : `${result.index} ${percent(result.index_change, true)}`;
   return `${share}, ${index}, to the close of ${day(result.until)}`;
 }
+
+export const WAITS =
+  "Its time is up, but the price or the reports of its last day are not known yet, so it has not ended.";
 
 /** "4 logged: 2 open, 1 proved wrong, 1 that you ended." */
 export function tallyWords(tally: Tally): string {
