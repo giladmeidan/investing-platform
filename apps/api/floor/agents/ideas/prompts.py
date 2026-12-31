@@ -363,7 +363,8 @@ def test_words(one: MadeTest) -> str:
     newest = shown_value(one.measure, one.from_value, one.currency)
     span = "" if one.span == "day" else f" of a {one.span}"
     verb = "are" if one.measure == "sales" else "is"
-    return f"The {WORDS[one.measure]}{span} {verb} below {value} by {one.by} (now {newest})."
+    by = f"{one.by.day} {one.by:%B %Y}"
+    return f"The {WORDS[one.measure]}{span} {verb} below {value} by {by} (now {newest})."
 
 
 def case_lines(draft: Draft) -> list[str]:

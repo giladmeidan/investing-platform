@@ -13,7 +13,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from floor.agents.ideas.checking import NothingLeft
-from floor.agents.ideas.graph import Floor, NoTest, RejectedAndEmpty, work
+from floor.agents.ideas.graph import Floor, NoTest, RejectedAndEmpty, Unchecked, work
 from floor.agents.ideas.material import day, newest_file, price_of, published
 from floor.agents.ideas.models import Idea, IdeaRun
 from floor.agents.ideas.prompts import VERSION
@@ -34,7 +34,7 @@ log = logging.getLogger("floor.agents")
 # With a company's id: whoever looks for an idea on it holds this. With 0: whoever looks for any,
 # because one is worked out at a time.
 LOCK, ANY = 20_061_233, 0
-Problem = AiProblem | Literal["nothing_left", "rejected", "no_test", "fault"]
+Problem = AiProblem | Literal["nothing_left", "rejected", "no_test", "unchecked", "fault"]
 WORDS: dict[str, str] = {
     **{str(name): said for name, said in SAID.items()},
     "nothing_left": "One side of the idea had no fact left after the checks, so there is no card.",
@@ -42,10 +42,11 @@ WORDS: dict[str, str] = {
     "checks. So there is no card.",
     "no_test": "The idea named nothing that could prove it wrong, or no dated event, in a form "
     "that the app can check, or it changed its time frame. So there is no card.",
+    "unchecked": "The fact checker gave too few answers that can be used, so there is no card.",
     "fault": FILE_WORDS["fault"],
 }
 # After these the same question would only meet the same end, so a new try begins anew.
-FINAL = ("run_limit", "nothing_left", "rejected", "no_test", "cut_off")
+FINAL = ("run_limit", "nothing_left", "rejected", "no_test", "unchecked", "cut_off")
 
 Busy = Literal["this_one", "another"]
 SAID_OF_BUSY: dict[Busy, str] = {
@@ -236,6 +237,8 @@ def go_through(
         problem = "nothing_left"
     except RejectedAndEmpty:
         problem = "rejected"
+    except Unchecked:
+        problem = "unchecked"
     except NoTest:
         problem = "no_test"
     except Exception:

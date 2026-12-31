@@ -82,7 +82,10 @@ def wrong(measure: Any, span: Any, percent: float, by: str = "2027-12-31") -> Wr
 @pytest.mark.parametrize(
     ("one", "words"),
     [
-        (wrong("closing_price", "day", -20), "price is below USD 120.00 by 2027-12-31 (now USD 1"),
+        (
+            wrong("closing_price", "day", -20),
+            "price is below USD 120.00 by 31 December 2027 (now USD 1",
+        ),
         (wrong("sales", "year", -10), "sales of a year are below USD 1,800.0 million by"),
         (wrong("sales_growth", "year", 8.5), "sales growth of a year is below 8.5% by"),
         (wrong("net_profit", "year", -50), "is below USD −75.0 million by"),

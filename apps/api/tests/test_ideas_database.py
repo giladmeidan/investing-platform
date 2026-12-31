@@ -139,6 +139,7 @@ class Floor(Player):
         self.rulings: list[dict[str, Any]] = [ruling()]
         self.more_than_views: set[str] = set()
         self.orders = "Go for it"
+        self.mute = 0  # so many of the first views get an answer that cannot be used
         self.news: list[dict[str, Any]] = []
         self.whom = {
             WRITE_CASE: "analyst",
@@ -168,6 +169,9 @@ class Floor(Player):
             return turn(self.rulings)
         if who == "news":
             return {"facts": self.news}
+        if self.mute:
+            self.mute -= 1
+            return {}
         [sentence] = re.findall(r"<sentence>\n(.*)\n</sentence>", prompt)
         more = sentence in self.more_than_views
         return {
@@ -303,7 +307,7 @@ def test_an_idea_from_the_button_to_the_card(ready: TestClient, floor: Floor) ->
         "One share cost USD 150.00 at the close of 10 June 2026."
     )
     assert [one["words"] for one in shown["tests"]] == [
-        "The closing price is below USD 120.00 by 2027-12-31 (now USD 150.00)."
+        "The closing price is below USD 120.00 by 31 December 2027 (now USD 150.00)."
     ]
     assert shown["price"] == {
         **{"value": "150", "currency": "USD", "day": "2026-06-10"},
@@ -488,6 +492,17 @@ def test_no_card_before_the_challenger_and_the_checker_finished(
     asked = [json.dumps(one) for one in floor.network.paid]
     assert calls > 8 and len(set(asked)) == len(asked)
     assert [len(floor.questions(one)) for one in ("analyst", "blind", "ruling")] == [1, 1, 1]
+
+
+def test_no_card_when_the_checker_gave_too_few_answers(ready: TestClient, floor: Floor) -> None:
+    floor.mute = 1
+    [one] = look(ready)["ideas"]
+    assert one["outcome"] == "stands"
+    floor.mute = 99
+    after = look(ready)
+    assert "too few answers" in after["run"]["why"]
+    assert not after["run"]["goes_on"]
+    assert len(after["ideas"]) == 1
 
 
 def test_a_test_that_code_cannot_check_goes_back_once(ready: TestClient, floor: Floor) -> None:

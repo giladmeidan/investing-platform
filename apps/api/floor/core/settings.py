@@ -121,6 +121,9 @@ class Settings(BaseSettings):
     idea_long_days: int = Field(default=1096, gt=0)
     # A rejected one is not looked at again for so many days, unless something new was published.
     idea_rest_days: int = Field(default=30, ge=0)
+    # A sentence for which the fact checker gives no answer that can be used does not stand. With
+    # more such sentences than this, in percent, nobody checked the card, and there is none.
+    idea_most_unanswered: int = Field(default=20, ge=0, le=100)
     # So many of the newest announcements since the last report are read. One with more characters
     # than this is made into facts first.
     idea_announcements: int = Field(default=12, ge=0, le=21)

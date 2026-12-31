@@ -497,7 +497,7 @@ function About({ card }: { card: IdeaCard }) {
       {card.withheld > 0 && (
         <p className="text-accent">
           {card.withheld === 1 ? "1 passage was" : `${card.withheld} passages were`} not
-          given to the models, because it reads like instructions to a machine.
+          given to the models, because of words that read like instructions to a machine.
         </p>
       )}
       <p>

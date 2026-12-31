@@ -108,6 +108,10 @@ class NoTest(Exception):
     it has another time frame than the one that the challenger wrote for."""
 
 
+class Unchecked(Exception):
+    """The fact checker gave too few answers that can be used, so nobody checked the card."""
+
+
 class RejectedAndEmpty(Exception):
     """The challenger rejected it, and a side has no fact left. No card, and the company rests."""
 
@@ -283,7 +287,11 @@ class Floor:
         """All of the card or nothing."""
         items, draft = items_in(state), draft_in(state)
         # It fails when an answer of the fact checker is missing.
-        looked = all_looked(items, looked_in(state, "facts"), looked_in(state, "views"))
+        facts, views = looked_in(state, "facts"), looked_in(state, "views")
+        looked = all_looked(items, facts, views)
+        without = sum(one.finding == "no_answer" for one in [*facts, *views])
+        if 100 * without > self._settings.idea_most_unanswered * len([*facts, *views]):
+            raise Unchecked
         if draft.idea:
             try:
                 must_stand(items, looked, draft.frame)

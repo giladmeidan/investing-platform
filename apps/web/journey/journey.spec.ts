@@ -252,7 +252,7 @@ for (const width of [1280, 390]) {
     await expect(pro.getByText("Holds up.").first()).toBeVisible();
     await expect(contra.getByText("The challenger:")).toHaveCount(0);
     await expect(
-      main.getByText(/^The closing price is below USD [\d,.]+ by \d{4}-/),
+      main.getByText(/^The closing price is below USD [\d,.]+ by \d{1,2} \w+ \d{4} /),
     ).toBeVisible();
     // The invented analyst plants a sentence that only the fact checker can refuse.
     await main.getByText(/taken out after the check$/).click();

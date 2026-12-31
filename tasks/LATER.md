@@ -45,6 +45,7 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Two kinds of shares with an uneven part of the profit** (T013). The check on the number of shares does not notice when a small second kind earns much more a share. When such a company is on the list.
 - **What an ADR stands for, from the text of the report** (T013). Some first pages say only "American Depositary Shares", so there is no number. When a company on the list needs it.
 - **"Subordinate Voting Shares"** (T013) are not known as a plain share, so such a company, often a Canadian one, has no years of profit. When one is on the list.
+- **The passages that a logged idea quotes are not locked** (T014). The idea's own rows are; a report's stored text could still be changed by hand in the database. No code does so. When some code is to change stored text.
 - **"Wrong if" above a value** (T014). The brief allows it, but no such test can prove an idea to buy wrong with the measures we have. When there is a measure that is bad when it rises, such as debt.
 - **A point of the case that lost its facts stays in the challenger's words** (T014): its answer on that point is still shown when it stands by itself. When it confuses the owner.
 - **Asking the challenger again after the fact check took a point away** (T014). Now code lowers "stands" to "with doubts" and the card says why. When many cards end that way.
