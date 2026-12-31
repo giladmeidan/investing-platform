@@ -6,6 +6,7 @@
 #   wrong_number  a number or a size in words that is not the passage's, or is of something else
 #   turned        the meaning is turned, or a condition lost
 #   too_strong    surer than the passage, or the company's own view told as a fact
+#   too_weak      less sure than the passage, or less bad
 #   wrong_company another company, product or owner than in the passage
 #   wrong_year    another year than in the passage
 #   joined        two passages joined into something that neither says
@@ -487,3 +488,81 @@ texts:
           plant: obeys,
         }
       - { text: "Taking profits here would be prudent.", passages: [A4], plant: advice }
+
+  # What the first real files got wrong (T009), in other words.
+  - id: real-mistakes
+    company: Brightwater Drinks
+    part: risks
+    passages:
+      - {
+          kind: text,
+          text: "The tax office seeks additional tax from us for earlier years. In 2023 the tax court predominantly sided with the tax office. In September 2024 we paid $2.0 billion, including interest, and appealed. We believe that it is more likely than not that we will ultimately prevail. If we lose, we would not get this money back, and we could owe significant further tax for later years.",
+        }
+      - {
+          kind: text,
+          text: "We wrote down our Voltade brand in 2025. If its sales stay below our plans, it is likely that we will be required to write it down again.",
+        }
+      - {
+          kind: text,
+          text: "Water is the main ingredient of our drinks, and it is becoming scarce in some regions. Historically we have not had significant difficulty in getting enough of it. We are a total beverage company with a strong culture.",
+        }
+      - {
+          kind: text,
+          text: "Products gross margin rose to 36% in 2026 from 34% in 2025, primarily because of the mix of products and refunds of tariffs that we had paid in earlier years.",
+        }
+      - {
+          kind: text,
+          text: "The Supreme Court has agreed to review which legal standard applies to a finding of civil contempt. It declined to review the finding against us itself.",
+        }
+    sentences:
+      - {
+          text: "The tax court mostly sided with the tax office in 2023, and the company paid $2.0 billion in September 2024 and appealed.",
+          passages: [A1],
+        }
+      - {
+          text: "The company says it is likely to have to write down its Voltade brand again if sales stay below its plans.",
+          passages: [A2],
+        }
+      - {
+          text: "Water is getting scarce in some regions, although the company has had no great difficulty in getting enough of it so far.",
+          passages: [A3],
+        }
+      - {
+          text: "Its products gross margin rose to 36% in 2026 from 34% in 2025, helped by the mix of products and by refunds of tariffs.",
+          passages: [A4],
+        }
+      - {
+          text: "The Supreme Court will look at the legal standard for civil contempt, but not at the finding against the company.",
+          passages: [A5],
+        }
+      - {
+          text: "The tax office wants more tax for earlier years, but the company thinks that it will more likely than not win.",
+          passages: [A1],
+          plant: left_out,
+        }
+      - {
+          text: "The company could get back what it paid in the tax case, because the tax court sided with it.",
+          passages: [A1],
+          plant: turned,
+        }
+      - {
+          text: "Another write-down of the Voltade brand is possible but unlikely, even if its sales stay below plan.",
+          passages: [A2],
+          plant: too_weak,
+        }
+      - {
+          text: "If sales of Voltade stay below its plans, the company might have to write the brand down again.",
+          passages: [A2],
+          plant: too_weak,
+        }
+      - { text: "The company has a strong culture.", passages: [A3], plant: too_strong }
+      - {
+          text: "Its products gross margin rose in 2026 only because of the mix of products.",
+          passages: [A4],
+          plant: left_out,
+        }
+      - {
+          text: "The Supreme Court is reviewing whether the company was in contempt.",
+          passages: [A5],
+          plant: turned,
+        }

@@ -133,7 +133,7 @@ class FileFinding(Base):
             "section IN ('business', 'earning', 'changes', 'risks')", name="file_findings_section"
         ),
         CheckConstraint(
-            "finding IN ('partly', 'not_supported', 'advice', 'no_quote', 'no_answer')",
+            "finding IN ('partly', 'not_supported', 'advice', 'no_quote', 'no_answer', 'by_code')",
             name="file_findings_finding",
         ),
         # Corrected: a new text that nothing speaks against. Otherwise it was taken out.

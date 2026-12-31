@@ -103,7 +103,7 @@ test("it says who checked it, what was left out, and how it was made", () => {
   const shown = words(<FileText page={page} file={file} />);
   expect(shown).toContain("Fact-checked by AI.");
   expect(shown).toContain("compared 1 sentence with the passages behind them. 1 stood");
-  expect(shown).toContain("0 were corrected, and none was taken out.");
+  expect(shown).toContain("none was corrected, and none was taken out.");
   expect(shown).toContain("checked with claude-haiku-5-5");
   expect(shown).toContain("2 sentences were left out");
   expect(shown).toContain("Nothing here."); // the empty section
@@ -219,10 +219,10 @@ test("what was corrected and taken out is shown with the reason, as text only", 
   };
   const shown = words(<FileText page={page} file={all} />);
   expect(shown).toContain(
-    "compared 4 sentences with the passages behind them. 1 stood as written, 1 was corrected, and 2 were taken out.",
+    "compared 4 sentences with the passages behind them. 1 stood as written. The analyst had one try to correct what did not stand: 1 was corrected, and 2 were taken out.",
   );
   expect(shown).toContain("1 sentence with only our own figures was checked by code.");
-  expect(shown).toContain("Corrected after the fact check");
+  expect(shown).toContain("Corrected after the check");
   expect(shown).toContain("Only partly in its source. The checker: It says");
   expect(shown).toContain("The words that decided: sells some telephones");
   expect(shown).toMatch(

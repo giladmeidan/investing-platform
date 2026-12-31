@@ -139,7 +139,13 @@ class Analyst:
         facts = [Fact.model_validate(one) for one in state["facts"]]
         written = Written.model_validate(state["written"])
         sentences, problems = checked(written, plan, facts, self._passages(state))
-        self._say("sentences checked", kept=len(sentences), left_out=dict(problems))
+        to_correct = sum(one.refused_as is not None for one in sentences)
+        self._say(
+            "sentences checked",
+            kept=len(sentences),
+            of_which_to_correct=to_correct,
+            left_out=dict(problems),
+        )
         if not sentences:
             raise NothingLeft
         # Before the fact checker costs anything.

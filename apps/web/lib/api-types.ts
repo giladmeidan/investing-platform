@@ -805,7 +805,13 @@ export interface components {
        * @enum {string}
        */
       finding:
-        "supported" | "partly" | "not_supported" | "advice" | "no_quote" | "no_answer";
+        | "supported"
+        | "partly"
+        | "not_supported"
+        | "advice"
+        | "no_quote"
+        | "no_answer"
+        | "by_code";
       /** Why */
       why: string;
       /** Quotes */
@@ -814,8 +820,16 @@ export interface components {
       rewritten: string | null;
       /** Second */
       second:
-        | ("supported" | "partly" | "not_supported" | "advice" | "no_quote" | "no_answer")
-        | ("by_code" | "unchanged" | "double")
+        | (
+            | "supported"
+            | "partly"
+            | "not_supported"
+            | "advice"
+            | "no_quote"
+            | "no_answer"
+            | "by_code"
+          )
+        | ("unchanged" | "double")
         | null;
       /** Second Why */
       second_why: string;

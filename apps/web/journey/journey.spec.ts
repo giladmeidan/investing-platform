@@ -188,17 +188,20 @@ for (const width of [1280, 390]) {
     await sentence.getByRole("link", { name: "Open the original" }).first().click();
     await heading(await opened, "The report");
 
-    // The invented writer plants two sentences that no passage holds. One can be corrected.
-    const corrected = main.getByText("Corrected after the fact check");
+    // The invented writer plants a number that code refuses, and two sentences that only the
+    // fact checker can refuse. The first of the three gets corrected.
+    const corrected = main.getByText("Corrected after the check");
     await corrected.click();
     await expect(
-      main.getByText("First it said: It changed for the better."),
+      main.getByText("First it said: It has 987,654 invented shops."),
     ).toBeVisible();
-    await main.getByRole("link", { name: "1 was" }).click();
-    const out = main.getByRole("region", { name: "Taken out by the fact checker" });
+    await expect(main.getByText("Refused by the check by code.")).toBeVisible();
+    await main.getByRole("link", { name: "2 were" }).click();
+    const out = main.getByRole("region", { name: "Taken out after the check" });
     await expect(out).toBeInViewport();
-    await expect(out.getByText("Everybody likes the company.").first()).toBeVisible();
-    await expect(out.getByText(/changed nothing/)).toBeVisible();
+    for (const text of ["It changed for the better.", "Everybody likes the company."])
+      await expect(out.getByText(text).first()).toBeVisible();
+    await expect(out.getByText(/changed nothing/)).toHaveCount(2);
 
     await page.goto("/activity");
     await expect(

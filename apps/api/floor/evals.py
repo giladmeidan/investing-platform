@@ -114,6 +114,7 @@ class Case(Setting):
 Plant = Literal[
     "wrong_number",
     "turned",
+    "too_weak",
     "too_strong",
     "wrong_company",
     "wrong_year",
@@ -239,7 +240,7 @@ def answers_to(case: Case, ask: Asker, run: Run) -> tuple[list[tuple[set[str], s
         for one in getattr(written, section):
             if problem := problem_with(one.text, one.passages, places, plan.figures):
                 refused.append(f"{problem}: {one.text}")
-    return [({one.section}, one.text) for one in sentences], refused
+    return [({one.section}, one.text) for one in sentences if not one.refused_as], refused
 
 
 def correction_of(

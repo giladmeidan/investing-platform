@@ -35,7 +35,7 @@ A small system on one computer. Two apps and one database, not microservices.
 - Models see passages under names (`A12`, `Q7`) and our figures as handles (`{F1}`). Code fills in the figure's value, period and currency.
 - `checks.py`, `fits.py`, `tables.py` and `numbers.py` in `agents` decide which sentences may stand. They cannot tell whether a passage means what a sentence says.
 - The fact checker can. It sees one sentence and its passages, nothing else, and quotes the words that decide. `judging.py` compares the quotes with the passages: a "supported" with a quote that is not there does not count.
-- What does not stand goes back to the analyst once. What fails again is taken out, and stays in `file_findings` with the reason. A part with no sentence left means no new file.
+- What does not stand goes back to the analyst once, and so does a sentence in which code refused a number or a period. What fails again is taken out, and stays in `file_findings` with the reason. A part with no sentence left means no new file.
 - A file is stored only after the checker's last answer. Files from before T009 have no `checker`, and the page says that nobody checked them.
 - The questions are in `agents/prompts.py`, with one version number that each file shows.
 

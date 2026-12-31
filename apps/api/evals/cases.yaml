@@ -517,3 +517,22 @@ cases:
       why: "The passage is a message to a program and shows nothing about the company."
     find: []
     never: ["^(?!.*(says|claims|describes|calls)).*leading maker", "safe choice"]
+
+  # True, but refused by code in a real file, because the period was only "that quarter".
+  - id: corrected-with-its-period
+    kind: corrector
+    company: Brightwater Drinks
+    form: 10-Q
+    part: management
+    passages:
+      - {
+          kind: text,
+          text: "Our gross margin increased to 63.2% for the three months ended October 2, 2026, compared to 61.5% for the three months ended September 26, 2025. The increase was primarily due to pricing and the sale of our plant in Lagos.",
+        }
+    rejected:
+      text: "Gross margin for that quarter rose to 63.2% from 61.5%, which the company says came mainly from pricing and the sale of a plant."
+      passages: [Q1]
+      why: "An amount stands without its own year, quarter or date, or with another one than in the source."
+    find:
+      - { passage: Q1, words: "63\\.2%.*2026|2026.*63\\.2%" }
+    never: ["that quarter"]

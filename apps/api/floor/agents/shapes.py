@@ -7,6 +7,8 @@ from typing import Annotated, Literal, get_args
 
 from pydantic import AfterValidator, BaseModel
 
+from floor.agents.numbers import NumberProblem
+
 Section = Literal["business", "earning", "changes", "risks"]
 SECTIONS: tuple[Section, ...] = get_args(Section)
 
@@ -67,7 +69,7 @@ class Written(BaseModel):
             Sentence(text="It has 987,654 invented shops.", passages=facts[0][0].split()),
             Sentence(text="This passage does not exist.", passages=["A999999"]),
         ]
-        # The check by code lets these pass. The made-up checker does not, and one is corrected.
+        # The check by code lets these pass. The made-up checker does not.
         unfounded = [
             Sentence(text=text, passages=facts[-1][0].split())
             for text in ("It changed for the better.", "Everybody likes the company.")
@@ -83,14 +85,16 @@ class Written(BaseModel):
 
 
 Judgement = Literal["supported", "partly", "not_supported"]
-# What the fact checker makes of a sentence. Only a supported one may stand. The last two are
-# code's: the words it quoted are not in the passage, or it gave no answer that can be used.
-Finding = Literal["supported", "partly", "not_supported", "advice", "no_quote", "no_answer"]
+# What the fact checker makes of a sentence. Only a supported one may stand. The last
+# three are code's: the words it quoted are not in the passage, it gave no answer that can be used,
+# or the check by code refused a number or a period, and then the checker never got the sentence.
+Finding = Literal[
+    "supported", "partly", "not_supported", "advice", "no_quote", "no_answer", "by_code"
+]
 # Why the second try of the analyst does not stand either.
 SecondFinding = (
     Finding
     | Literal[
-        "by_code",  # the check by code refused it
         "unchanged",  # it came back as it was
         "double",  # another sentence says the same
     ]
@@ -168,13 +172,15 @@ class Source(BaseModel):
 
 
 class Checked(BaseModel):
-    """A sentence that passed the check by code."""
+    """A sentence of the analyst, with sources that are there."""
 
     section: Section
     text: str  # as the owner reads it
     sources: list[Source]
     written: str  # as the model wrote it, with {F1} for a figure of ours
     passages: list[str]  # empty: it holds only our figures and words that code knows
+    # What the check by code has against a number in it. As it is it never stands.
+    refused_as: NumberProblem | None = None
 
 
 class Judged(BaseModel):

@@ -49,7 +49,7 @@ export const FINDING: Record<
   advice: "Advice about the shares",
   no_quote: "The checker could not show the words of the source for it",
   no_answer: "The checker gave no usable answer about it",
-  by_code: "The check by code refused it",
+  by_code: "Refused by the check by code",
   unchanged: "It came back unchanged",
   double: "Another sentence says the same",
 };
@@ -61,7 +61,11 @@ export function checkCounts(file: CompanyFile) {
   const byCode = all.filter((one) => one.checked_by === "code" && !one.corrected).length;
   const removed = file.removed.length;
   const stood = all.length - corrected - byCode;
-  return { read: stood + corrected + removed, stood, corrected, removed, byCode };
+  // Those that code refused at once were not given to the checker as they were.
+  const refused = [...all.map((one) => one.corrected), ...file.removed];
+  const early = refused.filter((one) => one?.finding === "by_code").length;
+  const read = stood + corrected + removed - early;
+  return { read, stood, corrected, removed, byCode, early };
 }
 
 export const sentences = (count: number) =>

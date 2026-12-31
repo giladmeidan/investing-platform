@@ -14,7 +14,7 @@ from floor.agents.numbers import Place
 from floor.agents.shapes import Checked, Fact, Facts, Judged, Rewritten, Verdict, Written
 from floor.llm.model import Question
 
-VERSION = 4
+VERSION = 5
 READER, WRITER, CHECKER = "claude-haiku-5-5", "claude-sonnet-5-6", "claude-haiku-5-5"
 # Thinking counts too. What is not used is not paid for, but it is set aside before the call.
 READER_TOKENS, WRITER_TOKENS, CHECKER_TOKENS = 16_000, 16_000, 6_000
@@ -84,7 +84,8 @@ your own knowledge.
 
 Rules for each sentence:
 - One plain English sentence of at most 300 characters, clear by itself. No jargon where a common \
-word does.
+word does. The sentence before it may be taken out later, so never write "that quarter" or "the \
+earlier period": name the period itself.
 - `passages` holds the ids of the facts it rests on, taken from `from`. Everything in the sentence \
 must be in those facts. Say no more than they do: keep "may", "about" and "the company says".
 - A reason for a change, and a judgement of the company on itself, its market or its rivals, is \
@@ -139,6 +140,10 @@ These are never "supported":
 exchanged, or a rise is a fall.
 - Too strong: "will" for "may", "all" or "only" for "most" or "some", a plan told as done, an \
 allegation told as a finding, a risk told as something that happened.
+- Too weak: "may" for "is likely", or the good half without the bad one, such as "the company \
+expects to win" where the passage says that a court decided against it or that it has already paid.
+- A cause told without a one-off, such as a sale, a refund or a single payment, that the passage \
+names beside it.
 - A number, a name or an event of another company, product, place or period than the passage gives \
 it to. A size in words that does not fit the number: "most" is more than half.
 - Two statements joined into one that no passage makes: a cause, an order in time or a total that \
@@ -162,9 +167,9 @@ they are cheap, dear, safe, good or bad to own, or whether now is the time, whoe
 plain fact about shares, such as a dividend, a repurchase or how the price moves, is not advice."""
 
 CORRECT = f"""\
-You wrote sentences of a research file about a company. A fact checker did not let the ones below \
-stand. Correct each one from its passages. This is the only new try: what does not stand then is \
-taken out of the file.
+You wrote sentences of a research file about a company. A fact checker, or a check by code, did \
+not let the ones below stand. Correct each one from its passages. This is the only new try: what \
+does not stand then is taken out of the file.
 
 {DATA}
 
@@ -178,8 +183,11 @@ give an empty text: no sentence is better than a wrong one.
 Rules for each text:
 - Keep what limits a statement ("may", "in part", "not yet decided"), and whose view it is ("the \
 company says").
-- Copy each number exactly as the passage has it, with its currency, scale and period. Never \
-calculate, round or convert.
+- Copy each number exactly as the passage has it, with its currency and scale. Never calculate, \
+round or convert.
+- Beside every amount and every percentage stands its own period, as the passage gives it: a year, \
+a quarter, or "in the nine months ended ...". Never "that quarter" or "the earlier period". If the \
+passage gives an amount no period, leave the amount out. Better one amount told well than three.
 - An id in braces such as {{F1}} stands for a figure of the accounts. The app puts the amount, \
 currency and period there. Keep it as it is, name the figure as the list does, and write no \
 amount, year or quarter beside it.

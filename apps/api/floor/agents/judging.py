@@ -12,7 +12,7 @@ from collections.abc import Mapping, Sequence
 
 from floor.agents.checks import HANDLE, filled, problem_with
 from floor.agents.material import Given, Plan
-from floor.agents.numbers import Place
+from floor.agents.numbers import ORDER, NumberProblem, Place
 from floor.agents.shapes import (
     SECTIONS,
     Checked,
@@ -33,6 +33,16 @@ LEAST_CHARACTERS = 10  # of the quote that decides, unless it holds a number
 MOST_WHY = 400  # characters of the checker's reason that are kept
 # These say nothing about the sentence, so the same one may be tried again.
 NO_JUDGEMENT = ("no_quote", "no_answer")
+# For the analyst, who puts it right, and for the page.
+CODE_SAYS: dict[NumberProblem, str] = {
+    "wrong_number": "A number, or a size in words, does not stand in the passages in this form.",
+    "wrong_name": "An amount does not clearly belong to what the sentence says it is.",
+    "wrong_way": "Whether something rose or fell is not as in the source, or not clear.",
+    "wrong_currency": "The currency of an amount is not that of the source.",
+    "wrong_unit": "The scale or the unit of an amount is not that of the source.",
+    "wrong_period": "An amount stands without its own year, quarter or date, or with another one "
+    "than in the source.",
+}
 SAME_SIGN = str.maketrans(
     {"\u2018": "'", "\u2019": "'", "\u201c": '"', "\u201d": '"', "\u2013": "-", "\u2014": "-"}
     | {"\u2212": "-", "\u2011": "-", "|": " "}
@@ -42,26 +52,34 @@ SAME_SIGN = str.maketrans(
 def checked(
     written: Written, plan: Plan, facts: list[Fact], given: dict[str, Given]
 ) -> tuple[list[Checked], Counter[str]]:
-    """The sentences that may stand, with their sources, and why the others may not."""
+    """The sentences with their sources, and why others were left out for good.
+
+    One with a wrong number or period stays, marked with that: it goes back to the analyst with
+    those that the fact checker refuses, because it is often true and only lacks its period."""
     # The writer saw only the passages that a fact points at. Any other one is a guess.
     places = {name: given[name].place for fact in facts for name in fact.passages}
     kept: list[Checked] = []
     problems: Counter[str] = Counter()
     for section in SECTIONS:
         for one in getattr(written, section):
-            if problem := problem_with(one.text, one.passages, places, plan.figures):
+            problem = problem_with(one.text, one.passages, places, plan.figures)
+            if problem and problem not in ORDER:
                 problems[problem] += 1
                 continue
             new = checked_one(section, one.text, one.passages, plan, given)
-            if all(new.text != other.text for other in kept):
+            new.refused_as = problem if problem in ORDER else None
+            same = next((at for at, other in enumerate(kept) if other.text == new.text), None)
+            if same is None:
                 kept.append(new)
+            elif kept[same].refused_as and not new.refused_as:
+                kept[same] = new  # the same words, this time with sources that bear them out
     return kept, problems
 
 
 def checked_one(
     section: Section, written: str, passages: Sequence[str], plan: Plan, given: Mapping[str, Given]
 ) -> Checked:
-    """A sentence that passed the check by code, with its sources."""
+    """A sentence with its sources, which must be there."""
     figures = [number for name in HANDLE.findall(written) for number in plan.figures[name].figures]
     names = list(dict.fromkeys(passages))
     sources = [Source(text_id=given[name].text_id, passage=given[name].number) for name in names]
@@ -126,13 +144,22 @@ def judged(verdict: Verdict, places: Sequence[Place]) -> Judged:
 
 def to_judge(sentences: Sequence[Checked]) -> list[int]:
     """Which sentences the fact checker gets. One without a passage holds only our own figures and
-    words that code knows, so code has checked all of it."""
-    return [at for at, one in enumerate(sentences) if one.passages]
+    words that code knows, so code has checked all of it. One that code refused needs no judge."""
+    return [at for at, one in enumerate(sentences) if one.passages and not one.refused_as]
+
+
+def judgement_of(sentences: Sequence[Checked], first: Sequence[Judged]) -> dict[int, Judged]:
+    """What was found on each sentence, by the fact checker or by code."""
+    found = dict(zip(to_judge(sentences), first, strict=True))
+    for at, one in enumerate(sentences):
+        if one.refused_as:
+            found[at] = Judged(finding="by_code", why=CODE_SAYS[one.refused_as], quotes=[])
+    return dict(sorted(found.items()))
 
 
 def refused(sentences: Sequence[Checked], first: Sequence[Judged]) -> list[tuple[int, Judged]]:
-    pairs = zip(to_judge(sentences), first, strict=True)
-    return [(at, one) for at, one in pairs if one.finding != "supported"]
+    found = judgement_of(sentences, first)
+    return [(at, one) for at, one in found.items() if one.finding != "supported"]
 
 
 def second_tries(
@@ -185,7 +212,7 @@ def settled(
 ) -> tuple[list[Kept], list[Refused]]:
     """What stands in the file, and what the fact checker did not let stand. It never asks for a
     third try."""
-    by_place = dict(zip(to_judge(sentences), first, strict=True))
+    by_place = judgement_of(sentences, first)
     second = {one.at: one for one in tries}
     asked = [one.at for one in tries if one.sentence and one.sentence.passages]
     judged_again = dict(zip(asked, last, strict=True))

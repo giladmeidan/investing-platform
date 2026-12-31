@@ -145,7 +145,7 @@ export function FileText({ page, file }: { page: FilePage; file: CompanyFile }) 
         <p className="text-dim">
           {file.left_out === 0
             ? "The check by code left no sentence out."
-            : `${sentences(file.left_out)} ${file.left_out === 1 ? "was" : "were"} left out${file.checker ? " before that" : ""}, because code could not match a source, number, period or wording, or found advice in them.`}
+            : `${sentences(file.left_out)} ${file.left_out === 1 ? "was" : "were"} left out${file.checker ? " before that" : ""}, because a source was missing, the text was not usable, or code found advice in it.`}
         </p>
       </div>
       {file.sections.map((section) => (
@@ -187,12 +187,16 @@ function CheckResult({ file }: { file: CompanyFile }) {
       </p>
     );
   }
-  const { read, stood, corrected, removed, byCode } = checkCounts(file);
+  const { read, stood, corrected, removed, byCode, early } = checkCounts(file);
   return (
     <p className="max-w-[80ch]">
       <strong className="font-semibold text-accent">Fact-checked by AI.</strong> A second
       model compared {sentences(read)} with the passages behind them. {stood} stood as
-      written, {corrected} {corrected === 1 ? "was" : "were"} corrected, and{" "}
+      written.
+      {early > 0 && ` Code had refused a number or a period in ${early} more.`} The
+      analyst had one try to correct what did not stand:{" "}
+      {corrected === 0 ? "none" : corrected}{" "}
+      {corrected === 1 || corrected === 0 ? "was" : "were"} corrected, and{" "}
       {removed === 0 ? (
         "none was"
       ) : (
@@ -208,18 +212,18 @@ function CheckResult({ file }: { file: CompanyFile }) {
   );
 }
 
-/** What the fact checker took out. Not part of the file, so it stands apart and is dimmed. */
+/** What did not stand after one correction. Not part of the file, so it stands apart and is dimmed. */
 function Removed({ file }: { file: CompanyFile }) {
   if (file.removed.length === 0) return null;
   return (
     <section
       id="removed"
-      aria-label="Taken out by the fact checker"
+      aria-label="Taken out after the check"
       className="border-b border-line px-4 py-5 sm:px-6"
     >
-      <h2 className="mb-1 text-lg font-semibold">Taken out by the fact checker</h2>
+      <h2 className="mb-1 text-lg font-semibold">Taken out after the check</h2>
       <p className="mb-3 max-w-[72ch] text-sm text-dim">
-        Do not rely on these. They are here so that you can judge the checker.
+        Do not rely on these. They are here so that you can judge the check.
       </p>
       <ul className="space-y-4">
         {file.removed.map((finding) => (
@@ -249,10 +253,11 @@ function Why({ finding }: { finding: Finding }) {
     <>
       <p>
         <strong className="font-semibold">{FINDING[finding.finding]}.</strong>
-        {finding.why && (
+        {finding.why && finding.finding !== "no_quote" && (
           <>
             {" "}
-            The checker: <bdi>{finding.why}</bdi>
+            {finding.finding !== "by_code" && "The checker: "}
+            <bdi>{finding.why}</bdi>
           </>
         )}
       </p>
@@ -317,7 +322,7 @@ function Row({ sentence }: { sentence: Sentence }) {
       {sentence.corrected && (
         <details className="mt-0.5 text-sm">
           <summary className="cursor-pointer font-mono text-xs text-accent">
-            Corrected after the fact check
+            Corrected after the check
           </summary>
           <div className="mt-2 space-y-1 border-l border-line pl-3">
             <p className="text-dim">

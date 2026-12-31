@@ -358,7 +358,10 @@ def test_planted_mistakes_are_left_out_and_counted(client: TestClient, player: P
         ]
     }
     file = write(client)["file"]
-    assert file["left_out"] == 7
+    # Wrong numbers go back to the analyst once. The rest is left out at once.
+    assert file["left_out"] == 4
+    assert [one["finding"] for one in file["removed"]] == ["by_code"] * 3
+    assert all(one["rewritten"] is None for one in file["removed"])
     assert [one["text"] for one in file["sections"][2]["sentences"]] == ["One shop closed."]
     assert "41 shops" not in player.asked("writer")[0]
     everything = [one for part in file["sections"] for one in part["sentences"]]
@@ -737,6 +740,31 @@ def test_what_the_checker_refuses_is_corrected_or_taken_out(
     )
     assert [one["name"] for one in out["sources"]] == ["Q2"]
     assert file["left_out"] == 0  # that counts what code refused
+
+
+def test_a_sentence_that_code_refused_gets_the_same_one_try(
+    client: TestClient, player: Player
+) -> None:
+    bare, dated = "Telephones brought in $90 million.", "Telephones brought in $90 million in 2025."
+    other = "Tablets are sold in 41 shops."
+    player.written = GOOD | {
+        "earning": [sentence(bare, "A22")],
+        "risks": [*GOOD["risks"], sentence(other, "A2")],
+    }
+    player.corrected = {
+        bare: {"text": dated, "passages": ["A22"]},
+        other: {"text": "Telephones are sold in 42 shops.", "passages": ["A2"]},
+    }
+    file = write(client)["file"]
+    [stands] = file["sections"][1]["sentences"]
+    assert (stands["text"], stands["checked_by"]) == (dated, "fact checker")
+    assert (stands["corrected"]["text"], stands["corrected"]["finding"]) == (bare, "by_code")
+    [out] = file["removed"]
+    assert (out["text"], out["second"]) == (other, "by_code")
+    # The checker got neither of them as they were, and the new one once.
+    asked = "\n".join(player.asked("checker"))
+    assert f"\n{bare}\n" not in asked and other not in asked and asked.count(dated) == 1
+    assert len(player.asked("corrector")) == 1
 
 
 def test_the_checker_sees_one_sentence_and_its_passages_only(

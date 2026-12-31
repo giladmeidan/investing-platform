@@ -5,18 +5,30 @@ from __future__ import annotations
 import pytest
 
 from floor.agents.checks import problem_with
-from floor.agents.judging import again, judged, quotes_stand, second_tries, settled
+from floor.agents.judging import (
+    again,
+    checked,
+    judged,
+    quotes_stand,
+    refused,
+    second_tries,
+    settled,
+    to_judge,
+)
 from floor.agents.material import Given, Plan
 from floor.agents.numbers import Place
 from floor.agents.shapes import (
     Checked,
+    Fact,
     Figure,
     Judged,
     Judgement,
     Rewrite,
     Rewritten,
+    Sentence,
     Source,
     Verdict,
+    Written,
 )
 
 TEXT = Place(
@@ -135,6 +147,32 @@ def test_the_same_sentence_may_be_asked_again_when_nobody_judged_it() -> None:
     answer = Rewritten(sentences=[Rewrite(id="S3", text="It is great.", passages=["A1"])])
     lost = Judged(finding="no_answer", why="", quotes=[])
     assert len(again(second_tries(answer, OLD, [(2, lost)], PLAN, GIVEN))) == 1
+
+
+def test_what_code_refuses_for_a_number_waits_for_the_analyst_and_other_things_do_not() -> None:
+    facts = [Fact(about="business", text="Any.", passages=["A1", "A2"])]
+    ninety, plants = "It has 90 shops.", "It has 50 plants."
+
+    def write(*business: tuple[str, str]) -> Written:
+        said = [Sentence(text=text, passages=[name]) for text, name in business]
+        return Written(business=said, earning=[], changes=[], risks=[])
+
+    sentences, left_out = checked(
+        write((ninety, "A1"), ("Buy the shares.", "A1"), ("It has shops.", "A9")),
+        PLAN,
+        facts,
+        GIVEN,
+    )
+    assert [(one.text, one.refused_as) for one in sentences] == [(ninety, "wrong_number")]
+    assert dict(left_out) == {"advice": 1, "no_such_source": 1}
+    assert to_judge(sentences) == []
+    [(at, found)] = refused(sentences, [])
+    assert (at, found.finding) == (0, "by_code")
+
+    # The same words with the right source stand, whichever comes first.
+    for said in ([(plants, "A1"), (plants, "A2")], [(plants, "A2"), (plants, "A1")]):
+        [sentence], _ = checked(write(*said), PLAN, facts, GIVEN)
+        assert (sentence.passages, sentence.refused_as) == (["A2"], None)
 
 
 def test_what_stands_and_what_does_not() -> None:
