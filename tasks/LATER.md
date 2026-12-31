@@ -21,5 +21,6 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Raised figures and tables of one line:** `10` with a raised 6 reads as `10 [6]`, and a table of one line loses an empty column. When a real report's meaning suffers.
 - **Text that is hidden by other means than its own style or a simple rule,** such as a script, a picture laid over it, a colour like its ground, or a rarer form of rule (`calc()`, `polygon()`, `.a.b`, `.a > .b`). Such text is shown and could reach a model, as data only. When one is seen in a real report.
 - **Hiding stories about a namesake.** When one shows up on the owner's list; a later agent could also judge it.
-- **Forbidding other sites to show the app inside a page** (`X-Frame-Options` or `frame-ancestors`). Such a site could lead a click onto a button; today that is only Refresh. T010 takes it in, with the first button that changes a setting.
+- **What the check by code cannot see in a sentence:** two years or two amounts of the same source that changed places, and a loss written without its minus sign or brackets. T009, the fact checker, takes these in.
+- **Quarters in tables with two rows of titles.** The check knows three months from nine only where a title stands above the column. When the fact checker (T009) or a reader finds such a mistake in a real file.
 - **Comparing the ledger with the Claude Console's cost.** One tiny call was too small to show there in cents, and the owner said to go on without it (T006). After the first real runs of T008: compare a day's tokens and cost.

@@ -229,6 +229,27 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/companies/{ticker}/file": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** File Page */
+    get: operations["file_page_companies__ticker__file_get"];
+    put?: never;
+    /**
+     * Write File
+     * @description Starts a run and answers at once. It costs money, inside the limits of the ledger.
+     */
+    post: operations["write_file_companies__ticker__file_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health": {
     parameters: {
       query?: never;
@@ -386,6 +407,45 @@ export interface components {
       /** Request Id */
       request_id: string | null;
     };
+    /** FigureSource */
+    FigureSource: {
+      /**
+       * Kind
+       * @default figure
+       * @constant
+       */
+      kind: "figure";
+      /** Name */
+      name: string;
+      /** Shown */
+      shown: string;
+      /**
+       * Start
+       * Format: date
+       */
+      start: string;
+      /**
+       * End
+       * Format: date
+       */
+      end: string;
+      report: components["schemas"]["ReportLink"];
+    };
+    /** FilePage */
+    FilePage: {
+      /** Ticker */
+      ticker: string;
+      /** Name */
+      name: string;
+      /** Why Not */
+      why_not: string | null;
+      /** One Run Limit */
+      one_run_limit: string;
+      run: components["schemas"]["RunState"] | null;
+      file: components["schemas"]["ShownFile"] | null;
+      /** Versions */
+      versions: components["schemas"]["Version"][];
+    };
     /** HTTPValidationError */
     HTTPValidationError: {
       /** Detail */
@@ -483,6 +543,38 @@ export interface components {
     NewsRefreshed: {
       /** Problem */
       problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
+    };
+    /** PassageSource */
+    PassageSource: {
+      /**
+       * Kind
+       * @default passage
+       * @constant
+       */
+      kind: "passage";
+      /** Name */
+      name: string;
+      /**
+       * Which
+       * @enum {string}
+       */
+      which: "annual" | "quarterly";
+      /**
+       * Part
+       * @enum {string}
+       */
+      part: "business" | "risks" | "management";
+      /** Number */
+      number: number;
+      /**
+       * Passage Kind
+       * @enum {string}
+       */
+      passage_kind: "heading" | "text" | "table";
+      /** Text */
+      text: string;
+      /** Url */
+      url: string;
     };
     /** Period */
     Period: {
@@ -584,6 +676,17 @@ export interface components {
       /** Url */
       url: string;
     };
+    /** ReportUsed */
+    ReportUsed: {
+      /**
+       * Which
+       * @enum {string}
+       */
+      which: "annual" | "quarterly";
+      report: components["schemas"]["ReportLink"];
+      /** Missing */
+      missing: ("business" | "risks" | "management")[];
+    };
     /**
      * RowPrice
      * @description For the list, in the share's own currency.
@@ -606,6 +709,64 @@ export interface components {
       day_change: components["schemas"]["Change"];
       /** Problem */
       problem: ("unreachable" | "refused" | "unknown_ticker" | "odd") | null;
+    };
+    /**
+     * RunState
+     * @description The last run. `interrupted`: the app stopped in the middle of it.
+     */
+    RunState: {
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "running" | "done" | "failed" | "interrupted";
+      /** Why */
+      why: string | null;
+      /** Goes On */
+      goes_on: boolean;
+      /** Steps Done */
+      steps_done: number;
+      /** Steps */
+      steps: number | null;
+      /**
+       * Started At
+       * Format: date-time
+       */
+      started_at: string;
+      /** Ended At */
+      ended_at: string | null;
+      /** Cost */
+      cost: string;
+    };
+    /** ShownFile */
+    ShownFile: {
+      /** Id */
+      id: number;
+      /**
+       * Made At
+       * Format: date-time
+       */
+      made_at: string;
+      /** Prompts */
+      prompts: number;
+      /** Answered By */
+      answered_by: string;
+      /** Reader */
+      reader: string;
+      /** Writer */
+      writer: string;
+      /** Left Out */
+      left_out: number;
+      /** Withheld */
+      withheld: number;
+      /** Cost */
+      cost: string;
+      /** Reports */
+      reports: components["schemas"]["ReportUsed"][];
+      /** Sections */
+      sections: components["schemas"]["ShownSection"][];
+      /** Newer Reports */
+      newer_reports: boolean;
     };
     /** ShownPart */
     ShownPart: {
@@ -639,6 +800,32 @@ export interface components {
       text: string;
       /** Url */
       url: string;
+    };
+    /** ShownSection */
+    ShownSection: {
+      /**
+       * Name
+       * @enum {string}
+       */
+      name: "business" | "earning" | "changes" | "risks";
+      /** Sentences */
+      sentences: components["schemas"]["ShownSentence"][];
+    };
+    /** ShownSentence */
+    ShownSentence: {
+      /** Text */
+      text: string;
+      /** Sources */
+      sources: (
+        components["schemas"]["PassageSource"] | components["schemas"]["FigureSource"]
+      )[];
+    };
+    /** Started */
+    Started: {
+      /** Started */
+      started: boolean;
+      /** Why Not */
+      why_not: string | null;
     };
     /** TextPage */
     TextPage: {
@@ -687,6 +874,8 @@ export interface components {
     };
     /** Value */
     Value: {
+      /** Id */
+      id: number;
       /** Value */
       value: string;
       /** Currency */
@@ -704,6 +893,16 @@ export interface components {
       stated_until: string;
       /** Corrected */
       corrected: boolean;
+    };
+    /** Version */
+    Version: {
+      /** Id */
+      id: number;
+      /**
+       * Made At
+       * Format: date-time
+       */
+      made_at: string;
     };
   };
   responses: never;
@@ -1235,6 +1434,106 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Activity"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  file_page_companies__ticker__file_get: {
+    parameters: {
+      query?: {
+        version?: number | null;
+      };
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["FilePage"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  write_file_companies__ticker__file_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Started"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
         };
       };
       /** @description Service Unavailable */

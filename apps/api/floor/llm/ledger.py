@@ -60,6 +60,11 @@ def spent_in_month(session: Session, purpose: Purpose, now: datetime) -> Decimal
     return spent(session, AiCall.purpose == purpose, AiCall.asked_at >= month_of(now))
 
 
+def cost_of_run(session: Session, run_id: str) -> Decimal:
+    """What its calls count for: the real cost, or the highest where that is not known."""
+    return spent(session, AiCall.run_id == run_id)
+
+
 class Ledger:
     def __init__(
         self,

@@ -17,8 +17,21 @@ A small system on one computer. Two apps and one database, not microservices.
 | `companies` | The company list and what the app shows about a company | `core`, `sources` interfaces |
 | `sources` | One interface per outside source, its real reader and its fake | `core` |
 | `calculations` | Pure functions: growth, margins, returns | `core` |
-| `agents` (phase 2) | The research runs | `core`, `companies`, `calculations`, `llm` |
+| `agents` | The research runs. So far the analyst, who writes a company file ([ADR-002](../decisions/ADR-002-langgraph.md)) | `core`, `companies`, `calculations`, `llm`, and types of `sources` |
 | `llm` | The only place that calls a model; checks the limit first and keeps the cost of each call ([ADR-006](../decisions/ADR-006-spending-limit.md)) | `core` |
+
+## How a company file is made
+
+```
+ plan ──► read, once per piece ──► write ──► check by code ──► store
+ code      Haiku: facts, each       Sonnet: sentences,   leaves out what   one version,
+           with its passages        from facts only      does not fit      never changed
+```
+
+- Each step is saved in PostgreSQL when it ends, and holds one paid question at most. A run that stopped goes on after its last saved step.
+- Models see passages under names (`A12`, `Q7`) and our figures as handles (`{F1}`). Code fills in the figure's value, period and currency.
+- `agents/checks.py` and `agents/numbers.py` decide which sentences may stand. They cannot tell whether a passage means what a sentence says.
+- The questions are in `agents/prompts.py`, with one version number that each file shows.
 
 ## Invariants
 

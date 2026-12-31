@@ -39,6 +39,13 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 - **Anthropic's Python SDK checks no types.** An answer that is no message comes back as it is. `llm/claude.py` checks the token counts before they become a cost.
 - **The SDK's errors and its DEBUG logs can hold what was sent.** `llm` passes on the kind of error only, and `core/logs.py` keeps those logs quiet.
 
+## Agent runs (LangGraph 1.3, seen on 31 December 2026)
+
+- **By default a step is saved while the next one already runs.** Only `durability="sync"` saves it first, which is what keeps a paid answer from being paid twice.
+- **It sends traces to an outside service when `LANGSMITH_TRACING` is set** anywhere in the environment. `graph.py` turns that off in code, and a test holds it.
+- **It makes its own tables** (`checkpoint*`), not our migrations. `floor.prepare` does it at the start of the app. Its connection must be in autocommit.
+- **What a step returns must be plain data** (dicts, lists, words): other types come back from the database as something else, or not at all.
+
 ## Machine
 
 - Cloud machines start with Node 22. Run `export PATH=/opt/node24/bin:$PATH` before `make setup`.

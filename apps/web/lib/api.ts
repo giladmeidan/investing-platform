@@ -75,6 +75,24 @@ export function readText(
   return ask("GET", path, timeoutMs());
 }
 
+type FilePath = "/companies/{ticker}/file";
+
+/** The newest version of the company's file, or the one with this number. */
+export function readFile(
+  ticker: string,
+  version?: number,
+): Promise<Result<Answer<FilePath, "get">, Problem | "not_found">> {
+  const choice = version === undefined ? "" : `?version=${version}`;
+  const path = `/companies/${encodeURIComponent(ticker)}/file${choice}`;
+  return ask("GET", path, timeoutMs());
+}
+
+/** Starts the writing, which costs money, and does not wait for its end. */
+export function writeFile(ticker: string): Promise<Result<Answer<FilePath, "post">>> {
+  const path = `/companies/${encodeURIComponent(ticker)}/file`;
+  return known(ask("POST", path, timeoutMs()));
+}
+
 /**
  * Waits for the outside sources, so it may take much longer than reading. A problem with one
  * source never stops the others. False: the API never said how one of them went.

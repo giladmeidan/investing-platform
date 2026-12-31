@@ -1,0 +1,298 @@
+import { revalidatePath } from "next/cache";
+import Link from "next/link";
+import { redirect } from "next/navigation";
+import { writeFile } from "../lib/api";
+import { day } from "../lib/figures";
+import {
+  buttonText,
+  type CompanyFile,
+  type FilePage,
+  progress,
+  type Run,
+  SECTION,
+  type Sentence,
+  type Source,
+  sourceName,
+} from "../lib/file";
+import { PART, REPORT } from "../lib/reports";
+import { statusEveryMs } from "../lib/settings";
+import { callCost, dollars } from "../lib/spending";
+import { SubmitButton } from "./refresh";
+import { Retry } from "./retry";
+import { Time } from "./time";
+
+const LINK = "underline decoration-faint underline-offset-4 hover:decoration-accent";
+const fileOf = (ticker: string) => `/companies/${encodeURIComponent(ticker)}/file`;
+
+/** On the company's page: is there a file, and the way to it. */
+export function FilePanel({ page }: { page: FilePage }) {
+  const { file } = page;
+  return (
+    <section
+      aria-label="Company file"
+      className="border-b border-line px-4 py-5 text-sm sm:px-6"
+    >
+      <h2 className="mb-2 font-semibold">Company file</h2>
+      {file && (
+        <p className="mb-3">
+          <Link href={fileOf(page.ticker)} className={LINK}>
+            Read the file
+          </Link>
+          <span className="text-dim">
+            , written <Time at={file.made_at} />, not yet fact-checked
+          </span>
+        </p>
+      )}
+      <Writing page={page} />
+    </section>
+  );
+}
+
+/** The button, and how the last run stands. */
+export function Writing({ page, failed }: { page: FilePage; failed?: boolean }) {
+  const { ticker, run, file, why_not: whyNot } = page;
+  async function write() {
+    "use server";
+    const answer = await writeFile(ticker);
+    revalidatePath("/companies", "layout");
+    redirect(`${fileOf(ticker)}${answer.ok ? "" : "?write=failed"}`);
+  }
+  if (run?.state === "running") {
+    return (
+      <div role="status">
+        <p>
+          <strong className="font-semibold text-accent">Being written.</strong>{" "}
+          {progress(run)}. It takes a few minutes, and you can leave this page.
+        </p>
+        <Retry everyMs={statusEveryMs()} />
+      </div>
+    );
+  }
+  return (
+    <div className="space-y-3">
+      {failed && (
+        <p role="status">
+          <strong className="font-semibold text-bad">It was not started.</strong> The
+          app&apos;s API did not answer. Try again in a moment.
+        </p>
+      )}
+      {run && <Ended run={run} hasFile={file !== null} />}
+      {whyNot ? (
+        <p className="max-w-[80ch] text-dim">
+          <strong className="font-semibold text-ink">
+            {file ? "It cannot be written again now." : "No file."}
+          </strong>{" "}
+          {whyNot}
+        </p>
+      ) : (
+        <form action={write} className="flex flex-wrap items-center gap-x-4 gap-y-2">
+          <SubmitButton pendingText="Starting">{buttonText(page)}</SubmitButton>
+          <p className="text-dim">
+            AI reads the main parts of the latest reports and writes it. It takes a few
+            minutes and costs {dollars(page.one_run_limit)} at most.
+          </p>
+        </form>
+      )}
+    </div>
+  );
+}
+
+function Ended({ run, hasFile }: { run: Run; hasFile: boolean }) {
+  if (run.state === "done") return null;
+  return (
+    <p role="status" className="max-w-[80ch]">
+      <strong className="font-semibold text-bad">
+        The writing of <Time at={run.started_at} />{" "}
+        {run.state === "interrupted" ? "was interrupted." : "stopped."}
+      </strong>{" "}
+      {run.state === "interrupted" ? "The app stopped in the middle of it." : run.why}{" "}
+      {run.goes_on && "Going on pays for no finished step again. "}
+      {hasFile && "The last good file stays. "}
+      <span className="text-dim">So far it cost {callCost(run.cost)}.</span>
+    </p>
+  );
+}
+
+/** The file itself. Its sentences are a model's, and their sources are outside text. */
+export function FileText({ page, file }: { page: FilePage; file: CompanyFile }) {
+  const newest = page.versions[0]?.id === file.id;
+  return (
+    <>
+      <div className="space-y-2 border-b border-line px-4 py-4 text-sm sm:px-6">
+        <p>
+          <strong className="font-semibold text-accent">Not yet fact-checked.</strong>{" "}
+          Code checked that each number, currency and year stands in the source. Nobody
+          checked yet that each sentence says what its source means.
+        </p>
+        {!newest && (
+          <p role="status">
+            <strong className="font-semibold text-accent">An older version.</strong>{" "}
+            <Link href={fileOf(page.ticker)} className={LINK}>
+              Open the newest
+            </Link>
+          </p>
+        )}
+        {newest && file.newer_reports && (
+          <p role="status">
+            <strong className="font-semibold text-accent">
+              A newer report is there.
+            </strong>{" "}
+            This file does not know it yet.
+          </p>
+        )}
+        <p className="text-dim">
+          {file.left_out === 0
+            ? "No sentence was left out."
+            : `${file.left_out} ${file.left_out === 1 ? "sentence was" : "sentences were"} left out, because the check by code did not find their source or their numbers in it.`}
+        </p>
+      </div>
+      {file.sections.map((section) => (
+        <section
+          key={section.name}
+          aria-label={SECTION[section.name]}
+          className="border-b border-line px-4 py-5 sm:px-6"
+        >
+          <h2 className="mb-3 text-lg font-semibold">{SECTION[section.name]}</h2>
+          {section.sentences.length === 0 ? (
+            <p className="max-w-[68ch] text-sm text-dim">
+              Nothing here. The reports&apos; parts gave nothing for it that passed the
+              check.
+            </p>
+          ) : (
+            <ul className="space-y-3">
+              {section.sentences.map((sentence) => (
+                <Row key={sentence.text} sentence={sentence} />
+              ))}
+            </ul>
+          )}
+        </section>
+      ))}
+      <About page={page} file={file} />
+    </>
+  );
+}
+
+function Row({ sentence }: { sentence: Sentence }) {
+  return (
+    <li className="max-w-[72ch] leading-relaxed">
+      <bdi>{sentence.text}</bdi>
+      <details className="mt-0.5 text-sm">
+        <summary className="cursor-pointer font-mono text-xs text-dim hover:text-accent">
+          {sentence.sources.length === 1 ? "Source" : "Sources"}:{" "}
+          {[...new Set(sentence.sources.map(sourceName))].join(", ")}
+        </summary>
+        <ul className="mt-2 space-y-3 border-l border-line pl-3">
+          {sentence.sources.map((source) => (
+            <li key={source.name}>
+              <SourceText source={source} />
+            </li>
+          ))}
+        </ul>
+      </details>
+    </li>
+  );
+}
+
+function SourceText({ source }: { source: Source }) {
+  if (source.kind === "figure") {
+    const { report } = source;
+    return (
+      <p>
+        {source.name}: <span className="font-mono">{source.shown}</span>
+        <span className="block text-dim">
+          {day(source.start)} to {day(source.end)}, from{" "}
+          <a href={report.url} target="_blank" rel="noreferrer" className={LINK}>
+            the {report.form} filed {day(report.filed_on)}
+          </a>
+        </span>
+      </p>
+    );
+  }
+  return (
+    <>
+      <p className="text-dim">
+        {REPORT[source.which]}, {PART[source.part]}, passage {source.number}.{" "}
+        <a href={source.url} target="_blank" rel="noreferrer" className={LINK}>
+          Open the original
+        </a>
+      </p>
+      {source.passage_kind === "table" ? (
+        <pre
+          tabIndex={0}
+          className="mt-1 max-h-80 overflow-auto font-mono text-xs leading-relaxed"
+        >
+          {source.text}
+        </pre>
+      ) : (
+        <p className="mt-1 wrap-anywhere text-ink/90">
+          <bdi>{source.text}</bdi>
+        </p>
+      )}
+    </>
+  );
+}
+
+function About({ page, file }: { page: FilePage; file: CompanyFile }) {
+  return (
+    <section
+      aria-label="How this file was made"
+      className="space-y-2 px-4 py-5 text-sm sm:px-6"
+    >
+      <h2 className="font-semibold">How this file was made</h2>
+      <ul className="space-y-1">
+        {file.reports.map(({ which, report, missing }) => (
+          <li key={report.url}>
+            From the{" "}
+            <a href={report.url} target="_blank" rel="noreferrer" className={LINK}>
+              {REPORT[which].toLowerCase()}
+            </a>
+            <span className="text-dim">
+              , {report.form}
+              {report.period_end && ` for the period to ${day(report.period_end)}`}
+            </span>
+            {missing.length > 0 && (
+              <span className="block text-accent">
+                Without its{" "}
+                {missing.map((part) => PART[part].toLowerCase()).join(" and ")}, which the
+                app could not find in it.
+              </span>
+            )}
+          </li>
+        ))}
+      </ul>
+      {file.withheld > 0 && (
+        <p className="text-accent">
+          {file.withheld}{" "}
+          {file.withheld === 1 ? "passage of the reports was" : "passages were"} not given
+          to the models, because it reads like instructions to a machine.
+        </p>
+      )}
+      <p className="text-dim">
+        Written <Time at={file.made_at} /> by {file.answered_by}. Read with{" "}
+        <span className="font-mono text-xs">{file.reader}</span>, written with{" "}
+        <span className="font-mono text-xs">{file.writer}</span>, version {file.prompts}{" "}
+        of our questions. It cost {callCost(file.cost)}.
+      </p>
+      {page.versions.length > 1 && (
+        <details>
+          <summary className="cursor-pointer text-dim hover:text-accent">
+            All {page.versions.length} versions
+          </summary>
+          <ul className="mt-2 space-y-1">
+            {page.versions.map((version) => (
+              <li key={version.id}>
+                <Link
+                  href={`${fileOf(page.ticker)}?version=${version.id}`}
+                  aria-current={version.id === file.id || undefined}
+                  className={`${LINK} aria-[current=true]:text-accent`}
+                >
+                  <Time at={version.made_at} />
+                </Link>
+              </li>
+            ))}
+          </ul>
+        </details>
+      )}
+    </section>
+  );
+}

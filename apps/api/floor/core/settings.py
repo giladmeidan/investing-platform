@@ -98,6 +98,9 @@ class Settings(BaseSettings):
     ai_count_margin: Decimal = Field(default=Decimal("0.02"), ge=0)
     # The Floor activity screen shows so many of the last calls.
     ai_calls_shown: int = Field(default=50, gt=0)
+    # A long part of a report goes to the reader in pieces of so many characters, about 40,000
+    # tokens. Over 100,000 tokens a question would cost five times as much.
+    file_piece_characters: int = Field(default=120_000, ge=1000, le=250_000)
 
     # Shown on a company's page. One more year is read, so that the oldest one has a growth.
     years_shown: int = 5

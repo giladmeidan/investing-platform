@@ -1,0 +1,178 @@
+"""Starts a run of the analyst, goes on with one that stopped, and says how one stands."""
+
+from __future__ import annotations
+
+import logging
+import uuid
+from collections.abc import Callable
+from datetime import UTC, datetime
+from threading import Thread
+from typing import Literal, get_args
+
+from psycopg import Connection
+from psycopg.rows import DictRow
+from sqlalchemy import Engine, select, text
+from sqlalchemy.orm import Session
+
+from floor.agents.graph import Analyst, NothingLeft, work
+from floor.agents.material import texts_of
+from floor.agents.models import FileRun
+from floor.agents.prompts import VERSION
+from floor.agents.saved import connect, saver
+from floor.companies.models import Company, ReportPart
+from floor.core.settings import Settings
+from floor.llm.ask import Asker, off_because
+from floor.llm.ledger import Run
+from floor.llm.problems import SAID, AiError
+from floor.llm.problems import Problem as AiProblem
+
+log = logging.getLogger("floor.agents")
+
+LOCK = 20_061_231  # with the company's id: whoever works on its file holds this
+Problem = AiProblem | Literal["nothing_left", "fault"]
+WORDS: dict[str, str] = {
+    **{str(name): said for name, said in SAID.items()},
+    "nothing_left": "Nothing the models wrote passed the check, so there is no new file.",
+    "fault": "Something unexpected happened in the app. The logs of the API say what.",
+}
+# After these the same question would only meet the same end, so a new try begins anew.
+FINAL = ("run_limit", "nothing_left", "cut_off")
+
+Start = Callable[[Callable[[], None]], None]
+
+
+def in_background(work: Callable[[], None]) -> None:
+    Thread(target=work, name="analyst", daemon=True).start()
+
+
+def why_not(session: Session, company: Company, settings: Settings) -> str | None:
+    """Why no file can be written now, in words. None: it can."""
+    if company.reports == "none":
+        return (
+            f"{company.name} files no reports with the SEC, the only reports this app can read. "
+            "So there is nothing to write a file from."
+        )
+    texts = [one.id for one in texts_of(session, company)]
+    if not texts:
+        return "The text of its reports was not read yet, or could not be. Refresh reads it."
+    found = select(ReportPart.id).where(ReportPart.text_id.in_(texts), ReportPart.state == "found")
+    if session.scalars(found).first() is None:
+        return "None of the main parts was found in its reports, so there is nothing to write from."
+    if problem := off_because(settings):
+        return SAID[problem]
+    return None
+
+
+def is_running(session: Session, company_id: int) -> bool:
+    """Asks the database who holds the lock. A run whose app has stopped holds none."""
+    held = text(
+        "SELECT 1 FROM pg_locks WHERE locktype = 'advisory' AND granted AND objsubid = 2"
+        " AND database = (SELECT oid FROM pg_database WHERE datname = current_database())"
+        " AND classid = :lock AND objid = :company"
+    )
+    return session.scalar(held, {"lock": LOCK, "company": company_id}) is not None
+
+
+def last_run(session: Session, company_id: int) -> FileRun | None:
+    return session.scalars(
+        select(FileRun)
+        .where(FileRun.company_id == company_id)
+        .order_by(FileRun.started_at.desc())
+        .limit(1)
+    ).first()
+
+
+def can_go_on(session: Session, company: Company, run: FileRun | None) -> bool:
+    """A run that stopped before its end, with the same reports and the same questions."""
+    return (
+        run is not None
+        and run.state != "done"
+        and run.problem not in FINAL
+        and run.prompts == VERSION
+        and run.text_ids == text_ids(session, company)
+    )
+
+
+def text_ids(session: Session, company: Company) -> str:
+    return " ".join(str(one.id) for one in texts_of(session, company))
+
+
+def start(
+    engine: Engine,
+    settings: Settings,
+    asker: Asker,
+    company_id: int,
+    go: Start = in_background,
+) -> bool:
+    """False: somebody is working on this company's file already."""
+    connection = connect(engine)
+    try:
+        locked = connection.execute(
+            "SELECT pg_try_advisory_lock(%s, %s) AS mine", (LOCK, company_id)
+        ).fetchone()
+        if not locked or not locked["mine"]:
+            connection.close()
+            return False
+        run_id = begin(engine, company_id)
+    except BaseException:
+        connection.close()
+        raise
+
+    def run() -> None:
+        # The lock goes with the connection, whatever happens.
+        try:
+            go_through(engine, settings, asker, company_id, run_id, connection)
+        finally:
+            connection.close()
+
+    go(run)
+    return True
+
+
+def begin(engine: Engine, company_id: int) -> str:
+    with Session(engine) as session, session.begin():
+        company = session.get_one(Company, company_id)
+        run = last_run(session, company_id)
+        if run is None or not can_go_on(session, company, run):
+            run = FileRun(
+                id=uuid.uuid4().hex,
+                company_id=company_id,
+                prompts=VERSION,
+                text_ids=text_ids(session, company),
+                steps_done=0,
+                started_at=datetime.now(UTC),
+            )
+            session.add(run)
+        run.state, run.problem, run.ended_at = "running", None, None
+        return run.id
+
+
+def go_through(
+    engine: Engine,
+    settings: Settings,
+    asker: Asker,
+    company_id: int,
+    run_id: str,
+    connection: Connection[DictRow],
+) -> None:
+    problem: Problem
+    try:
+        work(
+            Analyst(engine, settings, asker, Run("run", run_id), company_id),
+            saver(connection),
+            run_id,
+        )
+        return
+    except AiError as error:
+        problem = error.problem
+    except NothingLeft:
+        problem = "nothing_left"
+    except Exception:
+        log.exception("the analyst stopped", extra={"fields": {"run": run_id}})
+        problem = "fault"
+    with Session(engine) as session, session.begin():
+        row = session.get_one(FileRun, run_id)
+        row.state, row.problem, row.ended_at = "failed", problem, datetime.now(UTC)
+
+
+assert set(get_args(AiProblem)) < set(WORDS)

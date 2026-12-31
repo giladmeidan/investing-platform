@@ -25,7 +25,7 @@ The owner can close the Mac overnight, open it, and see on Floor activity what w
 - A company file is written again only when a new annual or quarterly report is there. Nothing new, no AI cost.
 - A time that passed while the Mac slept or the app was off is made up once, not once per missed day.
 - Floor activity shows runs, their steps, result, time and cost, and the next run.
-- A switch, "Automatic runs", that turns them off. Protection against being framed by another site (`LATER.md`), because this is the first button that changes something.
+- A switch, "Automatic runs", that turns them off.
 
 ### Out of scope
 Notifications, a morning note, a choice of hours on the screen, traces to outside tools (stays in `LATER.md`).

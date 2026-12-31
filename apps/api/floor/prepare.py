@@ -14,6 +14,7 @@ from sqlalchemy import Engine
 from sqlalchemy.exc import OperationalError
 from sqlalchemy.orm import Session
 
+from floor.agents.saved import make_tables
 from floor.companies.list_file import ListError, choose_file, read_list
 from floor.companies.store import take_in
 from floor.core.database import get_engine
@@ -34,6 +35,7 @@ def prepare(engine: Engine, companies_file: str) -> str:
     path, sentence = choose_file(companies_file)
     listed = read_list(path)
     migrate(engine)
+    make_tables(engine)
     with Session(engine) as session, session.begin():
         take_in(session, listed)
     return f"{sentence} ({len(listed)} companies)"

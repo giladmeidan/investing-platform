@@ -4,7 +4,7 @@ title: Press "Write the file" and read it, each sentence with its source
 phase: 2
 track: full
 depends: T006, T007
-status: todo
+status: building
 branch: task/T008-first-company-file
 pr:
 done:
@@ -45,7 +45,26 @@ News, opinions on price or value, ideas, comparison with other companies, compan
 A sentence can point at a real passage and still say something it does not. Only T009 catches that. LangGraph's packages can send traces to an outside service when a setting turns it on: a test shows that it is off. Read ADR-002, ADR-003, invariants 2 to 4.
 
 ## Build log
-Written by `builder`, 30 lines at most: what was built, choices, differences from the brief, commands and results, what is not done.
+The analyst is `apps/api/floor/agents/`: `graph.py` holds the steps, `prompts.py` the questions, `checks.py` and `numbers.py` the check by code, `runs.py` starting, stopping and going on. Migration 0007 adds five tables; LangGraph makes its own three. The page is `/companies/<ticker>/file`.
+
+Choices:
+- One paid question is one saved step. The run's number is the ledger's run number, so the ledger shows what was paid.
+- Our figures reach the writer as handles (`{F1}`) with their name and value. Code writes the value, the period and the currency into the sentence, and refuses it when it names another figure or says "rose" about a fall.
+- Numbers written as words ("doubled", "a third") are refused unless the source has the same.
+- A passage that reads like instructions to a machine is not given to the models, and the file says so. This is one layer only: the evaluation gives such passages to the models on purpose.
+- A run that hit its own limit ends for good; a lost connection, the month's limit or a stopped app can go on.
+- "Written again" with nothing new is allowed, because the owner may want a second try. It costs the same.
+
+Different from the brief or the plan:
+- Protection against being shown inside another site is done here, not in T010: this is the first button that costs money.
+- `tests/ways_to_a_model.py`, a guard, lets other code take one more thing from the ledger: `cost_of_run`, which only adds up.
+- The evaluation's texts are invented, written like reports. Real reports are tried in AC9.
+
+Results on the cloud machine, 31 December 2026, made-up model, no cost:
+- `make test`: 779 passed; the one that replays the baseline waits for `make eval-baseline` on the Mac.
+- `make test-database`: 146 passed. `make journey`: 21 passed, at 1280 and 390 pixels.
+
+Not done yet: the first baseline, real files and their cost, AC9.
 
 ## Review
 Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.

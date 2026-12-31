@@ -9,6 +9,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from floor.agents.routes import router as agents
 from floor.companies.routes import router as companies
 from floor.core.database import get_session
 from floor.core.errors import ErrorAnswer, add_error_handlers
@@ -30,6 +31,7 @@ def create_app() -> FastAPI:
     add_request_handling(app, settings.host_names)
     app.include_router(companies)
     app.include_router(llm)
+    app.include_router(agents)
 
     @app.get("/health", responses={503: {"model": ErrorAnswer}})
     def health(session: Annotated[Session, Depends(get_session)]) -> Health:

@@ -151,6 +151,53 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const width of [1280, 390]) {
+  test(`have a company's file written and open a source, ${width} wide`, async ({
+    page,
+  }) => {
+    test.setTimeout(60_000);
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/companies/AAPL");
+    const main = page.getByRole("main");
+    await main.getByRole("button", { name: "Refresh" }).click();
+    await expect(main.getByRole("link", { name: "Annual report" })).toBeVisible();
+    const panel = main.getByRole("region", { name: "Company file" });
+    await panel.getByRole("button", { name: /^Write/ }).click();
+    await heading(page, "Apple: company file");
+    // The invented model answers at once. The page shows the end by itself.
+    await expect(main.getByText("Being written.")).toBeHidden({ timeout: 30_000 });
+    await expect(main.getByText("Not yet fact-checked.")).toBeVisible();
+    await expect(main.getByText(/^\d+ sentences? (was|were) left out/)).toBeVisible();
+
+    const does = main.getByRole("region", { name: "What it does" });
+    const sentence = does.getByRole("listitem").first();
+    await sentence.getByText(/^Sources?:/).click();
+    await expect(sentence.getByText(/passage \d+\./).first()).toBeVisible();
+    const wider = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(wider, "the page is wider than the window").toBe(false);
+
+    // The report is on the SEC's site, which a test never opens.
+    await page
+      .context()
+      .route("https://www.sec.gov/**", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<h1>The report</h1>" }),
+      );
+    const opened = page.waitForEvent("popup");
+    await sentence.getByRole("link", { name: "Open the original" }).first().click();
+    await heading(await opened, "The report");
+
+    await page.goto("/activity");
+    await expect(
+      main
+        .getByRole("region", { name: "AI calls" })
+        .getByText(/writer/)
+        .first(),
+    ).toBeVisible();
+  });
+}
+
 test("a report that was not read yet says so", async ({ page }) => {
   await page.goto("/companies/KO/reports/annual");
   await expect(
@@ -161,8 +208,11 @@ test("a report that was not read yet says so", async ({ page }) => {
 test("a limited company says why it has no figures", async ({ page }) => {
   await page.goto("/companies/BEZQ.TA");
   const main = page.getByRole("main"); // the page also arrives in hidden parts at first
-  await expect(main.getByText("files no reports with the SEC")).toBeVisible();
+  await expect(main.getByText(/^Limited\..*files no reports with the SEC/)).toBeVisible();
   await expect(main.getByText("No prices yet.")).toBeVisible();
+  const file = main.getByRole("region", { name: "Company file" });
+  await expect(file.getByText(/^No file\..*files no reports with the SEC/)).toBeVisible();
+  await expect(file.getByRole("button")).toHaveCount(0);
 });
 
 for (const width of [1280, 390]) {
@@ -317,4 +367,10 @@ test("a foreign host name is refused, for pages and for files", async ({ baseURL
   for (const path of ["/", "/companies", "/status", "/_next/static/x.js", "/nothing"]) {
     expect(await status("evil.example", path), path).toBe(400);
   }
+});
+
+test("no other site can put the app in a frame", async ({ request }) => {
+  const headers = (await request.get("/companies")).headers();
+  expect(headers["x-frame-options"]).toBe("DENY");
+  expect(headers["content-security-policy"]).toContain("frame-ancestors 'none'");
 });

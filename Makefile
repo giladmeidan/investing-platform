@@ -6,9 +6,10 @@ WITHOUT_PROXY := env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u 
 	-u all_proxy -u NODE_USE_ENV_PROXY
 
 RECORDING := apps/api/tests/recordings/ai-check.json
+BASELINE := apps/api/evals/baseline.json
 
 .DEFAULT_GOAL := help
-.PHONY: help setup start stop refresh ai-check ai-record verify format format-check lint types test tasks private secrets board
+.PHONY: help setup start stop refresh ai-check ai-record eval eval-baseline verify format format-check lint types test tasks private secrets board
 .PHONY: api-types api-types-check test-database build journey
 
 help: ## Show this list
@@ -33,6 +34,13 @@ ai-record: ## The same call, kept as the recording that the tests replay
 	@mkdir -p $(dir $(RECORDING))
 	@docker compose exec -T api python -m floor.ai_check --record > $(RECORDING).new \
 		&& mv $(RECORDING).new $(RECORDING) || { rm -f $(RECORDING).new; exit 1; }
+
+eval: ## Try the analyst's questions on the real models against the baseline; costs a few cents
+	@docker compose exec -T api python -m floor.evals
+
+eval-baseline: ## The same, kept as the new baseline with the answers that the tests replay
+	@docker compose exec -T api python -m floor.evals --record > $(BASELINE).new \
+		&& mv $(BASELINE).new $(BASELINE) || { rm -f $(BASELINE).new; exit 1; }
 
 verify: ## Run every check, stop at the first failure
 	@bash scripts/verify.sh
