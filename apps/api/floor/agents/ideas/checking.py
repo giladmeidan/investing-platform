@@ -42,7 +42,10 @@ ONLY_NAMED = re.compile(r"\{([A-Z]\d+)\}\.?")
 BANNED = re.compile(
     r"\b(?:price targets?|target prices?|fair value of|conviction|guarantee\w*|risk[- ]free"
     r"|sure thing|cannot (?:lose|fail)|can't (?:lose|fail)|certain to|bound to|no-brainer)\b"
-    r"|\b(?:you|your|yours|yourself|the owner)\b",
+    r"|\b(?:you|your|yours|yourself)\b"
+    r"|\b(?:owners?|holders?|shareholders?|investors?|readers?)\b.{0,20}"
+    r"\b(?:should|ought to|must|need to)\b"
+    r"|\b(?:a|rated|strong|clear) (?:buy|sell|hold)\b",
     re.IGNORECASE,
 )
 

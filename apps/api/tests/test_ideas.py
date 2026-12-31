@@ -153,6 +153,9 @@ def test_the_past_of_the_price_is_its_lowest_and_highest() -> None:
         ("Our price target stays.", "banned"),
         ("This is guaranteed to pay off.", "banned"),
         ("You should buy it.", "banned"),
+        ("The owner should wait.", "banned"),
+        ("The share is a strong buy.", "banned"),
+        ("That would leave the owner with less.", None),
         ("We say so with high conviction.", "banned"),
     ],
 )
