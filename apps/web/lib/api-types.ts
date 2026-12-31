@@ -118,6 +118,60 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/companies/{ticker}/announcements/refresh": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Refresh Announcements
+     * @description Reads the list, and the text of what is new for as long as one refresh may take.
+     */
+    post: operations["refresh_announcements_companies__ticker__announcements_refresh_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/companies/{ticker}/announcements": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Announcement List */
+    get: operations["announcement_list_companies__ticker__announcements_get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/companies/{ticker}/announcements/{number}": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Announcement Page */
+    get: operations["announcement_page_companies__ticker__announcements__number__get"];
+    put?: never;
+    post?: never;
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/companies/{ticker}/prices": {
     parameters: {
       query?: never;
@@ -349,6 +403,82 @@ export interface components {
       runs: components["schemas"]["CallsOfRun"][];
       /** Runs In All */
       runs_in_all: number;
+    };
+    /** AnnouncementList */
+    AnnouncementList: {
+      reading: components["schemas"]["AnnouncementsRead"] | null;
+      /** Days */
+      days: number;
+      last_report: components["schemas"]["ReportLink"] | null;
+      /** Since Report */
+      since_report: components["schemas"]["AnnouncementRow"][];
+      /** Earlier */
+      earlier: components["schemas"]["AnnouncementRow"][];
+    };
+    /** AnnouncementPage */
+    AnnouncementPage: {
+      /** Ticker */
+      ticker: string;
+      /** Name */
+      name: string;
+      announcement: components["schemas"]["AnnouncementRow"];
+      /** Read At */
+      read_at: string | null;
+      /** Documents */
+      documents: components["schemas"]["ShownDocument"][];
+      /** Document */
+      document: number | null;
+      /** Passages */
+      passages: components["schemas"]["ShownPassage"][];
+    };
+    /** AnnouncementRow */
+    AnnouncementRow: {
+      /** Number */
+      number: string;
+      /** Form */
+      form: string;
+      /**
+       * Filed On
+       * Format: date
+       */
+      filed_on: string;
+      /** Items */
+      items: string[];
+      /** Title */
+      title: string;
+      /** Url */
+      url: string;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "read" | "partly" | "unreadable" | "waiting" | "failed";
+      /** Problem */
+      problem:
+        ("no_contact" | "unreachable" | "refused" | "unknown_company" | "odd") | null;
+    };
+    /** AnnouncementsRead */
+    AnnouncementsRead: {
+      /** Read At */
+      read_at: string | null;
+      /**
+       * Tried At
+       * Format: date-time
+       */
+      tried_at: string;
+      /** Problem */
+      problem:
+        ("no_contact" | "unreachable" | "refused" | "unknown_company" | "odd") | null;
+    };
+    /** AnnouncementsRefreshed */
+    AnnouncementsRefreshed: {
+      /** Problem */
+      problem:
+        ("no_contact" | "unreachable" | "refused" | "unknown_company" | "odd") | null;
+      /** Read */
+      read: number;
+      /** Left */
+      left: number;
     };
     /** Asked */
     Asked: {
@@ -920,6 +1050,25 @@ export interface components {
       /** Cost */
       cost: string;
     };
+    /** ShownDocument */
+    ShownDocument: {
+      /** Position */
+      position: number;
+      /** Kind */
+      kind: string;
+      /** Description */
+      description: string;
+      /** Url */
+      url: string;
+      /** Why Not */
+      why_not: ("format" | "large" | "no_text" | "broken") | null;
+      /** Pictures */
+      pictures: number;
+      /** In Pictures */
+      in_pictures: boolean;
+      /** Passages */
+      passages: number;
+    };
     /** ShownFile */
     ShownFile: {
       /** Id */
@@ -1067,6 +1216,8 @@ export interface components {
       cost: string;
       /** New Reports */
       new_reports: string[];
+      /** Announced */
+      announced: string[];
       /** Written */
       written: string[];
       /** Failed */
@@ -1108,7 +1259,7 @@ export interface components {
        * What
        * @enum {string}
        */
-      what: "dollar" | "reports" | "prices" | "news" | "file";
+      what: "dollar" | "reports" | "announcements" | "prices" | "news" | "file";
       /**
        * State
        * @enum {string}
@@ -1479,6 +1630,156 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["TextPage"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  refresh_announcements_companies__ticker__announcements_refresh_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AnnouncementsRefreshed"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  announcement_list_companies__ticker__announcements_get: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path: {
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AnnouncementList"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  announcement_page_companies__ticker__announcements__number__get: {
+    parameters: {
+      query?: {
+        document?: number | null;
+      };
+      header?: never;
+      path: {
+        number: string;
+        ticker: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AnnouncementPage"];
         };
       };
       /** @description Not Found */

@@ -24,7 +24,7 @@ start: ## Start the app, and say where it is
 stop: ## Stop the app; the data stays
 	docker compose down
 
-refresh: ## Read the reports, prices and news of every company on the list again
+refresh: ## Read the reports, announcements, prices and news of every company on the list again
 	@docker compose exec -T api python -m floor.refresh
 
 ai-check: ## Make one tiny real AI call, for under 1 cent, and say what it cost

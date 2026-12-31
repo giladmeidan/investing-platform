@@ -35,3 +35,6 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **A choice of hour on the screen.** Now `FLOOR_DAILY_HOUR_UTC` in `.env`. When the owner changes it more than once.
 - **Web search for the agents.** At the end of phase 3, when we know what the ideas miss. It costs 1 cent a search plus tokens, brings in text of unknown quality, and ADR-006 allows no such tool today.
 - **Sales of shares by a company's own managers (form 4).** Free at the SEC. When the challenger should have known of one.
+- **Reading stored announcements again after better reading rules.** They are read once (T012), unlike reports. When a fault in the rules is found that matters for ones already stored.
+- **Attachments of an announcement other than exhibits 99,** such as contracts. The page says that they are only in the original. When an idea needs one.
+- **Poor titles of some announcements** (T012): a headline over two headings of which only the second is taken ("FOR THE THIRD QUARTER OF 2026"), a chapter's name in place of the headline, a stray dash at the end. When the owner stumbles over one, or an agent uses titles.

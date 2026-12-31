@@ -210,6 +210,85 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const width of [1280, 390]) {
+  test(`read what a company announced, and open the original, ${width} wide`, async ({
+    page,
+  }) => {
+    const dialogs: string[] = [];
+    page.on("dialog", (dialog) => {
+      dialogs.push(dialog.message());
+      void dialog.dismiss();
+    });
+    const fits = async () => {
+      const wider = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(wider, "the page is wider than the window").toBe(false);
+    };
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/companies/AAPL");
+    await page.getByRole("button", { name: "Refresh" }).click();
+    const main = page.getByRole("main");
+    const list = main.getByRole("region", { name: "Announcements" });
+    await expect(list.getByText(/^Since the last report, the 10-K filed /)).toBeVisible();
+    await expect(list.getByRole("listitem")).toHaveText([
+      /Directors and managers\s*Original 8-K$/,
+      /Invented telephones sell better than ever in the fourth quarter\s*Results\. Original 8-K$/,
+    ]);
+    await fits();
+    await list.getByRole("link", { name: /^Invented telephones/ }).click();
+    await heading(page, "Apple: announcement");
+
+    // The press release opens first. Page code is only text, and what it hides is not there.
+    const release = main.getByRole("article", { name: "Exhibit 99.1" });
+    await expect(release).toContainText('<script>alert("shown as text")</script>');
+    await expect(release).toContainText("Telephones | $130 | $120");
+    await expect(release).toContainText("1 picture on this page is not read.");
+    await expect(release).not.toContainText("SECRET");
+    await expect(release.locator("script, img")).toHaveCount(0);
+    await fits();
+
+    // The original is on the SEC's site, which a test never opens.
+    await page
+      .context()
+      .route("https://www.sec.gov/**", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<h1>The original</h1>" }),
+      );
+    const opened = page.waitForEvent("popup");
+    await release
+      .getByRole("link", { name: /^Passage \d+ in the original$/ })
+      .last()
+      .click();
+    const original = await opened;
+    await heading(original, "The original");
+    expect(original.url()).toMatch(
+      /^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/320193\/000032019326000024\/a8-kex991\.htm#top/,
+    );
+    await main.getByRole("link", { name: "Main page" }).click();
+    await expect(main.getByRole("article", { name: "Main page" })).toContainText(
+      "Item 2.02 Results of Operations",
+    );
+    expect(dialogs).toEqual([]);
+  });
+}
+
+test("an announcement in pictures or in a PDF says that it is not readable", async ({
+  page,
+}) => {
+  await page.goto("/companies/KO");
+  await page.getByRole("button", { name: "Refresh" }).click();
+  const main = page.getByRole("main");
+  const list = main.getByRole("region", { name: "Announcements" });
+  await expect(list.getByText("Some of its text is not readable here.")).toHaveCount(2);
+  await list.getByRole("link", { name: "Results", exact: true }).click();
+  await main.getByRole("link", { name: /^Exhibit 99\.1/ }).click();
+  await expect(main.getByText("It is a PDF or another kind of file")).toBeVisible();
+  await expect(main.getByRole("link", { name: "Look in the original" })).toHaveAttribute(
+    "href",
+    /e26465_ex99-1\.pdf$/,
+  );
+});
+
 test("a report that was not read yet says so", async ({ page }) => {
   await page.goto("/companies/KO/reports/annual");
   await expect(
@@ -240,6 +319,7 @@ test("a limited company says why it has no figures", async ({ page }) => {
   await page.goto("/companies/BEZQ.TA");
   const main = page.getByRole("main"); // the page also arrives in hidden parts at first
   await expect(main.getByText(/^Limited\..*files no reports with the SEC/)).toBeVisible();
+  await expect(main.getByText(/and no announcements: those/)).toBeVisible();
   await expect(main.getByText("No prices yet.")).toBeVisible();
   const file = main.getByRole("region", { name: "Company file" });
   await expect(file.getByText(/^No file\..*files no reports with the SEC/)).toBeVisible();

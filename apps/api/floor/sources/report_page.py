@@ -72,6 +72,7 @@ class Page:
     links: tuple[Link, ...]
     breaks: frozenset[int]  # a page of the paper ends before these blocks
     whole: bool  # it has its end
+    unseen: int = 0  # signs left out because they are white, clear or have no size
 
 
 @dataclass(frozen=True)
@@ -176,6 +177,7 @@ class Reader(HTMLParser):
         self.rules = Rules()  # what the page's own style says
         self.css: list[str] | None = None  # while a style block is being read
         self.whole = False
+        self.unseen = 0
 
     def step(self) -> None:
         self.steps += 1
@@ -330,6 +332,8 @@ class Reader(HTMLParser):
             self.css.append(data)
         elif not self.stack or self.stack[-1].is_seen:
             self.add(data)
+        elif not (self.stack[-1].hidden or self.stack[-1].closed):
+            self.unseen += len(one_line(data))
 
     # --- Paragraphs
 
@@ -629,4 +633,4 @@ def page_of(body: bytes, seconds: float = 60, least_repeats: int = 5) -> Page:
     blocks, now_at = with_marks(blocks)
     links = [Link(link.row, link.text, link.to, now_at[link.block]) for link in links]
     ends = frozenset(now_at[at] for at in breaks)
-    return Page(tuple(blocks), tuple(links), ends, reader.whole)
+    return Page(tuple(blocks), tuple(links), ends, reader.whole, reader.unseen)

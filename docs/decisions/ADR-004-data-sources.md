@@ -11,6 +11,7 @@ Only free data is allowed. Checked on 30 December 2026 with single requests:
 
 ## Decision
 - Company figures: the SEC's public data, with its rules on request rate and on saying who is asking.
+- Announcements (forms 8-K and 6-K): also the SEC, from its list of filings and the pages of each one (T012).
 - Prices and the dollar-shekel rate: Yahoo's chart data. It is unofficial, for personal use, and can stop working.
 - News: Yahoo Finance's RSS feed of each ticker (compared below). By ticker only, never by name.
 - Each source has an interface, a real reader and a fake. What we read is stored with its time, so the app works when a source does not.

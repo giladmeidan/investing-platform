@@ -7,7 +7,20 @@ from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, ConfigDict
 from sqlalchemy.orm import Session
 
-from floor.companies import news_reading, price_reading, reading, store, text_reading
+from floor.companies import (
+    announcement_reading,
+    news_reading,
+    price_reading,
+    reading,
+    store,
+    text_reading,
+)
+from floor.companies.announcement_page import (
+    AnnouncementList,
+    AnnouncementPage,
+    announcement_page_of,
+    announcements_of,
+)
 from floor.companies.models import Company
 from floor.companies.news_page import NewsPage, news_page_of
 from floor.companies.page import CompanyPage, page_of
@@ -19,11 +32,13 @@ from floor.core.errors import ErrorAnswer
 from floor.core.once import once
 from floor.core.settings import get_settings
 from floor.sources import yahoo
+from floor.sources.announcements import Announcements
 from floor.sources.company_reports import CompanyReports, PartName, Problem
 from floor.sources.news import News, NewsProblem
 from floor.sources.news_readers import news_reader
 from floor.sources.prices import Currency, PriceProblem, Prices
 from floor.sources.sec import company_reports
+from floor.sources.sec_announcements import announcements as announcements_from
 
 router = APIRouter()
 
@@ -32,6 +47,12 @@ router = APIRouter()
 def get_company_reports() -> CompanyReports:
     """One for the whole API, because it keeps the pace of the requests."""
     return company_reports(get_settings())
+
+
+@once
+def get_announcements() -> Announcements:
+    """Through the reader of the reports, so that the SEC sees one pace."""
+    return announcements_from(get_settings(), get_company_reports())
 
 
 @once
@@ -140,6 +161,47 @@ def text_page(
     part: PartName | None = None,
 ) -> TextPage:
     return text_page_of(session, company, which, part)
+
+
+class AnnouncementsRefreshed(BaseModel):
+    problem: Problem | None  # empty: it worked
+    read: int  # announcements whose text is new here
+    left: int  # announcements still without a text, which the next refresh goes on with
+
+
+@router.post("/companies/{ticker}/announcements/refresh", responses=ERRORS)
+def refresh_announcements(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+    source: Annotated[Announcements, Depends(get_announcements)],
+) -> AnnouncementsRefreshed:
+    """Reads the list, and the text of what is new for as long as one refresh may take."""
+    if company.sec_id is None:
+        raise HTTPException(409, "This company files no announcements with the SEC.")
+    outcome = announcement_reading.refresh(session, company, source, get_settings())
+    return AnnouncementsRefreshed(problem=outcome.problem, read=outcome.read, left=outcome.left)
+
+
+@router.get("/companies/{ticker}/announcements", responses=ERRORS)
+def announcement_list(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+    today: Annotated[date, Depends(get_today)],
+) -> AnnouncementList:
+    return announcements_of(session, company, today, get_settings())
+
+
+@router.get("/companies/{ticker}/announcements/{number}", responses=ERRORS)
+def announcement_page(
+    company: Annotated[Company, Depends(listed)],
+    session: Annotated[Session, Depends(get_session)],
+    number: str,
+    document: int | None = None,
+) -> AnnouncementPage:
+    page = announcement_page_of(session, company, number, document, get_settings())
+    if page is None:
+        raise HTTPException(404, "This announcement is not here.")
+    return page
 
 
 @router.get("/companies/{ticker}/prices", responses=ERRORS)

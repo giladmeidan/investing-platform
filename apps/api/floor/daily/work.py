@@ -25,14 +25,15 @@ from floor.agents.material import texts_of
 from floor.agents.models import FileRun
 from floor.agents.routes import get_asker
 from floor.agents.saved import connect
-from floor.companies import news_reading, price_reading, reading, text_reading
+from floor.companies import announcement_reading, news_reading, price_reading, reading, text_reading
 from floor.companies.models import Company
-from floor.companies.routes import get_company_reports, get_news, get_prices
+from floor.companies.routes import get_announcements, get_company_reports, get_news, get_prices
 from floor.core import locks
 from floor.core.database import get_engine
 from floor.core.settings import Settings, get_settings
 from floor.daily.models import FloorRun, FloorStep
 from floor.daily.plan import (
+    OF_THE_SEC,
     failed_lately,
     is_automatic,
     is_due,
@@ -43,6 +44,7 @@ from floor.daily.plan import (
     was_asked_for,
 )
 from floor.llm.ask import Asker, off_because
+from floor.sources.announcements import Announcements
 from floor.sources.company_reports import CompanyReports
 from floor.sources.news import News
 from floor.sources.prices import Prices
@@ -71,6 +73,7 @@ class Floor:
     engine: Engine
     settings: Settings
     reports: CompanyReports
+    announcements: Announcements
     prices: Prices
     news: News
     asker: Callable[[], Asker | None]
@@ -202,8 +205,10 @@ class Floor:
                 return of_reading(news_reading.refresh(session, company, self.news))
             if company.sec_id is None:  # the owner changed the list since the run was made
                 return "done", "none"
-            if already := earlier(session, run_id, "reports", SAME_FOR_ALL):
+            if already := earlier(session, run_id, OF_THE_SEC, SAME_FOR_ALL):
                 return "put_off", already
+            if step.what == "announcements":
+                return self.read_announcements(session, company, run_id)
             return self.read_reports(session, company)
 
     def read_reports(self, session: Session, company: Company) -> Ended:
@@ -217,6 +222,26 @@ class Floor:
             return "failed", problem or f"text_{text_problem}"
         after = {one.report_id for one in texts_of(session, company)}
         return "done", "new_report" if after - before else "nothing_new"
+
+    def read_announcements(self, session: Session, company: Company, run_id: int) -> Ended:
+        """Each reading ends after a while. As long as one brings something, the next goes on."""
+        begun = session.get_one(FloorRun, run_id).started_at or self.now()
+        while True:
+            outcome = announcement_reading.refresh(
+                session, company, self.announcements, self.settings, self.now
+            )
+            if outcome.problem in announcement_reading.SAME_FOR_ALL:
+                break
+            if outcome.left == 0 or outcome.read == 0:
+                break
+        # Also what an earlier round of this run brought.
+        is_new = announcement_reading.any_since(session, company, begun)
+        if outcome.problem:
+            # One page that is refused may be that page's fault. If it is not, the next company's
+            # first question meets the same, and ends it there.
+            what = "" if outcome.of_list else "page_"
+            return "failed", f"{'new_' if is_new and what else ''}{what}{outcome.problem}"
+        return "done", "new_announcement" if is_new else "nothing_new"
 
     # --- Writing a file, which costs money
 
@@ -286,7 +311,7 @@ class Floor:
         step.reports = need.reports
         if problem := off_because(self.settings):
             return "put_off", problem
-        if already := earlier(session, run_id, "file", NOT_NOW):
+        if already := earlier(session, run_id, ("file",), NOT_NOW):
             return "put_off", already
         return None
 
@@ -302,11 +327,13 @@ def of_file(run: FileRun) -> Ended:
     return "put_off" if problem in NOT_NOW else "failed", problem
 
 
-def earlier(session: Session, run_id: int, what: str, notes: tuple[str, ...]) -> str | None:
+def earlier(
+    session: Session, run_id: int, what: tuple[str, ...], notes: tuple[str, ...]
+) -> str | None:
     """What an earlier step of this run met that this one would only meet again."""
     return session.scalars(
         select(FloorStep.note)
-        .where(FloorStep.run_id == run_id, FloorStep.what == what, FloorStep.note.in_(notes))
+        .where(FloorStep.run_id == run_id, FloorStep.what.in_(what), FloorStep.note.in_(notes))
         .limit(1)
     ).first()
 
@@ -329,6 +356,7 @@ def floor() -> Floor:
         engine,
         settings,
         get_company_reports(),
+        get_announcements(),
         get_prices(),
         get_news(),
         lambda: get_asker(engine, settings),

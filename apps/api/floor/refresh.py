@@ -1,4 +1,5 @@
-"""`make refresh`: reads the reports, prices and news of every company on the list, one by one.
+"""`make refresh`: reads the reports, announcements, prices and news of every company on the
+list, one by one.
 
 It asks the running API to do it, so that one process keeps the pace of all requests.
 """
@@ -20,6 +21,7 @@ SAID: dict[str | None, str] = {
     None: "updated",
     "unreachable": "the SEC did not answer in time",
     "refused": "the SEC refused",
+    "no_contact": "SEC_CONTACT in .env is empty",
     "unknown_company": "the SEC has no company with this sec_id; correct it in your list",
     "odd": "the SEC's answer could not be used",
 }
@@ -44,6 +46,9 @@ SAID_OF_NEWS: dict[str | None, str] = {
     "unknown_ticker": "Yahoo has no news under this ticker",
     "odd": "Yahoo's answer could not be used",
 }
+
+# After these the next question would only meet the same.
+STOPS = ("refused", "unreachable", "no_contact")
 
 type Ask = Callable[[str, str], Any]  # method and path; gives the API's answer
 
@@ -76,10 +81,28 @@ def refresh_reports(ask: Ask, companies: list[Any]) -> bool:
             stay = "" if problem is None else "; the last text stays"
             print(f"{ticker} report text: {SAID[problem]}{stay}")
             good = good and problem is None
+        if problem != "refused":
+            problem = refresh_announcements(ask, ticker)
+            good = good and problem is None
         if problem == "refused":
             print("Stopped, so that the SEC is not asked again. Try later.")
             return False
     return good
+
+
+def refresh_announcements(ask: Ask, ticker: str) -> str | None:
+    """A first reading can take several goes. One that brings nothing is the last."""
+    read = 0
+    while True:
+        answer = ask("POST", f"/companies/{quote(ticker, safe='')}/announcements/refresh")
+        problem: str | None = answer["problem"]
+        read += answer["read"]
+        if answer["left"] == 0 or answer["read"] == 0 or problem in STOPS:
+            break
+    left = f", {answer['left']} still without their text" if answer["left"] else ""
+    stay = "" if problem is None else "; what was read before stays"
+    print(f"{ticker} announcements: {SAID[problem]}, {read} new{left}{stay}")
+    return problem
 
 
 def refresh_prices(ask: Ask, companies: list[Any]) -> bool:

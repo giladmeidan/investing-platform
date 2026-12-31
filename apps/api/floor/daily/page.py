@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import re
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal
 from typing import Literal
@@ -23,13 +24,14 @@ from floor.llm.ledger import limits_of, spent_in_month
 from floor.llm.models import AiCall
 from floor.llm.problems import SAID
 
-What = Literal["dollar", "reports", "prices", "news", "file"]
+What = Literal["dollar", "reports", "announcements", "prices", "news", "file"]
 StepState = Literal["open", "done", "failed", "put_off", "dropped"]
 
 GOOD = {
     "read": "updated",
     "nothing_new": "no new one",
     "new_report": "a new one was read",
+    "new_announcement": "new ones were read",
     "none": "it files none with the SEC",
     "written": "written",
     "not_needed": "no new report, so it stays as it is",
@@ -79,6 +81,7 @@ class ShownRun(BaseModel):
     ended_at: datetime | None
     cost: Decimal
     new_reports: list[str]  # the tickers of the companies
+    announced: list[str]
     written: list[str]
     failed: int  # steps
     put_off: int  # files
@@ -159,7 +162,8 @@ def run_of(session: Session, run: FloorRun, working: bool) -> ShownRun:
         started_at=run.started_at,
         ended_at=run.ended_at,
         cost=sum((step.cost for step in steps), Decimal(0)),
-        new_reports=tickers_of(run, "reports", "new_report"),
+        new_reports=tickers_of(run, "reports", "new_"),
+        announced=tickers_of(run, "announcements", "new_"),
         written=tickers_of(run, "file", "written"),
         failed=sum(step.state == "failed" for step in steps),
         put_off=sum(step.state == "put_off" and step.what == "file" for step in steps),
@@ -167,11 +171,11 @@ def run_of(session: Session, run: FloorRun, working: bool) -> ShownRun:
     )
 
 
-def tickers_of(run: FloorRun, what: What, note: str) -> list[str]:
+def tickers_of(run: FloorRun, what: What, begins: str) -> list[str]:
     return [
         step.company.ticker
         for step in run.steps
-        if step.company and (step.what, step.note) == (what, note)
+        if step.company and step.what == what and (step.note or "").startswith(begins)
     ]
 
 
@@ -197,11 +201,15 @@ def said_of(step: FloorStep) -> str:
     if step.what == "file":
         busy = "waited too long for another file; the next run writes it"
         return busy if step.note == "busy" else OF_FILES[step.note]
-    if step.what == "reports":
+    if step.what in ("reports", "announcements"):
         text = step.note.startswith("text_")
-        said = OF_THE_SEC[step.note.removeprefix("text_")]
+        new, page = step.note.startswith("new_"), "page_" in step.note
+        said = OF_THE_SEC[re.sub(r"^(text_|new_page_|page_)", "", step.note)]
         if step.state == "put_off":
             return f"not asked, because before that {said}"
+        if page:
+            begun = "new ones were read, but not all" if new else "one could not be read"
+            return f"{begun}: {said}"
         return f"the figures were read, but not the report's text: {said}" if text else said
     return OF_YAHOO[step.note]
 
