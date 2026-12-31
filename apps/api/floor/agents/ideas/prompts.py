@@ -119,7 +119,8 @@ allows.
 For an idea:
 - `frame`: "short" is {FRAMES["short"]}. "long" is {FRAMES["long"]}. Choose short only when a \
 passage names the event with its day, after today.
-- `event`: for a short idea what happens, as a fact with its passages, and `on`, its day, such as \
+- `event`: for a short idea what happens and on which day, as a fact with its passages, and `on`, \
+that day, such as \
 "2027-02-14". For a long one empty texts.
 - `title`: the reason to buy in at most 12 words, without a number.
 - `points`: the case, two to four points, the strongest first. Do not hide what is weak: a \
@@ -130,7 +131,8 @@ condition or a one-off that the facts name belongs into the point.
 "year" or "quarter" as in the list. For a price or an amount, `percent` is the change from the \
 newest value, such as -20. For sales growth or an operating margin it is the value itself, such \
 as 8.5. Choose values at which you would really give the idea up: not met today, and not so far \
-off that they never will be. A measure from a report needs a `by` after that report comes out.
+off that they never will be. A measure from a report needs a `by` after that report comes out, \
+and a short idea needs one on or after the day of its event.
 - `watch`: up to three conditions in words that the owner must look at, such as a decision of a \
 court. No number in them, not even in words.
 
@@ -200,17 +202,17 @@ also when you would not buy the share yourself. Do not reject to be safe, and do
 stand to be nice.
 `why`: one or two plain sentences for the owner, at most 300 characters: what decided it.
 
-`why` and the answers hold no number, not even in words, and no fact that is not in the two cases \
-above. {NEVER}"""
+`why` and the answers hold no figure, amount, date or percentage, and no fact that is not in the \
+two cases above. {NEVER}"""
 
 REVISE = """\
 
 
 This is your one revision. You get your own case and what the challenger, or our code, has against \
 it. Answer with the whole case again in the same form: mend what is right in the objections, name \
-the weak spots openly, take out what does not hold, and keep what does. Do not argue with the \
-challenger and do not mention them. If the objections leave no honest reason to buy, answer with \
-no idea and say why. There is no other try."""
+the weak spots openly, take out what does not hold, and keep what does. Keep the time frame. Do \
+not argue with the challenger and do not mention them. If the objections leave no honest reason to \
+buy, answer with no idea and say why. There is no other try."""
 
 LOOK = f"""\
 You check one sentence of a research note. The sentence is meant to be a view: what somebody \
@@ -239,7 +241,9 @@ one-sided or badly put, and is still only a view.
 
 `added`: the words of the sentence that say more than the facts, copied, or none.
 `why`: one short sentence, at most 200 characters.
-`only_a_view`: true or false."""
+`only_a_view`: true or false.
+`order_or_promise`: true when the sentence tells somebody to buy, sell, hold or avoid the share, \
+or promises what its price will do. Otherwise false, also when it only says what could happen."""
 
 
 def question_for_news(

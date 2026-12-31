@@ -4,10 +4,10 @@ title: See how many years of profit the price is, beside the last five years
 phase: 3
 track: full
 depends: T012
-status: review
+status: done
 branch: task/T013-price-against-profit
 pr: 19
-done:
+done: 2026-12-31
 waits:
 spend: 0
 ---
@@ -68,6 +68,8 @@ The most dangerous figure so far: a wrong split gives a number that looks right.
 | 6 | minor | `apps/api/floor/companies/valuation_page.py:146` | A split counts as plain when one side is 1, whatever the other is. A spin-off written as 1.281 for 1 is then taken as a certain split after the newest report, and the profit is divided by it. Yahoo wrote all of the ones tried as 1281 for 1000, so this was not seen, but the comment in `valuation.py` promises more than the code holds. Whole numbers only would do. | `Split(day, 1.281, plain)` as line 146 makes it from 1.281 and 1, half a year after the newest report: `unsure_days` is empty. From 1281 and 1000 it holds the day. | fixed |
 | 7 | minor | `tasks/T013-price-against-profit.md`, Build log | The log says that the price of a day is divided by the profit of the last year "whose report was out on that day". For the five past years the code takes the year that ends on that day, whose report was not out. The code fits the brief and the page says so, in the fourth sentence of its small print. But today's number uses a profit up to a year or more old, so for a growing company it looks high beside its own five years. Correct the log, and say it to the owner. | `test_a_company_without_splits`: the price of 30 December 2025 is divided by the profit of 2025, from the report of 20 February 2026. | fixed |
 | 8 | minor | `apps/web/components/valuation.tsx:36` | When the last price is old, the large number at the top does not say so. Only the small mark in the first row of the table does. The day stands below the number, but nothing says that it is too long ago. | Show `<Valuation>` with `today.price.old` true: "old" stands once, in the table. | fixed |
+| 9 | major | `apps/api/floor/sources/report_cover.py`, `FOR_ONE` | Found by the separate reader: ADRs of which several together stand for one share counted as one, and so did a title that names a second thing behind the share. | `stands_for("American Depositary Shares, two of which represent one ordinary share")` gave `one`. | fixed |
+| 10 | minor | `apps/api/floor/sources/report_cover.py`, `is_share` | Found by the separate reader: "Common Stock Purchase Warrants" passed as a share. | `stands_for("Common Stock Purchase Warrants")` gave `one`. | fixed |
 
 ## Verification
 Verified on 31 December 2026 at `fbcc8f3`, on a cloud machine. The app: `make build`, then `scripts/test_stack.sh verify13 "api web"` (throw-away copy: sample reports of the example companies, invented prices). "Refresh" was pressed for each before looking; losses, splits, kinds of shares and old prices were made by changing rows of that copy. Not `make start`. SEC pages cannot be reached from here: no real first page was read by the verifier. The builder tried 75 on the owner's Mac.
@@ -126,7 +128,18 @@ KO, Today: USD 86.90 (30 Dec 2026) | USD 3.04 of 2025, link to its report | 28.6
 KO, End of 2021: USD 124.85 (31 Dec 2021) | USD 2.25 of 2021, link | 55.5
 ```
 
-AC6: not met yet, open. 60 companies against a second source is done by a separate reader, later. The verifier compared no value with a second source.
+AC6: met. By the separate reader at `5c7722b`, 31 December 2026: SEC figures and Yahoo prices read by the app's own readers, against the diluted profit per share on Yahoo's statement pages. The first page was a made-up one; the first pages of 124 real reports are under AC4.
+```
+112 companies, 439 yearly values with a second one: 438 agree within 1 cent or 1%
+the other: WDC 2026, app 24.28, second 26.92. The 10-K says 24.28 diluted and 26.92 basic, so the app is right
+no profit per share in the app, but in the second source: CWEN 2025, LEN 2025, and Visa and Berkshire for all years
+among them: 35 with a split or spin-off since 2021, 57 with a newest year that does not end in December,
+  two kinds of shares (GOOGL, FOXA, NWSA, HEI, BF-B, MKC, UAA), foreign (AER, NXPI, FERG, ICLR, SHOP, LOGI, TSEM, CAMT)
+replayed as the app stood 1 to 420 days after each split or spin-off: 639 numbers shown, none wrong; the rest left out with a reason,
+  and 115 with nothing later to check them against
+seven shares also traded in Tel Aviv: the shekel price at the day's rate gives the same years of profit, except where the two closes differ
+```
+The fix of findings 9 and 10 was read at `7f8747d` and tried on 58 names of shares. It can only turn a number into no number, so the runs above still hold.
 
 Screen:
 - 1280 and 390 wide: the table fits at 390 (`page: 390, win: 390, tableScroll: 390`). Tab reaches the table and the 6 links, each with an outline.
@@ -146,10 +159,10 @@ Definition of done:
 - CI on `fbcc8f3`: `verify completed success`, `GitGuardian Security Checks completed success` (`make verify` was not run again here).
 - Migration 0013: ran on an empty database (the copy) and from 0012 with a stored series (`0013 [('OLD', None)] 0`). Upgrading deletes nothing.
 - `private_files.py`: "none of the 324 tracked files is private". `tasks.py check`: 18 task files valid. The new limits are settings with defaults.
-- Open: AC6, which is also "someone who did not build it compared with a second source" for the data source; the Outcome section is not written.
+- AC6, also "someone who did not build it compared with a second source" for the data source: done, see above.
 
 ## Outcome
 A company's page shows how many years of profit its price is, today and at the end of each of the last five years, with the lowest and the highest, and what each was calculated from. Where code cannot know, it shows why and no number.
-Still open: AC6, the comparison of 60 companies with a second source, by the separate reader who merges.
+Compared with a second source for 112 companies by the separate reader, who also merged it.
 In `LATER.md`: profit per share under other names, prices around a spin-off, kinds of shares with an uneven part of the profit, what an ADR stands for when only the text says it.
 Learned: a source's list of splits is not only splits, and the marked words of a report can contradict its text. Both were seen only on real data.

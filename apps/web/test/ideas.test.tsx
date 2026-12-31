@@ -60,6 +60,7 @@ const card: IdeaCard = {
   movers: [],
   against: [{ ...point, view: "It could cost more than it brings." }],
   why: "It rests on one supplier.",
+  lost_a_point: true,
   revised: true,
   tests: [
     { words: "The closing price is below USD 120.00 by 2027-12-31.", by: "2027-12-31" },
@@ -116,12 +117,13 @@ test("the card shows both sides, the answers, and what would prove it wrong", ()
   const shown = words(<Card card={card} />);
   for (const one of [
     "With doubts",
+    "A point of the case had no fact left after the check.",
     "The challenger: It rests on one supplier.",
     "USD 150.00",
     "close of 10 Jun 2026, Yahoo",
     "Long: six months to three years",
     "Weak. One supplier.",
-    "The challenger: gave no answer on this point.",
+    "The challenger: no answer on this point that passed the checks.",
     "Source: our prices",
     "It could cost more than it brings.",
     "The levels are the floor's own judgement.",

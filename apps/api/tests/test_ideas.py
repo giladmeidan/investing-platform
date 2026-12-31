@@ -16,6 +16,7 @@ from floor.agents.ideas.checking import (
     answered,
     drafted,
     looked_at,
+    lost_points,
     must_stand,
     view_problem,
     views_to_judge,
@@ -42,7 +43,7 @@ from floor.agents.numbers import Place
 from floor.agents.shapes import Figure, Sentence
 
 TODAY = date(2026, 6, 10)
-RULES = Rules(92, 1096, 7, 50, Decimal("0.5"), 120)
+RULES = Rules(92, 1096, 7, 2, 50, Decimal("0.5"), 120)
 
 
 def known(measure: Any, span: Any, *values: str, label: str = "FY 2025", took: int = 40) -> Known:
@@ -106,6 +107,8 @@ def test_code_works_out_the_value(one: WrongIf, words: str) -> None:
         (wrong("closing_price", "day", 20), "must be a fall"),
         (wrong("closing_price", "day", 0), "must be a fall"),
         (wrong("closing_price", "day", -60), "must be a fall"),
+        (wrong("closing_price", "day", -0.01), "must be a fall"),
+        (wrong("operating_margin", "year", 21.9), "less than one percentage point"),
         (wrong("closing_price", "day", float("nan")), "no usable percentage"),
         (wrong("sales_growth", "year", 12), "met already"),
         (wrong("operating_margin", "year", 1), "far below anything"),
@@ -157,10 +160,31 @@ def test_the_past_of_the_price_is_its_lowest_and_highest() -> None:
         ("The share is a strong buy.", "banned"),
         ("That would leave the owner with less.", None),
         ("We say so with high conviction.", "banned"),
+        ("Buy the shares now, before others see it.", "banned"),
+        ("This is a must-buy.", "banned"),
+        ("Accumulate the stock on weakness.", "banned"),
+        ("The share price will certainly go up a lot.", "banned"),
+        ("Buyers could stay away, which would hurt.", None),
     ],
 )
 def test_words_that_no_card_may_say(text: str, problem: str | None) -> None:
     assert view_problem(text) == problem
+
+
+def test_the_challenger_may_count_points_but_name_no_figure() -> None:
+    assert view_problem("Two of three points fail.") == "number"
+    assert view_problem("Two of three points fail.", "verdict") is None
+    assert view_problem("It leaves out the bad half of its passage.", "answers") is None
+    for text in ("Sales fell 3%.", "It could double.", "It could rise by a third."):
+        assert view_problem(text, "verdict") == "number"
+
+
+def test_a_test_of_a_short_idea_waits_for_its_event() -> None:
+    early = wrong("closing_price", "day", -20, "2026-07-01")
+    said = made(early, KNOWN, "short", TODAY, RULES, date(2026, 8, 3))
+    assert "before the event of 2026-08-03" in str(said)
+    after = wrong("closing_price", "day", -20, "2026-08-04")
+    assert not isinstance(made(after, KNOWN, "short", TODAY, RULES, date(2026, 8, 3)), str)
 
 
 # --- The answers of the writers
@@ -169,6 +193,8 @@ TEXTS = {
     "A1": "It has 40 shops and one supplier.",
     "B1": "The court decides on 3 August 2026.",
     "B2": "It hopes for a decision on August 9.",
+    "B3": "The dividend is paid on 15 July 2026. A new shop opens on 30 July 2026.",
+    "B4": "The court heard the case on 14 July 2025. It expects higher sales in 2026.",
 }
 PLAN = IdeaPlan(
     company="Example",
@@ -197,7 +223,7 @@ SHOPS = Sentence(text="It has 40 shops.", passages=["A1"])
 COURT = Sentence(text="The court decides on 3 August 2026.", passages=["B1"])
 
 
-def sorter(seen: tuple[str, ...] = ("A1", "B1", "B2")) -> Sorter:
+def sorter(seen: tuple[str, ...] = tuple(TEXTS)) -> Sorter:
     return Sorter(PLAN, GIVEN, seen, {"B": 1})
 
 
@@ -255,7 +281,9 @@ def test_a_case_without_a_fact_is_no_case() -> None:
 def test_one_good_test_is_enough_and_none_is_a_problem() -> None:
     bad = wrong("closing_price", "day", 20)
     draft = drafted(case(tests=[bad, *case().tests, *case().tests]), sorter(), PLAN, RULES)
-    assert (len(draft.tests), draft.problems) == (1, [])
+    assert (len(draft.tests), draft.problems, draft.left_out) == (1, [], 1)
+    many = [wrong("closing_price", "day", -at) for at in range(10, 40)]
+    assert len(drafted(case(tests=many), sorter(), PLAN, RULES).tests) == 3
     assert "must be a fall" in drafted(case(tests=[bad]), sorter(), PLAN, RULES).problems[0]
     assert drafted(case(tests=[]), sorter(), PLAN, RULES).problems
 
@@ -265,7 +293,11 @@ def test_one_good_test_is_enough_and_none_is_a_problem() -> None:
     [
         (COURT.text, "B1", "2026-08-03", None),
         ("It hopes for a decision on August 9.", "B2", "2026-08-09", None),
-        (COURT.text, "B1", "2026-08-04", "names the day 2026-08-04"),
+        (COURT.text, "B1", "2026-08-04", "does not name its day, 2026-08-04"),
+        # The day is that of something else in the passage, or of another year.
+        ("A new shop opens.", "B3", "2026-07-15", "does not name its day"),
+        ("The dividend is paid on 14 July 2026.", "B4", "2026-07-14", "No passage"),
+        ("The court heard the case on 14 July.", "B4", "2026-07-14", "names the day 2026-07-14"),
         (COURT.text, "B1", "2027-08-03", "no day after today"),
         ("The court decides soon.", "B1", "", "no day after today"),
         ("The court decides.", "B9", "2026-08-03", "does not stand in a passage"),
@@ -295,7 +327,7 @@ def test_the_event_of_a_short_idea(text: str, source: str, on: str, why: str | N
 def test_code_never_lifts_a_verdict(said: Any, findings: dict[str, Any], verdict: str) -> None:
     draft = drafted(case(), sorter(), PLAN, RULES)
     answers = [Answer(id=at, why="So.", finding=one) for at, one in findings.items()]
-    ruling = Ruling(answers=answers, to_fix=[], why="It is 5 times too dear.", verdict=said)
+    ruling = Ruling(answers=answers, to_fix=[], why="It costs 5% too much.", verdict=said)
     items, now = answered(ruling, sorter(), draft)
     assert now == verdict
     assert not [one for one in items if one.part == "verdict"]  # its reason held a number
@@ -307,13 +339,19 @@ def test_a_view_falls_with_the_facts_of_its_point() -> None:
     at = next(at for at, one in enumerate(items) if one.text == SHOPS.text)
     left = [items[one].text for one in views_to_judge(items, {at: gone})]
     assert left == ["Its shops", "A win would help.", "The supplier leaves."]
-    more = looked_at(Look(added=["rival"], why="A rival.", only_a_view=False))
+    more = looked_at(
+        Look(added=["rival"], why="A rival.", only_a_view=False, order_or_promise=False)
+    )
     fine = Looked(finding="supported")
     looked = all_looked(items, [gone, fine], [more, fine, fine])
     assert looked[0].finding == "adds"
     assert [one.finding for one in looked.values()].count("no_fact") == 1
     with pytest.raises(NothingLeft):
         must_stand(items, looked, "long")
+    # One that names what was added, or an order, is no view, whatever else the checker says.
+    listed = Look(added=["a rival"], why="", only_a_view=True, order_or_promise=False)
+    order = Look(added=[], why="", only_a_view=True, order_or_promise=True)
+    assert [looked_at(one).finding for one in (listed, order)] == ["adds", "advice"]
     with pytest.raises(ValueError):
         all_looked(items, [gone], [more, fine, fine])
 
@@ -321,3 +359,19 @@ def test_a_view_falls_with_the_facts_of_its_point() -> None:
 def test_the_rules_come_from_the_settings() -> None:
     wide = replace(RULES, most_fall=70, reach=Decimal(2))
     assert not isinstance(made(wrong("closing_price", "day", -60), KNOWN, "long", TODAY, wide), str)
+
+
+def test_our_sentence_on_the_price_is_no_fact_for_a_side() -> None:
+    price = Point(facts=[Sentence(text="{P1}", passages=[])], view="")
+    items = drafted(
+        case(points=[Point(facts=[SHOPS], view=""), price]), sorter(), PLAN, RULES
+    ).items
+    items += sorter().points("against", [Point(facts=[COURT], view="")])
+    fine = {at: Looked(finding="supported") for at in range(len(items))}
+    must_stand(items, fine, "long")
+    assert not lost_points(items, fine)
+    shops = next(at for at, one in enumerate(items) if one.text == SHOPS.text)
+    lost = fine | {shops: Looked(finding="partly")}
+    assert lost_points(items, lost)
+    with pytest.raises(NothingLeft):
+        must_stand(items, lost, "long")

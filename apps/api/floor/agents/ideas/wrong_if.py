@@ -37,6 +37,7 @@ WORDS: dict[Measure, str] = {
     "operating_margin": "operating margin",
 }
 YEAR, QUARTER = timedelta(days=365), timedelta(days=91)
+LEAST_POINTS = Decimal("0.01")
 CENT, HUNDRED_THOUSAND, TENTH = Decimal("0.01"), Decimal(100_000), Decimal("0.001")
 
 
@@ -47,7 +48,8 @@ class Rules:
     short_days: int  # the end of a short time frame
     long_days: int
     least_days: int  # a test needs so much time at least
-    most_fall: int  # percent, from the newest value
+    least_fall: int  # percent, from the newest value. Less says nothing
+    most_fall: int
     reach: Decimal  # so many times the width of its past a value may lie outside of it
     report_days: int  # a report comes so long after its period at the latest
 
@@ -64,7 +66,12 @@ def day_of(text: str) -> date | None:
 
 
 def made(
-    one: WrongIf, known: Sequence[Known], frame: Frame, today: date, rules: Rules
+    one: WrongIf,
+    known: Sequence[Known],
+    frame: Frame,
+    today: date,
+    rules: Rules,
+    event_on: date | None = None,
 ) -> MadeTest | str:
     """The test with its value, or what is wrong with it, in words for the analyst."""
     name = f"The test on the {WORDS[one.measure]}"
@@ -76,6 +83,8 @@ def made(
         return f"{name} has no day such as {end.isoformat()}."
     if not today + timedelta(days=rules.least_days) <= by <= end:
         return f"{name} ends on {by}, which is not inside the time frame that ends on {end}."
+    if event_on and by < event_on:
+        return f"{name} ends on {by}, before the event of {event_on}."
     if one.span != "day" and (due := next_report(past, rules)) > by:
         return f"{name} cannot be answered by {by}: the next such report may only come by {due}."
     newest = past.values[0]
@@ -84,6 +93,8 @@ def made(
         return f"{name} {value}"
     if newest.value <= value:
         return f"{name} is met already: it is below that value now."
+    if one.measure in PARTS and newest.value - value < LEAST_POINTS:
+        return f"{name} is less than one percentage point below the newest value."
     held = [each.value for each in past.values]
     if len(held) < 2:
         return f"{name} has no past to compare it with."
@@ -106,8 +117,8 @@ def value_of(one: WrongIf, newest: Decimal, rules: Rules) -> Decimal | str:
         return "has no usable percentage."
     if one.measure in PARTS:
         return (said / 100).quantize(TENTH)
-    if not -rules.most_fall <= said < 0:
-        return f"must be a fall of at most {rules.most_fall}% from the newest value."
+    if not -rules.most_fall <= said <= -rules.least_fall:
+        return f"must be a fall of {rules.least_fall}% to {rules.most_fall}% from the newest value."
     value = newest + abs(newest) * said / 100
     return value.quantize(CENT) if one.measure == "closing_price" else rounded(value)
 

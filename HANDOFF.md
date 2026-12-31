@@ -35,7 +35,7 @@ T013: a company's page says how many years of profit its price is, today and at 
 
 ## Next
 
-Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012 is merged, T013 waits in PR 19 for its separate reader, T014 is next. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
+Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012 and T013 are merged, T014 is next. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
 
 ## Waiting on the owner
 

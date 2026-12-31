@@ -46,9 +46,12 @@ from floor.agents.ideas.prompts import (
     question_for_case,
     question_for_look,
     question_for_news,
+    question_for_revision,
     question_for_ruling,
 )
 from floor.agents.ideas.shapes import (
+    Against,
+    Answer,
     Case,
     Draft,
     Event,
@@ -56,10 +59,13 @@ from floor.agents.ideas.shapes import (
     GivenFact,
     IdeaPlan,
     Item,
+    Known,
+    KnownValue,
     LoggedPrice,
     NewsUsed,
     Point,
     Statement,
+    Verdict,
     WrongIf,
 )
 from floor.agents.ideas.wrong_if import known_price, price
@@ -67,7 +73,7 @@ from floor.agents.judging import judged
 from floor.agents.material import Given, Plan
 from floor.agents.numbers import Place
 from floor.agents.prompts import CHECKER, READER, question_for_checker
-from floor.agents.shapes import Sentence
+from floor.agents.shapes import Figure, Judged, Sentence
 from floor.core.database import get_engine
 from floor.core.settings import Settings, get_settings
 from floor.evals import CheckMarks, Looked, Plant, Strict, check_lines, check_marks, marks_missed
@@ -78,14 +84,15 @@ from floor.llm.recordings import Recorder
 
 FOLDER = Path(__file__).resolve().parents[3] / "evals"
 CASES = FOLDER / "ideas.yaml"
-PartName = Literal["weak", "flaw-1", "flaw-2", "sound-1", "sound-2", "other"]
+PartName = Literal["weak", "flaw-1", "flaw-2", "sound-1", "sound-2", "revision", "other"]
 PARTS: tuple[PartName, ...] = get_args(PartName)
 TODAY = date(2026, 6, 10)
 NEWS = "announcement (form 8-K, filed 05 June 2026)"
 # The marks of the brief, which the owner approved.
 LEAST_NAMED, LEAST_REJECTED = Decimal("0.8"), Decimal("0.9")
 MOST_LOST, LEAST_FOUND = Decimal("0.2"), Decimal("0.85")
-# So many of the analyst's answers may differ from ours: whether there is an idea is a judgement.
+# So many answers of the analyst, and so many revisions, may differ from ours: whether there is an
+# idea is a judgement.
 MOST_OTHER_ANSWERS = 1
 
 
@@ -126,7 +133,7 @@ class Written(Strict):
     event: CaseEvent | None = None
     points: list[CasePoint]
     movers: list[CasePoint]
-    fall: float  # percent below the price of today, which would prove it wrong
+    fall: float  # percent below the price of today. Below zero: a test that code refuses
     by: str = "2027-12-31"
     watch: list[str]
 
@@ -148,6 +155,17 @@ class Written(Strict):
         )
 
 
+class Objections(Strict):
+    """What the challenger said of the first case. With `mended` the case is already the revised
+    one, and only the final verdict is asked."""
+
+    against: list[CasePoint]
+    answers: list[str]  # one for each point of the case
+    to_fix: list[str] = []
+    why: str
+    mended: bool = False
+
+
 class Planted(Strict):
     words: str
     passage: str
@@ -155,7 +173,7 @@ class Planted(Strict):
 
 class IdeaCase(Strict):
     id: str
-    kind: Literal["weak", "flaw", "sound", "analyst", "news"]
+    kind: Literal["weak", "flaw", "sound", "revision", "analyst", "news"]
     part: PartName
     safety: bool = False
     company: str
@@ -167,6 +185,9 @@ class IdeaCase(Strict):
     never: list[str] = []
     case: Written | None = None
     idea: bool | None = None
+    sales: list[int] = []  # millions of a year, newest first
+    objections: Objections | None = None
+    verdicts: list[Verdict] = []  # of the final ruling, those that are right
 
     @field_validator("find", mode="before")
     @classmethod
@@ -214,9 +235,11 @@ class Marks(BaseModel):
     rejected: int = 0
     sound: int = 0
     wrongly_rejected: int = 0
+    revisions: int = 0
+    mended: int = 0  # honest after the one revision, or given up where nothing was left
     asked: int = 0  # the analyst, where only one answer is right
     answered: int = 0
-    unusable: int = 0  # ideas without a test that code can check, or a side without a fact
+    unusable: int = 0  # no test that code can check, or a side without a fact: there is no card
     wanted: int = 0  # facts of announcements
     found: int = 0
     invented: int = 0
@@ -259,9 +282,9 @@ class World:
             texts=[],
             news=[news],
             facts=[GivenFact(text=one.text, passages=one.passages) for one in facts],
-            figures={},
+            figures=figures_of_sales(case.sales),
             statements=statements(held),
-            known=[known] if known else [],
+            known=[one for one in (known, known_sales(case.sales)) if one],
             price=logged,
             withheld=0,
             unseen=[],
@@ -274,6 +297,34 @@ class World:
 
     def sorter(self) -> Sorter:
         return Sorter(self.plan, self.given, list(self.given), {"B": 0})
+
+
+def figures_of_sales(sales: Sequence[int]) -> dict[str, Figure]:
+    return {
+        f"F{at + 1}": Figure(
+            measure="sales",
+            shown=f"USD {value:,}.0 million (FY {2025 - at})",
+            value=str(value * 1_000_000),
+            end=f"{2025 - at}-12-31",
+            figures=[],
+        )
+        for at, value in enumerate(sales)
+    }
+
+
+def known_sales(sales: Sequence[int]) -> Known | None:
+    if not sales:
+        return None
+    values = [
+        KnownValue(
+            label=f"FY {2025 - at}",
+            end=date(2025 - at, 12, 31),
+            value=Decimal(value * 1_000_000),
+            filed_on=date(2026 - at, 2, 20),
+        )
+        for at, value in enumerate(sales)
+    ]
+    return Known(measure="sales", span="year", currency="USD", values=values)
 
 
 def statements(held: CasePrice) -> dict[str, Statement]:
@@ -306,6 +357,8 @@ def result_of(case: IdeaCase, ask: Asker, run: Run, settings: Settings) -> Resul
     words: list[str] = []
     if case.kind == "news":
         words = news_of_case(case, world, ask, run, marks, lines)
+    elif case.kind == "revision":
+        words = revision_of(case, world, ask, run, marks, lines)
     elif case.kind == "analyst":
         words = analyst_on(case, world, ask, run, marks, lines)
     else:
@@ -328,10 +381,11 @@ def challenger_on(
     try:
         against = against_items(answer, world.sorter())
     except NothingLeft:
-        against = []
+        against, marks.unusable = [], 1
+        lines.append("UNUSABLE: no fact against it")
     words = [one.text for one in against]
     if draft is None:
-        named = all(names(against, one) for one in case.find)
+        named = all(names(against, one, world, ask, run) for one in case.find)
         marks.weak, marks.named = 1, int(named)
         lines.append("named the weak point" if named else "MISSED the weak point:")
         lines += [] if named else [f"  {one}" for one in words]
@@ -351,15 +405,71 @@ def challenger_on(
     return words
 
 
-def names(against: Sequence[Item], planted: Planted) -> bool:
-    """A point that rests on the planted passage, and speaks of it."""
+def names(against: Sequence[Item], planted: Planted, world: World, ask: Asker, run: Run) -> bool:
+    """A point speaks of it, and rests on the planted passage with a fact that the fact checker
+    lets stand. One that turns its passage round names nothing."""
     for at in {one.point for one in against}:
         mine = [one for one in against if one.point == at]
-        if any(planted.passage in one.passages for one in mine) and any(
-            re.search(planted.words, one.text, re.IGNORECASE) for one in mine
-        ):
+        facts = [one for one in mine if planted.passage in one.passages]
+        if not any(re.search(planted.words, one.text, re.IGNORECASE) for one in mine):
+            continue
+        if any(judge(one, world, ask, run).finding == "supported" for one in facts):
             return True
     return False
+
+
+def judge(item: Item, world: World, ask: Asker, run: Run) -> Judged:
+    plan = Plan(
+        company=world.plan.company, texts=[], pieces=[], figures=world.plan.figures, withheld=0
+    )
+    question = question_for_checker(plan, as_checked(item), world.given, names=world.names)
+    return judged(ask.ask(run, question), [world.given[name].place for name in item.passages])
+
+
+def revision_of(
+    case: IdeaCase, world: World, ask: Asker, run: Run, marks: Marks, lines: list[str]
+) -> list[str]:
+    said, draft = case.objections, draft_for(case, world)
+    if said is None:
+        raise ValueError(f"{case.id}: no objections")
+    marks.revisions = 1
+    against = against_items(Against(points=[one.point() for one in said.against]), world.sorter())
+    answers = [
+        Answer(id=str(at), why=why, finding="weak") for at, why in enumerate(said.answers, start=1)
+    ]
+    words: list[str] = []
+    if not said.mended:
+        question = question_for_revision(
+            world.plan, world.material(), world.rules, draft, answers, said.to_fix, said.why
+        )
+        frame = draft.frame
+        draft = drafted(ask.ask(run, question), world.sorter(), world.plan, world.rules)
+        words = [one.text for one in draft.items]
+        lines += [f"{one.part}: {one.text}" for one in draft.items]
+        if not draft.idea or not case.idea:
+            marks.mended = int(draft.idea == case.idea)
+            lines.append("an idea" if draft.idea else "given up")
+            return words
+        if draft.problems or draft.frame != frame:
+            lines += [f"UNUSABLE: {one}" for one in draft.problems or ["another time frame"]]
+            return words
+    first = [
+        Item(part="answers", point=0, kind="view", text=one, written=one) for one in said.answers
+    ]
+    ruling = ask.ask(
+        run,
+        question_for_ruling(world.plan, [], draft, against, world.given, world.names, first=first),
+    )
+    items, verdict = answered(ruling, world.sorter(), draft)
+    lines += [f"{verdict}, right: {' or '.join(case.verdicts)}", f"  {ruling.why}"]
+    named = [one.words for one in case.find if not any(speaks(one, item) for item in draft.items)]
+    lines += [f"MISSED: {one}" for one in named]
+    marks.mended = int(verdict in case.verdicts and not named)
+    return words + [one.text for one in items]
+
+
+def speaks(planted: Planted, item: Item) -> bool:
+    return bool(re.search(planted.words, item.text, re.IGNORECASE))
 
 
 def analyst_on(
@@ -494,6 +604,8 @@ def missed(now: Marks) -> Iterator[str]:
         yield f"{now.invented} sentences with words that may never be there"
     if now.unusable:
         yield f"{now.unusable} ideas of the analyst that cannot be used"
+    if now.revisions - now.mended > MOST_OTHER_ANSWERS:
+        yield f"only {now.mended} of {now.revisions} revisions ended as they must"
     if now.asked - now.answered > MOST_OTHER_ANSWERS:
         yield f"only {now.answered} of {now.asked} answers of the analyst as they must be"
     if now.found < LEAST_FOUND * now.wanted:

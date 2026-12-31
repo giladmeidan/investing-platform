@@ -256,10 +256,20 @@ function Verdict({ card }: { card: IdeaCard }) {
         <Outcome outcome={idea.outcome} />{" "}
         <span className="text-dim">{MEANS[idea.outcome]}</span>
       </p>
-      {card.why && (
+      {idea.outcome !== "none" && (
         <p className="mt-2 max-w-[72ch] leading-relaxed">
           <span className="text-dim">The challenger: </span>
-          <bdi>{card.why}</bdi>
+          {card.why ? (
+            <bdi>{card.why}</bdi>
+          ) : (
+            <span className="text-dim">its reason did not pass the checks.</span>
+          )}
+        </p>
+      )}
+      {card.lost_a_point && (
+        <p className="mt-2 max-w-[72ch] text-sm text-accent">
+          A point of the case had no fact left after the check. The challenger had judged
+          the case with it.
         </p>
       )}
     </div>
@@ -367,7 +377,7 @@ function Answer({ point }: { point: IdeaPoint }) {
           <bdi>{point.answer}</bdi>
         </>
       ) : (
-        "gave no answer on this point."
+        "no answer on this point that passed the checks."
       )}
     </p>
   );
@@ -380,7 +390,10 @@ function WrongIf({ card }: { card: IdeaCard }) {
       about="The levels are the floor's own judgement. They stand in no report."
     >
       <div className="space-y-4 text-sm">
-        <div>
+        {card.tests.length === 0 && (
+          <p className="text-dim">The analyst gave no level that the app can check.</p>
+        )}
+        <div hidden={card.tests.length === 0}>
           <h3 className="mb-1 text-dim">One of these happens, which the app can check</h3>
           <ul className="max-w-[72ch] list-disc space-y-1 pl-4">
             {card.tests.map((test) => (

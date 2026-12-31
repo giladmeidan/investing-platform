@@ -130,6 +130,7 @@ class Settings(BaseSettings):
     # A "wrong if" has so many days at least, and lies at most so many percent below the newest
     # value, and at most so many widths of the company's own past below that past.
     idea_test_least_days: int = Field(default=7, gt=0)
+    idea_test_least_fall: int = Field(default=2, gt=0)
     idea_test_most_fall: int = Field(default=50, gt=0, le=100)
     idea_test_reach: Decimal = Field(default=Decimal("0.5"), ge=0)
     idea_price_past_days: int = Field(default=1826, gt=0)

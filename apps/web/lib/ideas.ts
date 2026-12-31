@@ -21,7 +21,7 @@ export const OUTCOME: Record<IdeaRow["outcome"], string> = {
 /** What the outcome means, for someone who sees a card for the first time. */
 export const MEANS: Record<IdeaRow["outcome"], string> = {
   stands: "The challenger tried to break it and let it stand.",
-  doubts: "The challenger still has serious doubts, so it is shown with them.",
+  doubts: "Serious doubts stay open, so it is shown with them.",
   rejected: "The challenger found a flaw that breaks it. It is kept as a record.",
   none: "The analyst looked and found no honest reason to buy now.",
 };

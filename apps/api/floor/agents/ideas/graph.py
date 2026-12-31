@@ -23,6 +23,7 @@ from sqlalchemy.orm import Session
 from floor.agents.checks import problem_with
 from floor.agents.graph import MOST_STEPS, NO_USE
 from floor.agents.ideas.checking import (
+    NothingLeft,
     Sorter,
     against_items,
     all_looked,
@@ -32,6 +33,7 @@ from floor.agents.ideas.checking import (
     drafted,
     facts_to_judge,
     looked_at,
+    lost_points,
     must_stand,
     views_to_judge,
 )
@@ -93,6 +95,7 @@ class State(TypedDict, total=False):
     against: dict[str, Any]  # the challenger's items, and how many sentences were left out
     ruling: dict[str, Any]  # on the first case
     ruling_items: list[dict[str, Any]]
+    words_lost: int  # sentences of the last ruling that code left out
     verdict: Verdict
     revised: bool
     items: list[dict[str, Any]]  # of the whole card
@@ -101,7 +104,12 @@ class State(TypedDict, total=False):
 
 
 class NoTest(Exception):
-    """After the revision the idea still lacks a test that code can check, or its dated event."""
+    """After the revision the idea still lacks a test that code can check, or its dated event, or
+    it has another time frame than the one that the challenger wrote for."""
+
+
+class RejectedAndEmpty(Exception):
+    """The challenger rejected it, and a side has no fact left. No card, and the company rests."""
 
 
 class Floor:
@@ -172,10 +180,15 @@ class Floor:
         }
 
     def rule(self, state: State) -> State:
-        ruling, items, verdict = self._ruled(state, first=())
+        ruling, items, verdict, lost = self._ruled(state, first=())
         self._say("a verdict", verdict=verdict)
         self._note("revising" if needs_revision(draft_in(state), verdict) else "checking")
-        return {"ruling": ruling.model_dump(), "ruling_items": items, "verdict": verdict}
+        return {
+            "ruling": ruling.model_dump(),
+            "ruling_items": items,
+            "words_lost": lost,
+            "verdict": verdict,
+        }
 
     def revise(self, state: State) -> State:
         """The one revision."""
@@ -193,7 +206,7 @@ class Floor:
             ),
         )
         draft = drafted(case, self._sorter(state), plan, self._rules)
-        if draft.problems:
+        if draft.problems or (draft.idea and draft.frame != draft_in(state).frame):
             raise NoTest
         self._note("judging" if draft.idea else "checking")
         return {"draft": draft.model_dump(mode="json"), "revised": True}
@@ -201,14 +214,14 @@ class Floor:
     def rule_again(self, state: State) -> State:
         """The final verdict, on the revised case."""
         first = [Item.model_validate(one) for one in state["ruling_items"]]
-        _, items, verdict = self._ruled(state, first)
+        _, items, verdict, lost = self._ruled(state, first)
         self._say("the final verdict", verdict=verdict)
         self._note("checking")
-        return {"ruling_items": items, "verdict": verdict}
+        return {"ruling_items": items, "words_lost": lost, "verdict": verdict}
 
     def _ruled(
         self, state: State, first: Sequence[Item]
-    ) -> tuple[Ruling, list[dict[str, Any]], Verdict]:
+    ) -> tuple[Ruling, list[dict[str, Any]], Verdict, int]:
         plan, draft, held = plan_in(state), draft_in(state), self._passages(state)
         ruling = self._asker.ask(
             self._run,
@@ -217,8 +230,9 @@ class Floor:
                 first=first,
             ),
         )
-        items, verdict = answered(ruling, self._sorter(state), draft)
-        return ruling, [one.model_dump() for one in items], verdict
+        sorter = self._sorter(state)
+        items, verdict = answered(ruling, sorter, draft)
+        return ruling, [one.model_dump() for one in items], verdict, sorter.left_out
 
     def gather(self, state: State) -> State:
         """All sentences of the card, for the fact checker."""
@@ -271,7 +285,12 @@ class Floor:
         # It fails when an answer of the fact checker is missing.
         looked = all_looked(items, looked_in(state, "facts"), looked_in(state, "views"))
         if draft.idea:
-            must_stand(items, looked, draft.frame)
+            try:
+                must_stand(items, looked, draft.frame)
+            except NothingLeft:
+                if state["verdict"] == "rejected":
+                    raise RejectedAndEmpty from None
+                raise
         stands = sum(one.finding == "supported" for one in looked.values())
         self._say("a card", idea=draft.idea, looked=len(looked), stands=stands)
         with Session(self._engine) as session, session.begin():
@@ -287,12 +306,12 @@ class Floor:
         self, state: State, items: Sequence[Item], looked: dict[int, Looked], draft: Draft
     ) -> Idea:
         plan = plan_in(state)
-        against = state["against"]["left_out"] if draft.idea else 0
+        against = state["against"]["left_out"] + state["words_lost"] if draft.idea else 0
         idea = Idea(
             company_id=self._company_id,
             run_id=self._run.id,
             made_at=datetime.now(UTC),
-            outcome=state["verdict"] if draft.idea else "none",
+            outcome=outcome_of(state, items, looked) if draft.idea else "none",
             frame=draft.frame if draft.idea else None,
             ends_on=last_day(draft.frame, plan.today, self._rules) if draft.idea else None,
             event_on=draft.event_on,
@@ -377,6 +396,12 @@ class Floor:
 
     def _say(self, message: str, **fields: Any) -> None:
         log.info(message, extra={"fields": {"run": self._run.id, **fields}})
+
+
+def outcome_of(state: State, items: Sequence[Item], looked: dict[int, Looked]) -> Verdict:
+    """The verdict came before the check of the facts. Code lowers it, and never lifts it."""
+    verdict = state["verdict"]
+    return "doubts" if verdict == "stands" and lost_points(items, looked) else verdict
 
 
 def no_use(error: AiError) -> Looked:

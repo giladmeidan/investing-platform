@@ -45,24 +45,35 @@ BANNED = re.compile(
     r"|\b(?:you|your|yours|yourself)\b"
     r"|\b(?:owners?|holders?|shareholders?|investors?|readers?)\b.{0,20}"
     r"\b(?:should|ought to|must|need to)\b"
-    r"|\b(?:a|rated|strong|clear) (?:buy|sell|hold)\b",
+    r"|\b(?:a|rated|strong|clear) (?:buy|sell|hold)\b|\bmust[- ](?:buy|own|have)\b"
+    r"|(?:^|[.:;,!] ?)(?:please |so |now |just )*(?:buy|sell|accumulate|avoid|short|rate)\b"
+    r"|\b(?:certainly|surely|undoubtedly|inevitably|without (?:a )?doubt)\b",
     re.IGNORECASE,
 )
+# The challenger counts points and speaks of halves, and that is no figure.
+COUNTED = re.compile(
+    r"\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half)\b", re.IGNORECASE
+)
+JUDGED: tuple[Part, ...] = ("answers", "verdict")
 
 
 class NothingLeft(Exception):
     """A side of the idea, or what a short one waits for, has no fact left. So there is no card."""
 
 
-def view_problem(text: str) -> ItemFinding | None:
+def view_problem(text: str, part: Part = "case") -> ItemFinding | None:
     """What code has against a view. None: the fact checker gets it."""
     if not text or not text.isprintable() or len(text) > MOST_CHARACTERS:
         return "odd_text"
     if re.search(r"[{}<>\[\]]", text):
         return "odd_text"
-    if DIGITS.search(text) or WORD.search(text) or FRACTION.search(text):
+    counted = COUNTED.sub("", text) if part in JUDGED else text
+    if DIGITS.search(text) or WORD.search(counted) or FRACTION.search(counted):
         return "number"
     return "banned" if BANNED.search(text) else None
+
+
+MOST_TESTS = 3
 
 
 class Sorter:
@@ -116,7 +127,7 @@ class Sorter:
         return self._given[name].place.text
 
     def view(self, part: Part, point: int, text: str) -> Item | None:
-        if view_problem(text):
+        if view_problem(text, part):
             self.left_out += bool(text)
             return None
         return Item(part=part, point=point, kind="view", text=text, written=text)
@@ -153,17 +164,6 @@ def drafted(case: Case, sorter: Sorter, plan: IdeaPlan, rules: Rules) -> Draft:
         raise NothingLeft
     movers = sorter.points("movers", case.movers, first=points[-1].point + 1)
     title = sorter.view("title", 0, case.title)
-    tests: list[MadeTest] = []
-    for test in case.tests:
-        result = made(test, plan.known, case.frame, plan.today, rules)
-        if isinstance(result, str):
-            problems.append(result)
-        elif result not in tests:
-            tests.append(result)
-    if tests:
-        problems = []  # one that code can check is enough
-    elif not problems:
-        problems = ["There is no test that code can check."]
     event: Item | None = None
     event_on = None
     if case.frame == "short":
@@ -176,6 +176,19 @@ def drafted(case: Case, sorter: Sorter, plan: IdeaPlan, rules: Rules) -> Draft:
             event = None
         else:
             event_on = day_of(case.event.on)
+    tests: list[MadeTest] = []
+    refused: list[str] = []
+    for test in case.tests:
+        result = made(test, plan.known, case.frame, plan.today, rules, event_on)
+        if isinstance(result, str):
+            refused.append(result)
+        elif result not in tests:
+            tests.append(result)
+    if tests:  # one that code can check is enough
+        sorter.left_out += len(refused) + len(tests[MOST_TESTS:])
+        tests = tests[:MOST_TESTS]
+    else:
+        problems += refused or ["There is no test that code can check."]
     watch = [new for at, one in enumerate(case.watch, 1) if (new := sorter.view("watch", at, one))]
     return Draft(
         idea=True,
@@ -197,16 +210,21 @@ def event_problem(
         return "The event does not stand in a passage in this form."
     if on is None or not plan.today < on <= end:
         return f"The event has no day after today and up to {end}, such as {end.isoformat()}."
+    # The fact checker compares the sentence with the passage, so the day must stand in both.
+    if not names_day(item.text, on):
+        return f"The sentence of the event does not name its day, {on}."
     if not any(names_day(sorter.text_of(name), on) for name in item.passages):
         return f"No passage of the event names the day {on}."
     return None
 
 
 def names_day(text: str, on: date) -> bool:
-    if (f"{on:%b}", str(on.day)) not in dates_in(text):
-        return False
-    years = set(years_alone(text))
-    return not years or str(on.year) in years
+    """In one sentence, which names no other year alone."""
+    for one in re.split(r"(?<=[.!?])\s+(?=[A-Z])", text):
+        years = set(years_alone(one))
+        if (f"{on:%b}", str(on.day)) in dates_in(one) and (not years or str(on.year) in years):
+            return True
+    return False
 
 
 def answered(ruling: Ruling, sorter: Sorter, draft: Draft) -> tuple[list[Item], Verdict]:
@@ -281,7 +299,9 @@ def as_checked(item: Item) -> Checked:
 
 def looked_at(look: Look) -> Looked:
     why = "".join(one for one in look.why if one.isprintable())[:MOST_WHY]
-    if look.only_a_view:
+    if look.order_or_promise:
+        return Looked(finding="advice", why=why)
+    if look.only_a_view and not any(one.strip() for one in look.added):
         return Looked(finding="supported")
     return Looked(finding="adds", why=why)
 
@@ -299,9 +319,22 @@ def all_looked(
 
 
 def must_stand(items: Sequence[Item], looked: Mapping[int, Looked], frame: str) -> None:
-    """Both sides need a fact, and a short idea its event."""
-    parts = {one.part for at, one in enumerate(items) if one.kind != "view" and stood(at, looked)}
+    """Both sides need a fact with a source, not only our sentence on the price, and a short idea
+    its event."""
+    parts = {one.part for at, one in enumerate(items) if one.kind == "fact" and stood(at, looked)}
     if not {"case", "against"} <= parts:
         raise NothingLeft
     if frame == "short" and any(one.part == "event" for one in items) and "event" not in parts:
         raise NothingLeft
+
+
+def lost_points(items: Sequence[Item], looked: Mapping[int, Looked]) -> bool:
+    """Whether a point of the case has no fact left. The challenger judged it with its facts, so
+    an idea that lost one does not simply stand."""
+    points = {one.point for one in items if one.part == "case"}
+    left = {
+        one.point
+        for at, one in enumerate(items)
+        if one.part == "case" and one.kind != "view" and stood(at, looked)
+    }
+    return points != left

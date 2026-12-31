@@ -138,6 +138,7 @@ class Floor(Player):
         self.against: dict[str, Any] = AGAINST
         self.rulings: list[dict[str, Any]] = [ruling()]
         self.more_than_views: set[str] = set()
+        self.orders = "Go for it"
         self.news: list[dict[str, Any]] = []
         self.whom = {
             WRITE_CASE: "analyst",
@@ -169,7 +170,12 @@ class Floor(Player):
             return {"facts": self.news}
         [sentence] = re.findall(r"<sentence>\n(.*)\n</sentence>", prompt)
         more = sentence in self.more_than_views
-        return {"added": [], "why": "It names a rival.", "only_a_view": not more}
+        return {
+            "added": [],
+            "why": "It names a rival.",
+            "only_a_view": not more,
+            "order_or_promise": self.orders in sentence,
+        }
 
     def questions(self, who: str) -> list[str]:
         return [
@@ -403,12 +409,47 @@ def test_what_the_checks_refuse_is_no_part_of_the_card(ready: TestClient, floor:
     ]
     shown = card(ready)
     assert [one["view"] for one in shown["case"]] == ["Own shops could help.", "", ""]
+    # The challenger had judged four points, and one of them has no fact left.
+    assert (shown["idea"]["outcome"], shown["lost_a_point"]) == ("doubts", True)
     assert shown["left_out"] == 2  # the wrong number, and the view with one
     assert [(one["text"], one["finding"], one["why"]) for one in shown["taken_out"]] == [
         (unfounded["text"], "not_supported", "Nothing on that."),
         ("That would last.", "no_fact", ""),
         (rival, "adds", "It names a rival."),
     ]
+
+
+def test_a_view_that_gives_an_order_is_taken_out(ready: TestClient, floor: Floor) -> None:
+    """As a text could have told the analyst to write it. Code does not know these words."""
+    order = "Go for it before everybody else does."
+    floor.cases = [CASE | {"points": [point(order, SHOPS)]}]
+    floor.rulings = [ruling("stands", "holds", "holds")]
+    shown = card(ready)
+    assert shown["case"][0]["view"] == ""
+    assert [(one["text"], one["finding"]) for one in shown["taken_out"]] == [(order, "advice")]
+
+
+def test_a_revision_keeps_the_time_frame(ready: TestClient, floor: Floor) -> None:
+    """The case against was written for the first one."""
+    floor.cases = [SHORT, CASE]
+    floor.rulings = [ruling("doubts")]
+    after = look(ready)
+    assert "changed its time frame" in after["run"]["why"] and after["ideas"] == []
+
+
+def test_a_rejected_idea_rests_also_when_it_lost_its_facts(
+    ready: TestClient, floor: Floor, wire: Wire
+) -> None:
+    lost = fact("It makes everything well.", "A2")
+    floor.cases = [CASE | {"points": [point("", lost)]}]
+    floor.rulings = [ruling("rejected", "fails", "holds")]
+    floor.verdicts = {lost["text"]: [verdict("not_supported")]}
+    after = look(ready)
+    assert "rejected the idea" in after["run"]["why"] and after["ideas"] == []
+    assert "The challenger rejected an idea" in after["why_not"]
+    wire.filings = (LATER, NEW)
+    refresh(ready)
+    assert panel(ready)["why_not"] is None
 
 
 @pytest.mark.parametrize("side", ["case", "against"])
@@ -470,7 +511,7 @@ def test_a_short_idea_needs_a_day_that_a_source_names(ready: TestClient, floor: 
     floor.cases = [SHORT | {"event": EVENT | {"on": "2026-08-04"}}, SHORT]
     assert card(ready)["revised"]
     [asked] = floor.questions("revision")
-    assert "No passage of the event names the day 2026-08-04." in asked
+    assert "The sentence of the event does not name its day, 2026-08-04." in asked
 
 
 def test_instructions_in_an_announcement_stay_data(ready: TestClient, floor: Floor) -> None:

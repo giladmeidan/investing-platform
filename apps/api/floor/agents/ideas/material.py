@@ -83,6 +83,7 @@ def rules_of(settings: Settings) -> Rules:
         short_days=settings.idea_short_days,
         long_days=settings.idea_long_days,
         least_days=settings.idea_test_least_days,
+        least_fall=settings.idea_test_least_fall,
         most_fall=settings.idea_test_most_fall,
         reach=settings.idea_test_reach,
         report_days=settings.idea_report_days,
@@ -341,10 +342,16 @@ def statements_of(
     found = {"P1": Statement(text=f"One share cost {shown} at the close of {day(logged.day)}.")}
     if page.last and page.last.year_change.value is not None and page.last.year_change.since:
         change = page.last.year_change.value
-        way = "more than" if change > 0 else "less than" if change < 0 else "as at"
-        by = f"{percent(abs(change))} " if change else "as much "
+        way = (
+            f"{percent(abs(change))} {'more' if change > 0 else 'less'} than at"
+            if change
+            else "the same as at"
+        )
         since = page.last.year_change.since
-        found["P2"] = Statement(text=f"That is {by}{way} the close of {day(since)}.")
+        found["P2"] = Statement(
+            text=f"At the close of {day(logged.day)} one share cost {way} the close of "
+            f"{day(since)}."
+        )
     now = valuation.today
     if now and now.years is not None and now.profit:
         ids = figure_ids(session, company, now.label)

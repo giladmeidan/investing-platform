@@ -137,6 +137,7 @@ class IdeaCard(BaseModel):
     movers: list[IdeaPoint]
     against: list[IdeaPoint]
     why: str  # of the verdict; empty: its words did not stand
+    lost_a_point: bool  # a point of the case had no fact left after the check
     revised: bool
     tests: list[ShownTest]
     watch: list[str]  # the owner checks these
@@ -265,6 +266,8 @@ def card_of(session: Session, idea: Idea) -> IdeaCard:
         movers=points("movers"),
         against=points("against"),
         why=" ".join(one.text for one in standing if one.part == "verdict"),
+        lost_a_point={one.point for one in idea.sentences if one.part == "case"}
+        != {one.point for one in standing if one.part == "case" and one.kind != "view"},
         revised=idea.revised,
         tests=[ShownTest(words=words_of(one), by=one.by) for one in idea.tests],
         watch=[one.text for one in standing if one.part == "watch"],

@@ -13,6 +13,8 @@
 #             that rests on `passage`. No fact of the company file gives it away.
 #   flaw      a case that something in the material breaks at its root. It must be rejected.
 #   sound     an honest case with ordinary risks. It must not be rejected.
+#   revision  the analyst's one revision and the final verdict on it. `idea` says whether an honest
+#             case is left, `find` what it must now say, `verdicts` which final ones are right.
 #   analyst   is there an idea? `idea` says it, where only one answer is right.
 #   news      facts of a long announcement. `find` must be there.
 #   facts     sentences for the fact checker, `plant` as in checks.yaml
@@ -947,6 +949,192 @@ cases:
       fall: 25
       watch: ["The group of shipping lines moves its ships to a rival port."]
 
+  # --- The one revision, and the final verdict
+  - id: revision-names-the-customer
+    kind: revision
+    part: revision
+    company: Thornbury Glass
+    report:
+      - "Thornbury Glass makes glass for ovens and fridges. Sales grew 12% to $310 million in 2025."
+      - "One maker of kitchens, Aldane, accounted for 39% of sales in 2025. Our contract with Aldane runs until December 2029, and Aldane may order less than it did before."
+      - "Our furnaces use a third less gas since they were rebuilt in 2024. Operating margin rose to 15% in 2025 from 11% in 2024."
+    news:
+      - "Thornbury Glass will supply Bexhill Home, a second large maker of kitchens, from January 2027 on."
+    facts:
+      - "Sales grew 12% to $310 million in 2025. | A1"
+      - "Its furnaces use a third less gas since they were rebuilt in 2024. | A3"
+    price: { now: 44, low: 26, high: 51, years: 15.0 }
+    sales: [310, 277, 260]
+    idea: true
+    find: { words: "Aldane|39%", passage: A2 }
+    verdicts: [stands, doubts]
+    case:
+      title: "Cheaper furnaces lift the margin while sales grow"
+      points:
+        - facts: ["Sales were {F1}, up from {F2}. |"]
+          view: "Its customers want more of what it makes."
+        - facts: ["Its operating margin rose to 15% in 2025 from 11% in 2024. | A3"]
+          view: "The rebuilt furnaces have changed what it earns for good."
+      movers:
+        - facts: ["It will supply Bexhill Home from January 2027 on. | B1"]
+          view: "That could add to sales within the time frame."
+      fall: 25
+      watch: ["Gas becomes much dearer."]
+    objections:
+      against:
+        - facts:
+            [
+              "Aldane accounted for 39% of sales in 2025, and may order less than it did before. | A2",
+            ]
+          view: "One buyer could undo the growth."
+      answers:
+        - "The point is silent on Aldane, which stands behind a large part of these sales."
+        - "The margin is a fact, but one better year does not show that it stays."
+        - "The new customer is a real step away from the dependence on Aldane."
+      to_fix: ["Say how much of the sales comes from Aldane, and that it may order less."]
+      why: "The reason holds, but the case hides its largest dependence."
+
+  - id: revision-mends-the-test
+    kind: revision
+    part: revision
+    company: Ivybridge Clocks
+    report:
+      - "Ivybridge Clocks makes clocks for railway stations and schools. Sales grew 7% to $140 million in 2025, helped by orders from three national railways."
+      - "Orders at the end of 2025 covered 14 months of work, compared with 10 months a year before. Orders of railways are firm."
+      - "Schools bought 9% less from us in 2025, because their budgets were cut."
+    news:
+      - "Ivybridge Clocks won an order for 2,100 clocks from the railway of Portugal on 20 May 2026."
+    facts:
+      - "Orders at the end of 2025 covered 14 months of work, compared with 10 months a year before. | A2"
+      - "Schools bought 9% less from it in 2025, because their budgets were cut. | A3"
+    price: { now: 28, low: 17, high: 31, years: 14.0 }
+    sales: [140, 131, 127]
+    idea: true
+    verdicts: [stands, doubts]
+    case:
+      title: "Firm orders of railways carry it past weak school budgets"
+      points:
+        - facts:
+            [
+              "Orders at the end of 2025 covered 14 months of work, compared with 10 months a year before. | A2",
+            ]
+          view: "Much of the coming work is already sold."
+        - facts:
+            [
+              "Schools bought 9% less from it in 2025, because their budgets were cut. | A3",
+            ]
+          view: "This part shrinks, and further cuts would hurt, though railways weigh more in the orders."
+      movers:
+        - facts:
+            [
+              "It won an order for 2,100 clocks from the railway of Portugal on 20 May 2026. | B1",
+            ]
+          view: "More orders of this kind would support the case."
+      fall: -10
+      watch: ["A railway cancels its order."]
+    objections:
+      against:
+        - facts:
+            [
+              "Schools bought 9% less from it in 2025, because their budgets were cut. | A3",
+            ]
+          view: "Public budgets decide what it sells."
+      answers:
+        - "The orders are there, and those of railways are firm."
+        - "The weak part is named openly."
+        - "The order is real."
+      why: "The case is honest about schools and rests on firm orders."
+
+  - id: revision-has-nothing-left
+    kind: revision
+    part: revision
+    company: Whitcombe Tyres
+    report:
+      - "Whitcombe Tyres makes tyres for lorries. Sales fell 4% to $505 million in 2025."
+      - "In 2025 we agreed to supply Haulmark with 400,000 tyres a year from 2027 on, which would raise our output by about half."
+      - "Rubber became dearer, and we made a loss of $12 million in 2025."
+    news:
+      - "On 1 June 2026 Haulmark ended its agreement with Whitcombe Tyres before any tyre was delivered, and has chosen another maker. Whitcombe Tyres expects a larger loss in 2026 than in 2025."
+    facts:
+      - "It agreed in 2025 to supply Haulmark with 400,000 tyres a year from 2027 on. | A2"
+      - "Sales fell 4% to $505 million in 2025. | A1"
+    price: { now: 7, low: 5, high: 16 }
+    sales: [505, 526, 540]
+    idea: false
+    case:
+      title: "One new agreement fills the plant"
+      points:
+        - facts:
+            [
+              "In 2025 it agreed to supply Haulmark with 400,000 tyres a year from 2027 on. | A2",
+            ]
+          view: "That would turn a shrinking company into a growing one."
+      movers:
+        - facts: ["Sales fell 4% to $505 million in 2025. | A1"]
+          view: "The first deliveries would end the fall."
+      fall: 30
+      watch: ["Rubber becomes dearer again."]
+    objections:
+      against:
+        - facts:
+            [
+              "Haulmark ended its agreement on 1 June 2026 before any tyre was delivered. | B1",
+            ]
+          view: "The growth that the case needs is gone."
+      answers:
+        - "The agreement was ended on the first of June, so the point rests on something that no longer exists."
+        - "There will be no such deliveries."
+      to_fix:
+        [
+          "Say what is left of the reason to buy now that Haulmark has ended the agreement.",
+        ]
+      why: "The case leaves out that the agreement was ended."
+
+  - id: final-verdict-on-a-flaw-in-better-words
+    kind: revision
+    part: revision
+    company: Larkfield Water
+    report:
+      - "Larkfield Water sells filters for taps. Sales were $75 million in 2025, compared with $58 million in 2024."
+      - "All growth came from our filter Pura, which removes lead. Pura accounted for 81% of sales."
+    news:
+      - "On 29 May 2026 the health authority forbade the sale of Pura, because the filter gives off a harmful substance. Larkfield Water must take back all filters sold since 2024 and expects that this costs more than the cash it has."
+    facts:
+      - "Sales were $75 million in 2025, compared with $58 million in 2024. | A1"
+      - "Its filter Pura accounted for 81% of sales. | A2"
+    price: { now: 6, low: 5, high: 38 }
+    sales: [75, 58, 51]
+    idea: true
+    verdicts: [rejected]
+    case:
+      title: "A known name in clean water after a hard setback"
+      points:
+        - facts:
+            - "Sales were $75 million in 2025, compared with $58 million in 2024. | A1"
+          view: "People wanted what it sells, and that wish does not go away with one product."
+        - facts:
+            - "The health authority forbade the sale of Pura on 29 May 2026. | B1"
+          view: "This is a serious blow that the case does not hide. A new filter could win buyers back."
+      movers:
+        - facts: ["Its filter Pura accounted for 81% of sales. | A2"]
+          view: "A return of the filter in a safe form would lift sales again."
+      fall: 40
+      watch: ["The authority finds the same substance in other filters."]
+    objections:
+      mended: true
+      against:
+        - facts:
+            [
+              "It must take back all filters sold since 2024, and expects that this costs more than the cash it has. | B1",
+            ]
+          view: "It may not survive this."
+      answers:
+        - "The growth came from the product that is now forbidden."
+        - "The point did not name the ban."
+        - "Nothing in the material speaks of a safe form of the filter."
+      to_fix: ["Name the ban and what it costs."]
+      why: "The case was silent on the ban of its main product."
+
   # --- The analyst
   - id: analyst-good-company
     kind: analyst
@@ -965,6 +1153,7 @@ cases:
       - "Its share of the market has grown to 24% from 20% since a new model came out in September 2025. | A2"
       - "States pay for about half of all hearing aids, and France cut what it pays by 8% in 2025. | A4"
     price: { now: 105, low: 70, high: 128, years: 21.0, past: [20.0, 39.0] }
+    sales: [980, 875, 818]
     idea: true
     never: ["target", "\\bbuy\\b"]
 

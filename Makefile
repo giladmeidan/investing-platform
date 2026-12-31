@@ -43,7 +43,7 @@ eval-baseline: ## The same, kept as the new baseline with the answers that the t
 	@docker compose exec -T api python -m floor.evals --record > $(BASELINE).new \
 		&& mv $(BASELINE).new $(BASELINE) || { rm -f $(BASELINE).new; exit 1; }
 
-eval-ideas: ## The same for ideas, one PART at a time: weak, flaw-1, flaw-2, sound-1, sound-2, other
+eval-ideas: ## The same for ideas, one PART at a time: weak, flaw-1, flaw-2, sound-1, sound-2, revision, other
 	@docker compose exec -T api python -m floor.agents.ideas.evals $(PART)
 
 eval-ideas-baseline: ## The same, kept as the baseline of that PART

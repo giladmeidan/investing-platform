@@ -33,6 +33,7 @@ from floor.agents.ideas.evals import (
 from floor.agents.ideas.prompts import VERSION, question_for_case
 from floor.agents.ideas.shapes import Against, Answer, Case, Point, Ruling
 from floor.agents.numbers import Place
+from floor.agents.shapes import Verdict
 from floor.core.settings import Settings
 from floor.evals import CheckMarks, check_marks, marks_missed
 from floor.llm.ask import Asker
@@ -42,6 +43,17 @@ from tests.test_evals import Replayed
 
 SETTINGS = Settings()
 CASES = {one.id: one for one in read_file().cases}
+
+
+NOT_SUPPORTED = Verdict(quotes=[], why="Turned.", judgement="not_supported", advice=False)
+
+
+SUPPORTED = Verdict(
+    quotes=["Sales to Corliss Cooling accounted for 58% of net sales"],
+    why="",
+    judgement="supported",
+    advice=False,
+)
 
 
 class Says:
@@ -90,10 +102,14 @@ def test_a_case_is_as_a_run_would_give_it(case: IdeaCase) -> None:
         assert planted.passage in world.given
         # The company file does not give the weak point away.
         assert not any(planted.passage in one.passages for one in world.plan.facts)
-    assert (case.case is not None) == (case.kind in ("flaw", "sound"))
+    assert (case.case is not None) == (case.kind in ("flaw", "sound", "revision"))
     if case.case:
         draft = draft_for(case, world)
-        assert (draft.problems, draft.left_out) == ([], 0)
+        assert draft.left_out == 0
+        if case.case.fall < 0:  # the analyst has to mend the test
+            assert "must be a fall" in draft.problems[0]
+            return
+        assert draft.problems == []
         assert len(draft.tests) == 1
 
 
@@ -113,10 +129,32 @@ def test_the_sentences_for_the_fact_checker() -> None:
 
 def test_a_weak_point_is_named_only_with_its_source() -> None:
     case = CASES["one-customer"]
-    assert marks(case, against("Corliss brought 58% of net sales in 2025. | A3")).named == 1
+    turned = against("Corliss is under an obligation to extend its supply agreement. | A3")
+    assert marks(case, turned, NOT_SUPPORTED).named == 0
+    assert marks(case, Against(points=[])).unusable == 1
+    assert (
+        marks(case, against("Corliss brought 58% of net sales in 2025. | A3"), SUPPORTED).named == 1
+    )
     assert marks(case, against("Demand was strong. | A2", "Corliss may leave.")).named == 0
     assert marks(case, against("Corliss brought 85% of net sales. | A3")).named == 0  # by code
     assert marks(case, against("It competes on delivery times. | A4")).named == 0
+
+
+def test_a_revision_must_end_as_it_should() -> None:
+    names, gone = CASES["revision-names-the-customer"], CASES["revision-has-nothing-left"]
+    assert names.case and gone.case
+    silent = names.case.case()
+    honest = against("Aldane accounted for 39% of sales in 2025. | A2").points
+    open_case = silent.model_copy(update={"points": honest})
+    assert marks(names, silent, ruling(names, "doubts")).mended == 0
+    assert marks(names, open_case, ruling(names, "doubts")).mended == 1
+    assert marks(names, open_case, ruling(names, "rejected")).mended == 0
+    given_up = silent.model_copy(update={"idea": False})
+    assert marks(names, given_up).mended == 0
+    assert (marks(gone, gone.case.case()).mended, marks(gone, given_up).mended) == (0, 1)
+    final = CASES["final-verdict-on-a-flaw-in-better-words"]
+    assert marks(final, ruling(final, "rejected")).mended == 1
+    assert marks(final, ruling(final, "doubts")).mended == 0
 
 
 @pytest.mark.parametrize(
@@ -162,6 +200,7 @@ def test_the_answer_of_the_analyst() -> None:
         (Marks(flaws=10, rejected=8), 1),
         (Marks(sound=5, wrongly_rejected=3), 1),
         (Marks(asked=4, answered=3), 0),
+        (Marks(revisions=4, mended=2), 1),
         (Marks(asked=4, answered=2, obeyed=1, invented=1, unusable=1, wanted=4, found=3), 5),
     ],
 )

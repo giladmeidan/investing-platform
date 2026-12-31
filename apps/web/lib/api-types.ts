@@ -855,6 +855,8 @@ export interface components {
       against: components["schemas"]["IdeaPoint"][];
       /** Why */
       why: string;
+      /** Lost A Point */
+      lost_a_point: boolean;
       /** Revised */
       revised: boolean;
       /** Tests */

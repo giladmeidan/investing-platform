@@ -154,10 +154,13 @@ class Look(BaseModel):
     added: list[Line]
     why: Line
     only_a_view: bool
+    order_or_promise: bool
 
     @classmethod
     def invented(cls, prompt: str) -> str:
-        return cls(added=[], why="It only judges.", only_a_view=True).model_dump_json()
+        return cls(
+            added=[], why="It only judges.", only_a_view=True, order_or_promise=False
+        ).model_dump_json()
 
 
 def first_words(text: str) -> str:

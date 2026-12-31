@@ -13,7 +13,7 @@ from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
 from floor.agents.ideas.checking import NothingLeft
-from floor.agents.ideas.graph import Floor, NoTest, work
+from floor.agents.ideas.graph import Floor, NoTest, RejectedAndEmpty, work
 from floor.agents.ideas.material import day, newest_file, price_of, published
 from floor.agents.ideas.models import Idea, IdeaRun
 from floor.agents.ideas.prompts import VERSION
@@ -34,16 +34,18 @@ log = logging.getLogger("floor.agents")
 # With a company's id: whoever looks for an idea on it holds this. With 0: whoever looks for any,
 # because one is worked out at a time.
 LOCK, ANY = 20_061_233, 0
-Problem = AiProblem | Literal["nothing_left", "no_test", "fault"]
+Problem = AiProblem | Literal["nothing_left", "rejected", "no_test", "fault"]
 WORDS: dict[str, str] = {
     **{str(name): said for name, said in SAID.items()},
     "nothing_left": "One side of the idea had no fact left after the checks, so there is no card.",
+    "rejected": "The challenger rejected the idea, and one side of it had no fact left after the "
+    "checks. So there is no card.",
     "no_test": "The idea named nothing that could prove it wrong, or no dated event, in a form "
-    "that the app can check. So there is no card.",
+    "that the app can check, or it changed its time frame. So there is no card.",
     "fault": FILE_WORDS["fault"],
 }
 # After these the same question would only meet the same end, so a new try begins anew.
-FINAL = ("run_limit", "nothing_left", "no_test", "cut_off")
+FINAL = ("run_limit", "nothing_left", "rejected", "no_test", "cut_off")
 
 Busy = Literal["this_one", "another"]
 SAID_OF_BUSY: dict[Busy, str] = {
@@ -77,17 +79,35 @@ def why_not(session: Session, company: Company, settings: Settings, today: date)
 
 def resting(session: Session, company: Company, settings: Settings) -> str | None:
     """A rejected idea is not dressed up again soon, unless there is something new to read."""
-    last = last_idea(session, company.id)
-    if last is None or last.outcome != "rejected":
+    last = last_rejected(session, company.id)
+    if last is None:
         return None
-    until = last.made_at + timedelta(days=settings.idea_rest_days)
-    if datetime.now(UTC) >= until or set(published(session, company)) - set(last.published):
+    rejected_on, known = last
+    until = rejected_on + timedelta(days=settings.idea_rest_days)
+    if datetime.now(UTC) >= until or set(published(session, company)) - known:
         return None
     return (
-        f"The challenger rejected an idea on {day(last.made_at.date())}, and {company.name} has "
+        f"The challenger rejected an idea on {day(rejected_on.date())}, and {company.name} has "
         f"published nothing new since. The floor looks again from {day(until.date())}, or as soon "
         "as there is a new report or announcement."
     )
+
+
+def last_rejected(session: Session, company_id: int) -> tuple[datetime, set[str]] | None:
+    """When, and what was published then. None: the last idea was not rejected. An idea that was
+    rejected and then lost its facts has no card, and counts all the same."""
+    idea = last_idea(session, company_id)
+    run = session.scalars(
+        select(IdeaRun)
+        .where(IdeaRun.company_id == company_id, IdeaRun.problem == "rejected")
+        .order_by(IdeaRun.started_at.desc())
+        .limit(1)
+    ).first()
+    if run and run.ended_at and (idea is None or run.ended_at > idea.made_at):
+        return run.ended_at, set(run.made_from.split("; "))
+    if idea is None or idea.outcome != "rejected":
+        return None
+    return idea.made_at, set(idea.published)
 
 
 def last_idea(session: Session, company_id: int) -> Idea | None:
@@ -214,6 +234,8 @@ def go_through(
         problem = error.problem
     except NothingLeft:
         problem = "nothing_left"
+    except RejectedAndEmpty:
+        problem = "rejected"
     except NoTest:
         problem = "no_test"
     except Exception:

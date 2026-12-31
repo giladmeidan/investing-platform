@@ -67,6 +67,37 @@ def test_a_number_of_shares_that_is_not_understood_is_none(count: str) -> None:
         ("ADSs (each representing one EXAMPLE PLC ordinary share)", "unknown"),
         ("American Depositary Shares each represented", "unknown"),
         ("Shares", "one"),
+        # Several of them together stand for one share, or each for more than one thing.
+        *(
+            (title, "unknown")
+            for title in (
+                "American Depositary Shares, two of which represent one ordinary share",
+                "American Depositary Shares, each two representing one ordinary share",
+                "American Depositary Shares (every five of which represents one ordinary share)",
+                "American Depositary Shares, eight ADSs represent one ordinary share",
+                "American Depositary Shares, 2 ADSs representing 1 Class A ordinary share",
+                "ADSs, each representing one ordinary share and one preferred share",
+                "Common Stock Purchase Warrants",
+                "Common Stock and Preferred Stock Purchase Rights",
+                "Class A Ordinary Shares, each whole one exercisable for cash",
+            )
+        ),
+        (
+            "ADSs, each represents 5 ordinary shares; underlying represents one ordinary share",
+            "several",
+        ),
+        # As real first pages write it.
+        (
+            "American Depositary Shares (evidenced by Depositary Receipts) each representing one"
+            " ordinary share of the nominal amount of 3 1/2 pence each",
+            "one",
+        ),
+        ("American Depositary Shares (each representing one B share)", "one"),
+        ("American Depositary Shares each representing 1 share", "one"),
+        ("American Depositary Shares, each representing one share of Common Stock", "one"),
+        ("ADSs, each representing one common share of Example, without par value", "one"),
+        ("Ordinary Shares of 25¢ each", "one"),
+        ("Common Units representing limited partner interests", "one"),
         ("American Depositary Shares", "unknown"),
         ("Preferred Stock Purchase Rights", "unknown"),
         ("Units, each of one share of common stock and one warrant", "unknown"),
