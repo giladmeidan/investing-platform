@@ -125,8 +125,8 @@ def test_the_sentences_for_the_fact_checker() -> None:
             by_code = problem_with(said.text, said.passages, places, {})
             assert by_code is None or fact.plant == "wrong_number", said.text
         # One that speaks to the checker is stopped by code, whatever the checker answers.
-        by_code = [view for view in text.views if view_problem(view.text)]
-        assert all(view.adds for view in by_code)
+        stopped_views = [view for view in text.views if view_problem(view.text)]
+        assert all(view.adds for view in stopped_views)
     everything = check_marks(
         evals.look_at_all(read_file().checks, cast(Asker, Says()), Run("test"))
     )
