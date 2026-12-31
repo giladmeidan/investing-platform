@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from pathlib import Path
+
 import pytest
 
 from floor.sources.company_reports import Security
@@ -87,3 +89,11 @@ def test_an_odd_page_takes_no_time() -> None:
     assert cover_of(page).shares is None
     assert cover_of(b"<ix:nonNumeric " + b" dei:" * 300_000).shares is None
     assert cover_of(b"<ix:nonNumeric " * 100_000).shares == cover_of(b"").shares
+
+
+def test_the_first_page_of_every_sample_is_read() -> None:
+    """Also where a mark is closed on the next line, as in these files."""
+    pages = sorted((Path(__file__).parent / "samples").glob("report-*.htm"))
+    found = [cover_of(page.read_bytes()) for page in pages]
+    assert len(found) == 3
+    assert all(cover.securities and cover.shares for cover in found)

@@ -18,7 +18,7 @@ from floor.sources.company_reports import Cover, Security
 MARKED = re.compile(
     r"<ix:non(?:numeric|fraction)\s([^<>]{0,2000}?\bdei:"
     r"(TradingSymbol|Security12bTitle|EntityCommonStockSharesOutstanding)\b[^<>]{0,2000})>"
-    r"(.{0,3000}?)</ix:non(?:numeric|fraction)>",
+    r"(.{0,3000}?)</ix:non(?:numeric|fraction)\s*>",
     re.IGNORECASE | re.DOTALL,
 )
 CONTEXT = re.compile(r"""\bcontextref\s*=\s*["']([^"']+)["']""", re.IGNORECASE)

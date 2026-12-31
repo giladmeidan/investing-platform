@@ -6,7 +6,7 @@ track: full
 depends: T012
 status: building
 branch: task/T013-price-against-profit
-pr:
+pr: 19
 done:
 waits:
 spend: 0
