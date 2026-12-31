@@ -36,7 +36,8 @@ market may have judged too low or not taken in yet. For example:
 - A fall of the price beyond its usual size while the business, as far as the facts say, goes on \
 as before or better.
 - A price that asks for fewer years of profit than at any of its last year ends, together with \
-sales or margins that do not fall.
+sales or margins that do not fall. Where profit has changed much since the year that it is \
+counted with, that number misleads.
 
 Not worth it:
 - What every company files in any year, and what is small beside its sales.

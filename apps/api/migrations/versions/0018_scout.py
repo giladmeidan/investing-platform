@@ -61,7 +61,7 @@ def upgrade() -> None:
         sa.Column("named", sa.ARRAY(sa.Text), nullable=False),
         words("why"),
         sa.CheckConstraint(
-            "state IN ('nothing_new', 'open_idea', 'not_now', 'passed_over', 'chosen')",
+            "state IN ('nothing_new', 'open_idea', 'not_now', 'limited', 'passed_over', 'chosen')",
             name="scout_companies_state",
         ),
         sa.CheckConstraint("(state = 'chosen') = (rank IS NOT NULL)", name="scout_companies_rank"),

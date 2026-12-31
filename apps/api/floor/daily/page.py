@@ -62,6 +62,8 @@ GOOD = {
     "scout_nobody": "something is new, but at no company that can be worked out now",
     "scout_nothing_large": "no results or other large announcement was read since the last look",
     "scout_used_up": "this week's ideas are chosen already",
+    "scout_week_over": "not done, because its week was over; the next run looks again",
+    "week_over": "not worked out, because its week was over",
     "scout_gave_up": "not tried again this week, because it failed before",
     "idea_stands": "worked out, and it stands",
     "idea_doubts": "worked out, with doubts",

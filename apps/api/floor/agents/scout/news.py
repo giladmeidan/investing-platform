@@ -150,7 +150,9 @@ def notes_of(
     if older := len(news) - len(shown):
         words = "1 more announcement" if older == 1 else f"{older} more announcements"
         shown.append(note(f"It filed {words} since then, all smaller or older."))
-    figures = figure_notes(session, company, settings) if reports or news else []
+    # Also beside a price alone: whether the business goes on as before decides what a fall means.
+    is_news = any(one.new for one in (*reports, *shown, *price))
+    figures = figure_notes(session, company, settings) if is_news else []
     return [*reports, *shown, *price, *figures, *idea_notes(session, company)]
 
 
@@ -294,13 +296,23 @@ def move_words(move: Move, settings: Settings) -> str:
     )
 
 
+def full_year(end: date | None, today: date, settings: Settings) -> str:
+    """A past value has the profit of a year just ended, and today's can have an old one."""
+    if end is None or (today - end).days <= settings.scout_old_profit_days:
+        return "its last full financial year"
+    return (
+        f"its last full financial year, which ended on {day(end)}; what it earned since is not "
+        "counted"
+    )
+
+
 def against_profit(
     session: Session, company: Company, move: Move | None, today: date, settings: Settings
 ) -> list[Noted]:
     """New only in the look after the price left the range of its last years, or came back."""
     page = valuation_page_of(session, company, today, settings)
     now = page.today.years if page.today else None
-    if now is None or page.lowest is None or page.highest is None:
+    if page.today is None or now is None or page.lowest is None or page.highest is None:
         return []
     ends = sum(one.years is not None for one in page.past)
     lowest, highest = round(page.lowest, 1), round(page.highest, 1)
@@ -315,8 +327,10 @@ def against_profit(
     then = now * float(move.since.value / move.until.value) if move else now
     return [
         note(
-            f"The price is {now:.1f} years of profit, {place(now)} the range of the ends of its "
-            f"last {ends} financial years, {lowest:.1f} to {highest:.1f}.",
+            f"The price is {now:.1f} years of the profit of {page.today.label}, "
+            f"{full_year(page.today.year_end, today, settings)}. At the ends of {ends} of its last "
+            f"{len(page.past)} financial years it was {lowest:.1f} to {highest:.1f} years of the "
+            f"profit of the year that had just ended, so it is {place(now)} that range now.",
             new=place(now) != place(then),
         )
     ]

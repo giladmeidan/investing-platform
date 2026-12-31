@@ -140,7 +140,7 @@ def test_the_baseline_belongs_to_the_questions_as_they_are_now(part: Part) -> No
 
 MOVED = re.compile(r"^Its share price (rose|fell) ([\d.]+)% from .* to that of ")
 YEARS = re.compile(
-    r"^The price is ([\d.]+) .* (below|within|above) the range .* ([\d.]+) to ([\d.]+)"
+    r"^The price is ([\d.]+) .* it was ([\d.]+) to ([\d.]+) years .* is (below|within|above) that"
 )
 
 
@@ -158,10 +158,9 @@ def test_the_weeks_say_new_only_where_our_code_would() -> None:
                     assert fact.new == ("more than usual" in fact.text.replace("not more", ""))
                     assert fact.new == (float(moved[2]) > usual), fact.text
                 if at := YEARS.match(fact.text):
-                    now, low, high = float(at[1]), float(at[3]), float(at[4].rstrip("."))
-                    assert place(now, low, high) == at[2], fact.text
-                    assert fact.new == (place(now / (1 + change), low, high) != at[2]), fact.text
-            # Code gives the figures of each company that announced something.
-            announced = any(one.new and one.text.startswith("It filed") for one in company.facts)
-            figures = [one for one in company.facts if "it was" in one.text]
-            assert len(figures) == 2 * announced, company.name
+                    now, low, high = float(at[1]), float(at[2]), float(at[3])
+                    assert place(now, low, high) == at[4], fact.text
+                    assert fact.new == (place(now / (1 + change), low, high) != at[4]), fact.text
+            # Code gives the figures of each company with news.
+            figures = [one for one in company.facts if ", and in " in one.text]
+            assert len(figures) == 2, company.name

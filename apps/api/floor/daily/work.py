@@ -357,6 +357,8 @@ class Floor:
         """Is something worth working out? Then the run gets a step for each choice."""
         with Session(self.engine) as session:
             week = scout.week_of(day_of(session.get_one(FloorRun, run_id), self.now()))
+        if self.now() >= scout.end_of(week, self.settings):  # this computer slept in between
+            return "done", "scout_week_over"
         ended = self.choose(run_id, position, week)
         with Session(self.engine) as session, session.begin():
             add_ideas(session, session.get_one(FloorRun, run_id), self.settings, week)
@@ -425,9 +427,12 @@ class Floor:
             return of_idea(session, begun)
         if company is None or not is_automatic(session, self.settings):
             return DROPPED
+        week = scout.week_of(day_of(run, now))
+        if now >= scout.end_of(week, self.settings):
+            return "done", "week_over"
         chosen = [
             look.made_at
-            for look, one in scout.picks_of(session, scout.week_of(day_of(run, now)))
+            for look, one in scout.picks_of(session, week)
             if one.company_id == company.id
         ]
         last = idea_runs.last_idea(session, company.id)

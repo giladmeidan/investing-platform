@@ -8,7 +8,7 @@ from typing import get_args
 import pytest
 
 from floor.agents.scout.checking import picked
-from floor.agents.scout.news import a_year_before, ended_last, has_results, known_day
+from floor.agents.scout.news import a_year_before, ended_last, full_year, has_results, known_day
 from floor.agents.scout.prompts import REASONS, question_for_scout
 from floor.agents.scout.shapes import Choice, Choices, Noted, Offered
 from floor.agents.scout.work import week_of
@@ -98,6 +98,13 @@ def test_after_an_annual_report_the_year_is_compared() -> None:
     assert ended_last([third], [year, before])[0] is year
     assert ended_last([third], [before])[0] is third
     assert ended_last([], []) == [] and ended_last([quarter("Q1", None)], []) == []
+
+
+def test_an_old_profit_is_called_old() -> None:
+    end = date(2025, 12, 31)
+    assert full_year(end, date(2026, 2, 1), Settings()) == "its last full financial year"
+    old = full_year(end, date(2026, 6, 13), Settings())
+    assert "ended on 31 December 2025; what it earned since is not counted" in old
 
 
 def test_which_close_a_look_could_know() -> None:

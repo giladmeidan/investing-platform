@@ -48,11 +48,13 @@ Built on T015's branch (PR 23), by the thread "Let the floor find ideas", 31 Dec
 - **"Large announcement"** is an 8-K with one of eight item numbers, a report, a 6-K whose first lines say results, or any announcement beside a move beyond the usual size.
 - **"At most two" counts choices,** also one that ended in "no idea". A choice is worked out in its own week or given up.
 - **The stop** leaves room for a whole idea: the search begins one only while the month's spending plus 0.50 USD is at most 5 USD. So it ends at about 4.50.
-- **Budget:** a real card with one revision cost 0.39 USD (T014), so two a week are at most about 3.40 a month, and the choices about 0.15. Inside the 7 USD with files, notes and Ask.
+- **Budget, corrected by the reader:** the 5 USD stop holds, and "two a week" is a most and not a promise. All that runs counts towards the 5, so a busy month ends the search around the 18th to 20th. The search alone: a real card with one revision cost 0.39 USD (T014), so two a week are about 3.40 in an average month and 3.90 in one with five Saturdays, and the choices about 0.15. With the other uses of the plan (3.20 to 3.90) that is more than 5, so the stop cuts the search and leaves files, notes and Ask their 2 USD.
 - **Seen while building, fixed:** quarters compared by their place in the list set Q3 beside Q2 of the year before, because fourth quarters are not in it. Now by the last day.
 - **Accepted:** a stop of the app between the scout's answer and storing it pays about 2 cents again (`LATER.md`).
 - **After the verification,** its two small findings were fixed: unread is said beside an open idea and every other reason, and a choice that left the list says so.
 - **Not done:** the two baselines of the scout (AC5). They need the real model on the owner's Mac, so `test_scout_evals.py` fails until then.
+
+- **Findings of the separate reader (31 Dec), before anything was paid:** the figures now stand beside a price that moved alone; the sentence about years of profit names its year and says when that profit is old; a company without reports has its news once and no longer every Saturday; an idea is not begun once its week is over. Tried on the test database.
 
 ## Review
 | # | Severity | Where | What is wrong | How to see it fail | Status |

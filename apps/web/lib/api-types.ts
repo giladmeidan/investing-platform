@@ -1797,7 +1797,8 @@ export interface components {
        * State
        * @enum {string}
        */
-      state: "nothing_new" | "open_idea" | "not_now" | "passed_over" | "chosen";
+      state:
+        "nothing_new" | "open_idea" | "not_now" | "limited" | "passed_over" | "chosen";
       /** Why */
       why: string;
       /** Facts */

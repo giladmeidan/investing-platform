@@ -829,6 +829,50 @@ def test_a_choice_that_left_the_list_says_so(ready: TestClient, world: World) ->
     assert old["said"] == "It is no longer on your list, so it is not worked out."
 
 
+def test_a_company_without_reports_has_its_news_once(ready: TestClient, world: World) -> None:
+    world.prices.fell_on["BEZQ.TA"] = date(2026, 6, 11)
+    world.wake()
+    [look] = scout(ready)["looks"]
+    assert (look["outcome"], states(look)["BEZQ.TA"]) == ("nobody", "limited")
+    world.now += 7 * DAY
+    world.wake()
+    look = scout(ready)["looks"][0]
+    assert (look["outcome"], states(look)["BEZQ.TA"]) == ("quiet", "nothing_new")
+    assert look["since"].startswith("2026-06-13")
+
+
+def test_a_fall_alone_stands_beside_the_figures(ready: TestClient, world: World) -> None:
+    world.prices.fell_on["AAPL"] = date(2026, 6, 11)
+    world.choose()
+    world.wake()
+    [question] = world.models.scouted
+    assert "It filed" not in question
+    assert "Sales growth was" in question or "The operating margin was" in question
+
+
+def test_a_computer_that_slept_past_saturday_gives_the_week_up(
+    ready: TestClient, world: World
+) -> None:
+    world.wake()
+    world.now += 6 * DAY  # the run of Friday
+    world.file(APPLE, RESULTS)
+    before = world.models.network.answer
+    assert callable(before)
+
+    def sleep(request: httpx2.Request) -> httpx2.Response:
+        if json.loads(request.content)["system"] == CHOOSE:
+            world.now += DAY
+        return before(request)
+
+    world.models.network.answer = sleep
+    world.choose(("AAPL", "results"))
+    world.wake()
+    runs = [one for one in ask(ready, "GET", "/floor")["runs"] if worked_out(one)]
+    assert [worked_out(one) for one in runs] == [
+        {"AAPL": "not worked out, because its week was over"}
+    ]
+
+
 def test_without_a_key_it_waits(ready: TestClient, world: World) -> None:
     world.file(APPLE, OTHER)
     world.set(anthropic_api_key=type(world.settings.anthropic_api_key)(""))

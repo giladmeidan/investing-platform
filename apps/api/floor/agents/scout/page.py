@@ -30,7 +30,7 @@ class SeenFact(BaseModel):
 class SeenCompany(BaseModel):
     ticker: str
     name: str
-    state: Literal["nothing_new", "open_idea", "not_now", "passed_over", "chosen"]
+    state: Literal["nothing_new", "open_idea", "not_now", "limited", "passed_over", "chosen"]
     why: str  # of a choice in the scout's words, else in ours; empty: there is nothing to say
     facts: list[SeenFact]
     idea: IdeaRow | None  # what came of a choice
@@ -80,8 +80,8 @@ def scout_page_of(session: Session, settings: Settings, now: datetime) -> ScoutP
 
 
 def shown(session: Session, settings: Settings, look: ScoutLook, week: date) -> ShownLook:
-    order = {"chosen": 0, "passed_over": 1, "open_idea": 2, "not_now": 3, "nothing_new": 4}
-    companies = sorted(look.companies, key=lambda one: (order[one.state], one.rank or 0))
+    order = ["chosen", "passed_over", "open_idea", "not_now", "limited", "nothing_new"]
+    companies = sorted(look.companies, key=lambda one: (order.index(one.state), one.rank or 0))
     return ShownLook(
         id=look.id,
         kind=look.kind,  # type: ignore[arg-type]  # these two: checked by the database

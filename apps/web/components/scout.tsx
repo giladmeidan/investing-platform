@@ -73,7 +73,11 @@ function Look({ look, open }: { look: ShownLook; open: boolean }) {
   const chosen = of("chosen");
   const passed = of("passed_over");
   // An open idea is named below in one line, unless there is more to say.
-  const notNow = [...of("open_idea").filter((one) => one.why), ...of("not_now")];
+  const notNow = [
+    ...of("open_idea").filter((one) => one.why),
+    ...of("not_now"),
+    ...of("limited"),
+  ];
   const rest = others(companies);
   return (
     <details open={open} className="border-t border-line">
@@ -122,7 +126,8 @@ function Look({ look, open }: { look: ShownLook; open: boolean }) {
         )}
         {rest && <p className="max-w-[80ch] text-dim">{rest}</p>}
         <p className="max-w-[80ch] text-xs text-dim">
-          New since <Time at={look.since} />.
+          New since <Time at={look.since} />. News of a company that had to wait can be
+          older.
           {look.scout && ` Chosen by ${look.scout}, ${look.answered_by}.`}
           {look.refused > 0 &&
             ` Code threw away ${look.refused === 1 ? "1 choice" : `${look.refused} choices`}: too many, or resting on facts that are not in the list.`}

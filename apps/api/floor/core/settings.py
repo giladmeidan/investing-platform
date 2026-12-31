@@ -165,6 +165,8 @@ class Settings(BaseSettings):
     # year before were smaller. With fewer such moves to compare with, nothing is said.
     scout_usual_part: Decimal = Field(default=Decimal("0.95"), gt=0, le=1)
     scout_least_moves: int = Field(default=60, gt=0)
+    # When the last full year ended longer ago than this, the years of profit say so.
+    scout_old_profit_days: int = Field(default=120, gt=0)
     # From this hour on, a day's close is known in New York and in Tel Aviv.
     scout_close_hour_utc: int = Field(default=22, ge=0, le=23)
     # Of each company so many new announcements, each with so many characters of its beginning.

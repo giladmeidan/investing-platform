@@ -37,6 +37,7 @@ from floor.llm.problems import AiError
 log = logging.getLogger("floor.agents")
 
 SATURDAY = 5
+State = Literal["nothing_new", "open_idea", "not_now", "limited", "passed_over"]
 Kind = Literal["weekly", "between"]
 Outcome = Literal["quiet", "unread", "nobody", "none", "chosen"]
 # used_up: the week has no idea left. nothing_large: no reason to look between two Saturdays.
@@ -55,7 +56,7 @@ class Seen:
     """A company in a look, and what becomes of it."""
 
     news: News
-    state: Literal["nothing_new", "open_idea", "not_now", "passed_over"]
+    state: State
     why: str = ""
 
 
@@ -205,7 +206,9 @@ def sorted_out(session: Session, news: Sequence[News], rules: Rules | None = Non
         elif one.company.id in rules.taken:
             seen.append(Seen(one, "not_now", "The floor chose it already this week."))
         elif why := why_not(session, one.company, rules.settings, rules.today):
-            seen.append(Seen(one, "not_now", f"{why} But {words}" if words else why))
+            # Nothing to wait for where there are no reports: its news counts as seen.
+            state: State = "limited" if one.company.reports == "none" else "not_now"
+            seen.append(Seen(one, state, f"{why} But {words}" if words else why))
         else:
             seen.append(Seen(one, "passed_over"))
     return seen
@@ -255,7 +258,8 @@ def store_look(
     row = ScoutLook(
         week=week,
         kind=kind,
-        since=min((since[one.news.company.id] for one in seen), default=now),
+        # Of most companies. The news of one that waited goes back further.
+        since=max((since[one.news.company.id] for one in seen), default=now),
         made_at=now,
         outcome=outcome,
         refused=0,

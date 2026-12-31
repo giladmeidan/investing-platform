@@ -54,8 +54,9 @@ class ScoutCompany(Base):
     __tablename__ = "scout_companies"
     __table_args__ = (
         # not_now: it cannot be worked out, or was not read, and `why` says so in words of code.
+        # limited: it files no reports, so it never can be worked out.
         CheckConstraint(
-            "state IN ('nothing_new', 'open_idea', 'not_now', 'passed_over', 'chosen')",
+            "state IN ('nothing_new', 'open_idea', 'not_now', 'limited', 'passed_over', 'chosen')",
             name="scout_companies_state",
         ),
         CheckConstraint("(state = 'chosen') = (rank IS NOT NULL)", name="scout_companies_rank"),

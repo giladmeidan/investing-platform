@@ -68,3 +68,4 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **A company that corrects its own report soon after** (T015). A "wrong if" counts what a period's first report said, and no later correction, form 10-K/A included. When a correction decides an idea.
 - **A choice of the scout that is paid twice** (T016). When the app stops in the seconds between its answer and storing it, the next start asks again, for about 2 cents. When it happens often.
 - **News for a company whose idea came to "no idea" the same week** (T016). It waits for the next Saturday when the two are used up. When the owner misses something large because of it.
+- **A price that could not be read in a week with other news** (T016). The company counts as seen, so a fall before that look is not named in the next one. The look says that the price was not read. When it hides a large fall.
