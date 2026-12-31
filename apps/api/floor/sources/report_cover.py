@@ -128,13 +128,21 @@ NOT_A_SHARE = re.compile(
     r"\b(?:preferred|preference|warrants?|rights?|units?|notes?|bonds?|debentures?)\b",
     re.IGNORECASE,
 )
+# Behind them, these do.
+MORE = re.compile(
+    r"\b(?:preferred|preference|warrants?|rights?|notes?|bonds?|debentures?)\b"
+    r"|\beach\s+(?:\w+\s+){0,3}?(?:represent|consist|convert|exercis)",
+    re.IGNORECASE,
+)
+AND_MORE = re.compile(rf"{MORE.pattern}|\b(?:and|plus|together)\b|[&+]", re.IGNORECASE)
 DEPOSITARY = re.compile(r"\bdeposit[ao]ry\b|\bAD[SR]s?\b", re.IGNORECASE)
 # Only these may stand between "one" and "share". Another word, such as "hundred", may be a number.
 KIND = (
     r"fully|paid|new|registered|ordinary|common|capital|equity|voting|non-voting|class|series|[A-Z]"
 )
+# "Each" must stand right in front: "each two" or "two of which" is another number.
 FOR_ONE = re.compile(
-    r"\brepresent(?:s|ing)?\s+(?:one|1)\b(?!\s*[-\u2010-\u2015/.,\d])\s*(?:\((?:one|1)\)\s*)?"
+    r"\b(?:each|every)\s+(?:(?:one\s+)?of\s+which\s+|ADSs?\s+|ADRs?\s+)?represent(?:s|ing)?\s+(?:one|1)\b(?!\s*[-\u2010-\u2015/.,\d])\s*(?:\((?:one|1)\)\s*)?"
     rf"(?:(?:{KIND}),?\s+){{0,6}}(?:shares?|stock)\b",
     re.IGNORECASE,
 )
@@ -151,15 +159,28 @@ FOR_OTHERS = re.compile(
 Stands = Literal["one", "several", "unknown"]
 
 
-def is_share(title: str) -> bool:
+def names_a_share(title: str) -> bool:
     found = A_SHARE.search(title)
     return found is not None and not NOT_A_SHARE.search(title[: found.start()])
+
+
+def is_share(title: str) -> bool:
+    """A share and nothing else, not "Common Stock Purchase Warrants"."""
+    found = A_SHARE.search(title)
+    return found is not None and names_a_share(title) and not MORE.search(title[found.end() :])
+
+
+def is_for_one(title: str) -> bool:
+    found = FOR_ONE.search(title)
+    if found is None or len(re.findall(r"\brepresent", title, re.IGNORECASE)) > 1:
+        return False
+    return not AND_MORE.search(title[found.end() :])
 
 
 def stands_for(title: str) -> Stands:
     """How many of the company's own shares one of these is."""
     if DEPOSITARY.search(title):
-        if FOR_ONE.search(title):
+        if is_for_one(title):
             return "one"
         return "several" if FOR_OTHERS.search(title) else "unknown"
     return "one" if is_share(title) else "unknown"
@@ -188,5 +209,7 @@ def share_of(ticker: str, securities: tuple[Security, ...], depositary: bool) ->
 
 def kinds_of(securities: tuple[Security, ...]) -> int:
     """How many kinds of the company's own shares are on an exchange, such as class A and B."""
-    own = [one for one in securities if is_share(one.title) and not DEPOSITARY.search(one.title)]
+    own = [
+        one for one in securities if names_a_share(one.title) and not DEPOSITARY.search(one.title)
+    ]
     return max(len({one.title.lower() for one in own}), len({bare(one.symbol) for one in own}))
