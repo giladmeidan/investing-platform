@@ -4,10 +4,10 @@ title: Read what a company announced since its last report
 phase: 3
 track: full
 depends: T010
-status: review
+status: done
 branch: task/T012-announcements
 pr: 18
-done:
+done: 2026-12-31
 waits:
 spend: 0
 ---
@@ -117,7 +117,8 @@ Screen: "The announcements refresh of 31 Dec 2026, 14:33 UTC failed. The SEC ref
 403 on pages only: `{"problem":"refused","read":0,"left":28} requests 2`. See note on the "Rate Threshold" page below.
 AC7: met (A). Page of BEZQ.TA, and POST refresh for it.
 "Limited. Bezeq files no reports with the SEC ... and no announcements: those stand at the Tel Aviv exchange, which this app does not read." POST refresh: `[409]`.
-AC8: unverified. It needs a separate reader and at least 100 real announcements on the owner's Mac; `www.sec.gov` needs a contact that may not be used here.
+AC8: met, by the separate reader on 6ca3380, on the owner's Mac, 31 December 2026.
+174 real announcements (297 pages) of 20 companies that the build log does not name, banks, small companies, drug makers and 6-K filers among them: 260 pages read, 37 of pictures only, no error. Compared with the words of the raw page, at most about 5% is left out, nearly always page headers and numbers, except on 6 slide pages, which say that they are only partly read (R3).
 
 Daily run (B): `POST /floor/automatic?on=true`; Floor activity: "New announcements: KO."
 Beyond the brief: two refreshes at once (AC4). API killed in a first reading: `28 ; 3 ; 0` (listed, read, half stored); the next refresh went on: `28 ; 25`.
@@ -128,5 +129,7 @@ CI: run 52982180406, success. Screens (invented): project files `screens/T012/ve
 A company's page lists what it announced to the SEC since its last report and over the last 12 months. Each one opens in the app, press releases included, with a link to the original. The daily run, Refresh and `make refresh` read new ones. No AI, no cost.
 
 Put in `LATER.md`: reading stored ones again after better rules, and attachments other than exhibits 99.
+
+Tried on 98 real pages by the builder and 297 by the separate reader, 24 companies in all, without an error. Some titles are still poor (`LATER.md`).
 
 Learned: a source whose form is only known from a description must be tried on real pages before the separate reader gets it. One run of a minute showed what the review could not: where foreign companies put the press release.
