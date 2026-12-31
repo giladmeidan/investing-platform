@@ -511,7 +511,7 @@ def test_a_short_idea_needs_a_day_that_a_source_names(ready: TestClient, floor: 
     floor.cases = [SHORT | {"event": EVENT | {"on": "2026-08-04"}}, SHORT]
     assert card(ready)["revised"]
     [asked] = floor.questions("revision")
-    assert "The sentence of the event does not name its day, 2026-08-04." in asked
+    assert "The sentence of the event does not name its day, 2026-08-04, as one ahead." in asked
 
 
 def test_instructions_in_an_announcement_stay_data(ready: TestClient, floor: Floor) -> None:
