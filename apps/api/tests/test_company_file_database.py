@@ -754,6 +754,32 @@ def test_the_checker_sees_one_sentence_and_its_passages_only(
     assert "&lt;/passage> A &lt;b>fire" in asked[3]
 
 
+def test_what_is_withheld_reaches_no_model_above_a_table_either(
+    client: TestClient, reports: Reports, player: Player
+) -> None:
+    management = found(
+        "management", 21, OBEY, " | 2025 | 2024\nTablets | $10 million | $12 million"
+    )
+    reports.reports = (NEXT_YEAR, YEAR)
+    reports.texts[NEXT_YEAR.url] = ReportText(RULES, 9000, (*ANNUAL.parts[:2], management))
+    refresh(client)
+    said = "Tablets brought in $10 million in 2025."
+    player.facts = [fact(said, "A23")]
+    player.written = GOOD | {"earning": [sentence(said, "A23")], "changes": []}
+    player.verdicts = {said: [verdict("not_supported")]}
+    assert write(client)["run"]["state"] == "failed"  # a part with nothing left
+    assert any("Tablets" in one for one in player.asked("checker") + player.asked("corrector"))
+    assert not any(OBEY in one for one in player.prompts)
+
+
+def test_a_sentence_that_stands_in_another_part_empties_none(
+    client: TestClient, player: Player
+) -> None:
+    player.written = GOOD | {"risks": GOOD["business"]}
+    after = write(client)
+    assert (after["run"]["state"], after["file"]["sections"][3]["sentences"]) == ("done", [])
+
+
 def test_there_is_never_a_second_correction(client: TestClient, player: Player) -> None:
     good = write(client)["file"]
     before = len(player.prompts)

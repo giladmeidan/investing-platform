@@ -143,8 +143,9 @@ class Analyst:
         if not sentences:
             raise NothingLeft
         # Before the fact checker costs anything.
-        left = {one.section for one in sentences}
-        if any(getattr(written, section) and section not in left for section in SECTIONS):
+        left = {one.written for one in sentences}  # one that stands in another part counts too
+        parts = [getattr(written, section) for section in SECTIONS]
+        if any(part and not any(one.text in left for one in part) for part in parts):
             raise PartEmpty
         done = len(plan.pieces) + 1
         self._note("checking", done, done + len(to_judge(sentences)))
@@ -207,7 +208,8 @@ class Analyst:
             *(tries_in(state), judgements(state, "judged_again")),
         )
         self._say("facts checked", kept=len(kept), refused=len(out))
-        if {one.section for one in sentences} != {one.sentence.section for one in kept}:
+        lost = {one.section for one in sentences} - {one.sentence.section for one in kept}
+        if lost - {one.sentence.section for one in out if one.second == "double"}:
             raise PartEmpty
         with Session(self._engine) as session, session.begin():
             run = session.get_one(FileRun, self._run.id, with_for_update=True)

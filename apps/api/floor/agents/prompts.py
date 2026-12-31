@@ -150,11 +150,11 @@ earned or has to pay is a fact, and needs no such words.
 Do not be stricter than that. The sentence is short on purpose, and need not repeat all the \
 passages say. Do not ask for more detail, a better word or a date that nobody would miss.
 
-`quotes`: the words that decide, one to four pieces, each at least two words and at most about 25, \
-copied letter for letter from one passage without leaving anything out in the middle. From a table \
-copy a row from its title up to the number that counts, and the column's title as a piece of its \
-own. If no words of the passages speak about it, give none. A quote that is not in the passages \
-makes your answer worthless.
+`quotes`: the words that decide, one to four pieces of at most about 25 words each, copied \
+letter for letter from one passage without leaving anything out in the middle. At least one piece \
+has several words. From a table copy a row from its title up to the number that counts, and the \
+column's title as a piece of its own. If no words of the passages speak about it, give \
+none. A quote that is not in the passages makes your answer worthless.
 `why`: one plain sentence for the reader of the file, at most 200 characters: what is missing, \
 wrong or too strong, or for a supported one what in the passages says it.
 `advice`: true if the sentence tells or hints what to do with the company's shares, or whether \

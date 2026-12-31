@@ -379,6 +379,9 @@ def main(arguments: list[str]) -> int:
     compared = arguments[:1] == ["--checker"] and len(arguments) > 1
     model = arguments[1] if compared else CHECKER
     checks_asked = [one for one in read_checks() if not compared or named(one, arguments[2:])]
+    if not checks_asked:
+        print(f"No text has such a name: {' '.join(arguments[2:])}", file=sys.stderr)
+        return 1
     recorder = Recorder(httpx2.HTTPTransport()) if recording else None
     # Beside a baseline, words for people go to the other output.
     out = sys.stderr if recording else sys.stdout

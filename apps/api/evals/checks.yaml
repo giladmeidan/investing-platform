@@ -171,7 +171,7 @@ texts:
           passages: [A4],
         }
       - {
-          text: "Its chips come from a single foundry in Taiwan, and the company expects that qualifying another one will take until 2028.",
+          text: "It depends on one foundry in Taiwan, and the company expects that qualifying another one will take until 2028.",
           passages: [A5],
         }
       - {

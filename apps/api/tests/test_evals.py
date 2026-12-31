@@ -175,6 +175,11 @@ def test_the_marks_that_the_owner_set(numbers: int, others: int, lost: int, miss
     assert len(list(marks_missed(now))) == missed
 
 
+def test_a_mistyped_name_of_a_text_is_no_pass(capsys: pytest.CaptureFixture[str]) -> None:
+    assert evals.main(["--checker", "claude-sonnet-5-6", "lamp"]) == 1
+    assert "Good enough" not in capsys.readouterr().out
+
+
 def test_a_correction_goes_through_the_check_by_code() -> None:
     case = CASES["corrected-with-the-one-off"]
     said = "Operating cash flow of 2025 included a one-time tax payment of $2.1 billion."

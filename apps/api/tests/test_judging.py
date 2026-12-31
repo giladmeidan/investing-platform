@@ -19,7 +19,10 @@ from floor.agents.shapes import (
     Verdict,
 )
 
-TEXT = Place("We rely on one supplier for \u201cmost\u201d screens. Sales were $1.25 billion.")
+TEXT = Place(
+    "We rely on one supplier for \u201cmost\u201d screens. Sales were $1.25 billion, "
+    "less than <1% of sales abroad, with -5% growth."
+)
 TABLE = Place(
     " | 2025 | 2024\nServices | $109,158 | $96,169", is_table=True, before="(In millions)"
 )
@@ -37,6 +40,11 @@ TABLE = Place(
         (["rely on two suppliers"], False),
         (["rely on one supplier", "and it may fail"], False),  # one of them is invented
         (["supplier"], False),  # one word stands anywhere
+        (["on one"], False),
+        (["Services | $109,158", "2025"], True),  # with the title of its column
+        (["Services | $109,158", "2026"], False),
+        (["less than &lt;1% of sales"], True),  # as the model saw it
+        (["5% growth"], False),  # "-5% growth"
         (["Sales were $1"], False),  # "$1.25"
         (["ely on one supplier"], False),
         (["rely on one ... screens"], False),
@@ -105,7 +113,7 @@ OLD = [one("It has shops.", "A1"), one("Sales were {F1}."), one("It is great.", 
         ("It has 50 plants.", ["A2"], "by_code", False),  # a passage that it did not get
         ("It is great.", ["A1"], "unchanged", False),
         ("Buy the shares.", ["A1"], "by_code", False),
-        ("Sales were {F1}.", [], None, False),  # code has checked all of it
+        ("Sales were {F1}.", [], "by_code", False),  # a figure that it did not get
         ("", [], None, False),
     ],
 )
@@ -114,6 +122,13 @@ def test_the_second_try(text: str, passages: list[str], finding: str | None, ask
     [found] = second_tries(answer, OLD, [(2, NO)], PLAN, GIVEN)
     assert found.finding == finding
     assert len(again([found])) == asked
+
+
+def test_a_figure_of_the_old_sentence_may_stay() -> None:
+    old = [one("Sales were {F1}, and it is great.", "A1")]
+    answer = Rewritten(sentences=[Rewrite(id="S1", text="Sales were {F1}.", passages=[])])
+    [found] = second_tries(answer, old, [(0, NO)], PLAN, GIVEN)
+    assert found.finding is None and found.sentence and not again([found])
 
 
 def test_the_same_sentence_may_be_asked_again_when_nobody_judged_it() -> None:

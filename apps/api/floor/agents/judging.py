@@ -29,7 +29,7 @@ from floor.agents.shapes import (
 )
 
 MOST_QUOTES = 5
-LEAST_WORDS = 2  # one word stands nearly anywhere
+LEAST_CHARACTERS = 10  # of the quote that decides, unless it holds a number
 MOST_WHY = 400  # characters of the checker's reason that are kept
 # These say nothing about the sentence, so the same one may be tried again.
 NO_JUDGEMENT = ("no_quote", "no_answer")
@@ -75,34 +75,49 @@ def checked_one(
     )
 
 
+def as_it_stands(text: str) -> str:
+    """The models see "&lt;" for "<", and copy it so."""
+    return text.replace("&lt;", "<")
+
+
 def plain(text: str) -> str:
     """Without what a copy may change: spaces, the lines of a table, the form of a sign."""
-    return " ".join(text.translate(SAME_SIGN).split()).casefold()
+    return " ".join(as_it_stands(text).translate(SAME_SIGN).split()).casefold()
 
 
 def stands_in(quote: str, text: str) -> bool:
     words = plain(quote).strip(" .,;:\"'")
-    if len(words.split()) < LEAST_WORDS:
+    if not words:
         return False
-    # Whole words and whole numbers only: "$1" is not in "$1.2".
-    whole = rf"(?<!\w)(?<!\d[.,]){re.escape(words)}(?!\w)(?![.,]\d)"
+    # Whole words and whole numbers only: "$1" is not in "$1.2", nor "5%" in "-5%".
+    sign = "(?<!-)" if re.match(r"[$€£₪¥]?\d", words) else ""
+    whole = rf"(?<!\w)(?<!\d[.,]){sign}{re.escape(words)}(?!\w)(?![.,]\d)"
     return re.search(whole, plain(text)) is not None
 
 
+def decides(quote: str) -> bool:
+    """One word, or two small ones, stand nearly anywhere. They may only come beside another
+    quote, such as the title of a column."""
+    words = plain(quote)
+    return " " in words and (len(words) >= LEAST_CHARACTERS or any(map(str.isdigit, words)))
+
+
 def quotes_stand(quotes: Sequence[str], places: Sequence[Place]) -> bool:
-    """Every quote is there, and one of them in a passage itself, not only above a table."""
+    """Every quote is there, and one that decides is in a passage itself, not above a table."""
     if not 0 < len(quotes) <= MOST_QUOTES:
         return False
     there = [any(stands_in(one, place.text) for place in places) for one in quotes]
     above = [any(stands_in(one, place.before) for place in places) for one in quotes]
-    return any(there) and all(a or b for a, b in zip(there, above, strict=True))
+    enough = any(a and decides(one) for a, one in zip(there, quotes, strict=True))
+    return enough and all(a or b for a, b in zip(there, above, strict=True))
 
 
 def judged(verdict: Verdict, places: Sequence[Place]) -> Judged:
-    why = "".join(one for one in verdict.why if one.isprintable())[:MOST_WHY]
-    if quotes_stand(verdict.quotes, places):
+    quotes = [as_it_stands(one) for one in verdict.quotes]
+    why = "".join(one for one in as_it_stands(verdict.why) if one.isprintable())[:MOST_WHY]
+    if quotes_stand(quotes, places):
         finding = "advice" if verdict.advice else verdict.judgement
-        return Judged(finding=finding, why=why, quotes=verdict.quotes)
+        return Judged(finding=finding, why=why, quotes=quotes)
     # An answer with an invented quote does not count, whatever it says.
     if verdict.advice or verdict.judgement == "supported":
         return Judged(finding="advice" if verdict.advice else "no_quote", why=why, quotes=[])
@@ -137,7 +152,8 @@ def second_tries(
             continue
         # It saw only the passages of the old sentence. Any other one is a guess.
         places = {name: given[name].place for name in old.passages}
-        if problem_with(one.text, one.passages, places, plan.figures):
+        figures = {name: plan.figures[name] for name in HANDLE.findall(old.written)}
+        if problem_with(one.text, one.passages, places, figures):
             text = one.text[:MOST_WHY] if one.text.isprintable() else ""
             tries.append(Second(at=at, text=text, sentence=None, finding="by_code"))
             continue
