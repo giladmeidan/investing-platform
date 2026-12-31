@@ -38,7 +38,7 @@ T018 was brought forward, beside T014: on Ask the owner puts a question about th
 
 ## Next
 
-Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012 and T013 are merged, T014 is next. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
+Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012, T013 and T018 (all but its ideas part) are merged; T014 and T017 are being built. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The results of the trial week (6 January 2027) and what the owner liked or missed on its three idea cards go into the brief of T014.
 
 ## Waiting on the owner
 
