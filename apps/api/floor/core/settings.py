@@ -32,6 +32,15 @@ class Settings(BaseSettings):
     sec_archive_url: str = "https://www.sec.gov"
     sec_report_max_bytes: int = Field(default=60_000_000, gt=0)
     sec_report_read_seconds: float = Field(default=60, gt=0)  # to find the parts of one report
+    # Announcements of so many days are read at first, and shown.
+    announcement_days: int = Field(default=365, gt=0, le=365)  # the SEC's list holds a year
+    # A larger page is listed, not read. A smaller text is the label of a page of pictures.
+    announcement_max_bytes: int = Field(default=10_000_000, gt=0)
+    announcement_least_characters: int = Field(default=200, ge=1)
+    # One reading of a company takes about so long at most. The next one goes on from there.
+    announcement_seconds: float = Field(default=45, ge=0)
+    # An announcement that cannot be used is asked for on so many days, then no more.
+    announcement_tries: int = Field(default=3, gt=0)
     # A folder with sample answers to read instead of the SEC. For tests only.
     sec_samples: str = ""
 

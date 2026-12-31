@@ -5,8 +5,8 @@ A small system on one computer. Two apps and one database, not microservices.
 ```
  Browser ──► Web app (Next.js) ──► API (FastAPI) ──► PostgreSQL
                                      │
-                                     ├── sources: SEC, prices, news   (phase 1)
-                                     └── agents: LangGraph + Claude   (phase 2)
+                                     ├── sources: SEC, prices, news
+                                     └── agents: LangGraph + Claude
 ```
 
 ## Parts of the API
@@ -43,7 +43,7 @@ A small system on one computer. Two apps and one database, not microservices.
 ## How a daily run goes
 
 - A thread of the API looks each minute. When the last due hour has no run, it makes one, with all its steps.
-- First what is free: the dollar rate, then reports, prices and news of each company. Then the files, one at a time.
+- First what is free: the dollar rate, then reports, announcements, prices and news of each company. Then the files, one at a time.
 - A file is written when a report is there that the last file was not made from. New reading rules or new questions are no reason. A company's first file waits for the owner's "Write the files".
 - A step ends as done, failed or put off. Put off means a reason that is not the company's, such as the month's limit, and counts as no try.
 
@@ -70,5 +70,6 @@ Breaking one of these blocks a merge.
 | Figure | One reported number with its period, currency and source |
 | Company file | The analyst's sourced write-up of one company |
 | Idea | A card with a case for, a case against, a time frame and a "wrong if" |
+| Announcement | What a company told the SEC between its reports: form 8-K, or 6-K for a foreign company. Its text is read once and never changed |
 | Limited | A company without SEC reports: prices and news only |
 | Run | One pass over the companies, daily or for the files that the owner asked for, with its steps and cost. Inside it, each file has a run of the analyst |

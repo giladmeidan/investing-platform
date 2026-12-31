@@ -75,6 +75,29 @@ export function readText(
   return ask("GET", path, timeoutMs());
 }
 
+export function readAnnouncements(
+  ticker: string,
+): Promise<Result<Answer<"/companies/{ticker}/announcements", "get">>> {
+  const path = `/companies/${encodeURIComponent(ticker)}/announcements`;
+  return known(ask("GET", path, timeoutMs()));
+}
+
+/** Without a page: the press release, if there is one. */
+export function readAnnouncement(
+  ticker: string,
+  number: string,
+  page: number | undefined,
+): Promise<
+  Result<
+    Answer<"/companies/{ticker}/announcements/{number}", "get">,
+    Problem | "not_found"
+  >
+> {
+  const choice = page === undefined ? "" : `?document=${page}`;
+  const path = `/companies/${encodeURIComponent(ticker)}/announcements/${number}${choice}`;
+  return ask("GET", path, timeoutMs());
+}
+
 type FilePath = "/companies/{ticker}/file";
 
 /** The newest version of the company's file, or the one with this number. */
@@ -118,14 +141,16 @@ export async function refreshCompany(ticker: string, reports: boolean): Promise<
   const refresh = (one: string) => ask<Refreshed>("POST", `${one}/refresh`, wait);
   // The figures come first: with them comes the list of reports that have a text. After a
   // refusal the SEC is not asked again.
-  const both = async () => {
+  const fromTheSec = async () => {
     const figures = await refresh(path);
     if (figures.ok && figures.data.problem === "refused") return figures;
     const texts = await refresh(`${path}/texts`);
-    return figures.ok ? texts : figures;
+    if (texts.ok && texts.data.problem === "refused") return texts;
+    const announcements = await refresh(`${path}/announcements`);
+    return [figures, texts].find((answer) => !answer.ok) ?? announcements;
   };
   const answers = await Promise.all([
-    ...(reports ? [both()] : []),
+    ...(reports ? [fromTheSec()] : []),
     ...[`${path}/prices`, "/dollar", `${path}/news`].map(refresh),
   ]);
   return answers.every((answer) => answer.ok);

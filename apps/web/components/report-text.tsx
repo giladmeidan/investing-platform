@@ -57,7 +57,7 @@ export function ReportText(props: {
         <article aria-label={PART[part.name]} className="border-t border-line pb-10">
           <PartHead part={part} original={shown.url} />
           {passages.map((passage) => (
-            <Row key={passage.number} passage={passage} />
+            <PassageRow key={passage.number} passage={passage} />
           ))}
         </article>
       )}
@@ -98,7 +98,8 @@ function PartHead({ part, original }: { part: Part; original: string }) {
   );
 }
 
-function Row({ passage }: { passage: Passage }) {
+/** One passage, with its number, which opens it in the original. */
+export function PassageRow({ passage }: { passage: Passage }) {
   const { number, kind, text, url } = passage;
   return (
     <div

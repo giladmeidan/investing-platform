@@ -4,12 +4,12 @@ title: Read what a company announced since its last report
 phase: 3
 track: full
 depends: T010
-status: todo
+status: building
 branch: task/T012-announcements
 pr:
 done:
 waits:
-spend:
+spend: 0
 ---
 # T012: Company announcements
 
@@ -47,7 +47,28 @@ Any AI, proxy statements, insider sales (form 4: `LATER.md`), the Tel Aviv excha
 Some 6-K are 100 pages of accounts. The rules for finding text were hard in T007 (six major faults found by the separate reader): ask the owner's project for that reader's test generators, which are kept outside git.
 
 ## Build log
-Written by `builder`, 30 lines at most: what was built, choices, differences from the brief, commands and results, what is not done.
+Built 31 December 2026, without AI and without cost.
+
+**What works.** A company's page lists what it announced since its last report, then "earlier" ones of the last 12 months, each with date, kind, title and the original. A click opens the text: the main page and each exhibit 99, in numbered passages. The daily run, Refresh and `make refresh` read new ones. Floor activity names the companies with new ones.
+
+**Where.** `sources/filings.py` (what the SEC's pages mean, pure), `sources/sec_announcements.py` (reader and samples), `companies/announcement_reading.py` (what is stored), `companies/announcement_page.py` (what is shown), migration 0012 (four tables; the check on step names is made again with `announcements` in it, nothing is deleted).
+
+**Choices.**
+- The filing's index page says which file is an exhibit 99. A type that is missing or odd is not guessed from a file name.
+- All or nothing: an announcement is stored in one go, with every page, or tried again. One that keeps failing is given up after 3 different days, and is still listed.
+- The first reading takes 365 days. Later ones begin where the last ended, so a pause leaves no gap.
+- One company's reading ends after 45 seconds and says how many are left. The daily step goes on until none is left.
+- A refusal by the SEC, a missing contact or no connection ends the reading, and counts as no try.
+- The title is the first real heading of the press release. If there is none, the kind stands there.
+- An announcement filed on the day of the last report counts as "since".
+- Pictures on a page are counted, and the page says that they are not read.
+- Both SEC addresses share the pace that T007 set, at most 4 requests a second.
+
+**Different from the brief.** Nothing left out. "Not stated" is the kind of a 6-K.
+
+**Checked.** Unit tests 143 passed; database tests 246 passed; web tests 61 passed; the browser journey opens an announcement, an unreadable exhibit and a company without any. Screens looked at, at 1280 and 390 wide.
+
+**Not done.** No real announcement was read yet: `www.sec.gov` refuses without a contact, so that waits for the owner's Mac. The form of the SEC's index page is known from its description only, and must be confirmed there first. Announcements already stored are not read again when the rules change (`LATER.md`).
 
 ## Review
 Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.

@@ -28,6 +28,9 @@ Traps you cannot see in the code. One or two lines each. Delete one when it stop
 - **Some companies write no item headings,** only a table that says on which pages the items are (seen at Intel, GE, ASML and BP). Their parts are "not found", and that is right.
 - **After a change to those rules, raise `RULES`** in `report_parts.py`. Otherwise reports already read keep their old passages. The old edition stays stored, with its numbers.
 - **`www.sec.gov` holds the reports themselves** and refuses a request without a contact address. So real reports are read on the owner's Mac.
+- **An announcement has no title and no word for its kind in the SEC's list,** only the numbers of its items for an 8-K (9.01 just says that exhibits are there) and nothing for a 6-K. The title we show is the first real heading of the press release. The size in the list is that of the whole filing, not of its page.
+- **Which file is the press release** stands only on the filing's index page (`...-index.htm`), as its type `EX-99.1`. File names say nothing.
+- **An announcement is read once.** A change to the rules in `filings.py` or `report_page.py` does not change the ones already stored.
 
 - **Yahoo's news feed answers for an unknown ticker too,** with a title that names none. A known one without stories keeps its name in the title.
 - **Yahoo's news feed holds about 20 stories,** in no order. For the largest companies that is a few hours, so days without a refresh leave a gap.

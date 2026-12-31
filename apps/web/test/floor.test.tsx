@@ -24,6 +24,7 @@ const run: Run = {
   ended_at: "2026-12-31T08:15:00Z",
   cost: "0",
   new_reports: [],
+  announced: [],
   written: [],
   failed: 0,
   put_off: 0,
@@ -119,6 +120,7 @@ test("steps stand by company, and a run in one sentence", () => {
   expect(broughtBy({ ...run, new_reports: ["KO"], written: ["KO"], failed: 2 })).toBe(
     "New reports: KO. Files written: KO. 2 steps failed.",
   );
+  expect(broughtBy({ ...run, announced: ["KO"] })).toBe("New announcements: KO.");
 });
 
 test("the time of steps is added up, and never shown while one is under way", () => {

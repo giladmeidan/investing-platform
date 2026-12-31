@@ -23,13 +23,14 @@ from floor.llm.ledger import limits_of, spent_in_month
 from floor.llm.models import AiCall
 from floor.llm.problems import SAID
 
-What = Literal["dollar", "reports", "prices", "news", "file"]
+What = Literal["dollar", "reports", "announcements", "prices", "news", "file"]
 StepState = Literal["open", "done", "failed", "put_off", "dropped"]
 
 GOOD = {
     "read": "updated",
     "nothing_new": "no new one",
     "new_report": "a new one was read",
+    "new_announcement": "new ones were read",
     "none": "it files none with the SEC",
     "written": "written",
     "not_needed": "no new report, so it stays as it is",
@@ -79,6 +80,7 @@ class ShownRun(BaseModel):
     ended_at: datetime | None
     cost: Decimal
     new_reports: list[str]  # the tickers of the companies
+    announced: list[str]
     written: list[str]
     failed: int  # steps
     put_off: int  # files
@@ -160,6 +162,7 @@ def run_of(session: Session, run: FloorRun, working: bool) -> ShownRun:
         ended_at=run.ended_at,
         cost=sum((step.cost for step in steps), Decimal(0)),
         new_reports=tickers_of(run, "reports", "new_report"),
+        announced=tickers_of(run, "announcements", "new_announcement"),
         written=tickers_of(run, "file", "written"),
         failed=sum(step.state == "failed" for step in steps),
         put_off=sum(step.state == "put_off" and step.what == "file" for step in steps),
@@ -197,7 +200,7 @@ def said_of(step: FloorStep) -> str:
     if step.what == "file":
         busy = "waited too long for another file; the next run writes it"
         return busy if step.note == "busy" else OF_FILES[step.note]
-    if step.what == "reports":
+    if step.what in ("reports", "announcements"):
         text = step.note.startswith("text_")
         said = OF_THE_SEC[step.note.removeprefix("text_")]
         if step.state == "put_off":

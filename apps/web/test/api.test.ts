@@ -72,6 +72,7 @@ test("a refresh may take longer than reading, and its ticker stays in its place"
   };
   expect(await refreshCompany("A/../B", true)).toBe(true);
   expect(asked.sort()).toEqual([
+    "POST /companies/A%2F..%2FB/announcements/refresh",
     "POST /companies/A%2F..%2FB/news/refresh",
     "POST /companies/A%2F..%2FB/prices/refresh",
     "POST /companies/A%2F..%2FB/refresh",
@@ -90,6 +91,7 @@ test("one source that never answers does not stop the others", async () => {
   };
   expect(await refreshCompany("A", true)).toBe(false);
   expect(answered.sort()).toEqual([
+    "/companies/A/announcements/refresh",
     "/companies/A/news/refresh",
     "/companies/A/prices/refresh",
     "/companies/A/texts/refresh",
@@ -98,13 +100,18 @@ test("one source that never answers does not stop the others", async () => {
   expect(await refreshCompany("A", false)).toBe(true);
 });
 
-test("after the SEC refused, it is not asked for the text of the reports", async () => {
+test("after the SEC refused, it is not asked for anything more", async () => {
   const asked: string[] = [];
+  let refusing = "/companies/A/refresh";
   reply = (response, request) => {
     asked.push(request.url ?? "");
-    const refused = request.url === "/companies/A/refresh";
+    const refused = request.url === refusing;
     response.end(JSON.stringify({ problem: refused ? "refused" : null }));
   };
   expect(await refreshCompany("A", true)).toBe(true);
   expect(asked).not.toContain("/companies/A/texts/refresh");
+  refusing = "/companies/A/texts/refresh";
+  expect(await refreshCompany("A", true)).toBe(true);
+  expect(asked).toContain("/companies/A/texts/refresh");
+  expect(asked).not.toContain("/companies/A/announcements/refresh");
 });

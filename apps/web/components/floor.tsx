@@ -73,9 +73,9 @@ function Automatic({ floor }: { floor: FloorPage }) {
         </p>
       </form>
       <p className="max-w-[80ch] pt-2 text-xs text-dim">
-        Each day at {hour} the reports, prices and news of every company are read, which
-        is free. A company file is written again only when a new report is there. What was
-        missed while this computer slept is made up once.
+        Each day at {hour} the reports, announcements, prices and news of every company
+        are read, which is free. A company file is written again only when a new report is
+        there. What was missed while this computer slept is made up once.
       </p>
     </section>
   );

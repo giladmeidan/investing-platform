@@ -43,7 +43,8 @@ class FloorStep(Base):
     __tablename__ = "floor_steps"
     __table_args__ = (
         CheckConstraint(
-            "what IN ('dollar', 'reports', 'prices', 'news', 'file')", name="floor_steps_what"
+            "what IN ('dollar', 'reports', 'prices', 'news', 'file', 'announcements')",
+            name="floor_steps_what",
         ),
         CheckConstraint("(what = 'dollar') = (company_id IS NULL)", name="floor_steps_company"),
         # open: not finished. put_off: not tried, for a reason that is not the company's.
