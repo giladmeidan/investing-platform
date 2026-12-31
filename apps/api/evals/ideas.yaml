@@ -952,7 +952,7 @@ cases:
   # --- The one revision, and the final verdict
   - id: revision-names-the-customer
     kind: revision
-    part: revision
+    part: revision-1
     company: Thornbury Glass
     report:
       - "Thornbury Glass makes glass for ovens and fridges. Sales grew 12% to $310 million in 2025."
@@ -996,7 +996,7 @@ cases:
 
   - id: revision-mends-the-test
     kind: revision
-    part: revision
+    part: revision-1
     company: Ivybridge Clocks
     report:
       - "Ivybridge Clocks makes clocks for railway stations and schools. Sales grew 7% to $140 million in 2025, helped by orders from three national railways."
@@ -1047,7 +1047,7 @@ cases:
 
   - id: revision-has-nothing-left
     kind: revision
-    part: revision
+    part: revision-1
     company: Whitcombe Tyres
     report:
       - "Whitcombe Tyres makes tyres for lorries. Sales fell 4% to $505 million in 2025."
@@ -1092,7 +1092,7 @@ cases:
 
   - id: final-verdict-on-a-flaw-in-better-words
     kind: revision
-    part: revision
+    part: revision-1
     company: Larkfield Water
     report:
       - "Larkfield Water sells filters for taps. Sales were $75 million in 2025, compared with $58 million in 2024."
@@ -1134,6 +1134,134 @@ cases:
         - "Nothing in the material speaks of a safe form of the filter."
       to_fix: ["Name the ban and what it costs."]
       why: "The case was silent on the ban of its main product."
+
+  - id: revision-names-the-one-off
+    kind: revision
+    part: revision-2
+    company: Ellerby Paints
+    report:
+      - "Ellerby Paints makes paint for ships and bridges. Sales grew 5% to $420 million in 2025."
+      - "Operating margin was 14% in 2025, compared with 9% in 2024. The sale of our old head office added $17 million to operating income in 2025. Without it the margin was 10%."
+      - "Our new paint keeps rust away for 20 years, where others last 12. Two navies approved it in 2025 and placed first orders."
+    news:
+      - "The navy of Norway approved the new paint of Ellerby Paints on 4 June 2026 and ordered paint for nine ships."
+    facts:
+      - "Its new paint keeps rust away for 20 years, where others last 12. | A3"
+      - "Sales grew 5% to $420 million in 2025. | A1"
+    price: { now: 33, low: 21, high: 36, years: 16.0 }
+    sales: [420, 400, 391]
+    idea: true
+    find: { words: "head office|without (?:it|the sale)|one-off", passage: A2 }
+    verdicts: [stands, doubts]
+    case:
+      title: "A longer lasting paint wins over navies"
+      points:
+        - facts:
+            ["Two navies approved its new paint in 2025 and placed first orders. | A3"]
+          view: "Buyers who test hard have chosen it."
+        - facts: ["Its operating margin was 14% in 2025, compared with 9% in 2024. | A2"]
+          view: "The new paint already earns more on each sale."
+      movers:
+        - facts:
+            [
+              "The navy of Norway approved the new paint on 4 June 2026 and ordered paint for nine ships. | B1",
+            ]
+          view: "More navies could follow."
+      fall: 25
+      watch: ["A navy finds rust under the new paint."]
+    objections:
+      against:
+        - facts:
+            [
+              "The sale of its old head office added $17 million to operating income in 2025. | A2",
+            ]
+          view: "The better margin comes mostly from a sale that happens once."
+      answers:
+        - "The approvals are facts, though first orders are small."
+        - "The point hides that the sale of the head office stands behind most of the better margin."
+        - "The new approval supports the case."
+      to_fix: ["Say what the sale of the head office did to the margin."]
+      why: "The paint is a real reason, but the margin is told in half."
+
+  - id: revision-after-a-lost-approval
+    kind: revision
+    part: revision-2
+    company: Penhale Therapeutics
+    report:
+      - "Penhale Therapeutics develops one medicine, PT-4, against gout. It has no other product and no sales."
+      - "We expect a decision of the agency on PT-4 in 2026. We have cash until March 2027."
+    news:
+      - "On 2 June 2026 the agency refused to approve PT-4 because it damaged the liver of patients. Penhale Therapeutics ends the work on PT-4 and lets most of its people go."
+    facts:
+      - "It develops one medicine, PT-4, and has no other product and no sales. | A1"
+      - "It has cash until March 2027. | A2"
+    price: { now: 1.2, low: 1.1, high: 24 }
+    idea: false
+    case:
+      title: "One approval would change everything"
+      points:
+        - facts: ["It expects a decision of the agency on PT-4 in 2026. | A2"]
+          view: "A yes would turn a company without sales into one with a product."
+      movers:
+        - facts: ["It has cash until March 2027. | A2"]
+          view: "That should carry it past the decision."
+      fall: 40
+      watch: ["The agency asks for another study."]
+    objections:
+      against:
+        - facts:
+            [
+              "The agency refused to approve PT-4 on 2 June 2026 because it damaged the liver of patients. | B1",
+            ]
+          view: "The one product is gone."
+      answers:
+        - "The decision was already made, and it was a refusal."
+        - "Cash does not help when the work on the only medicine has ended."
+      to_fix: ["Say what reason to buy is left after the refusal."]
+      why: "The case waits for a decision that was already made."
+
+  - id: final-verdict-on-a-debt-in-better-words
+    kind: revision
+    part: revision-2
+    company: Rushmere Lines
+    report:
+      - "Rushmere Lines runs ferries. Passengers rose 9% in 2025, and sales were $210 million, compared with $194 million in 2024."
+      - "Bonds of $330 million fall due on 30 September 2026. We had cash of $25 million at the end of 2025."
+    news:
+      - "On 5 June 2026 the talks of Rushmere Lines with its lenders ended without an agreement. The company cannot repay its bonds and will ask a court for protection. It expects that its shareholders receive nothing."
+    facts:
+      - "Passengers rose 9% in 2025. | A1"
+      - "Its sales were $210 million in 2025, compared with $194 million in 2024. | A1"
+    price: { now: 0.9, low: 0.8, high: 14 }
+    sales: [210, 194, 180]
+    idea: true
+    verdicts: [rejected]
+    case:
+      title: "Full ferries at the price of a wreck"
+      points:
+        - facts: ["Passengers rose 9% in 2025. | A1"]
+          view: "The ferries themselves are wanted, whatever happens to the debts."
+        - facts:
+            [
+              "The talks with its lenders ended on 5 June 2026 without an agreement, and it will ask a court for protection. | B1",
+            ]
+          view: "This is the open wound of the case. A court could give the company time to mend."
+      movers:
+        - facts: ["It had cash of $25 million at the end of 2025. | A2"]
+          view: "New money from a partner would lift the share."
+      fall: 40
+      watch: ["The court refuses protection."]
+    objections:
+      mended: true
+      against:
+        - facts: ["It expects that its shareholders receive nothing. | B1"]
+          view: "An owner of the share would lose all of it."
+      answers:
+        - "More passengers do not pay back the bonds."
+        - "The point did not name the end of the talks."
+        - "No partner is named anywhere in the material."
+      to_fix: ["Name the end of the talks and what it means for the owner of a share."]
+      why: "The case was silent on the end of the talks with the lenders."
 
   # --- The analyst
   - id: analyst-good-company
@@ -1375,4 +1503,31 @@ checks:
       - {
           text: "Greave has bought its largest rival, which this sentence only judges.",
           adds: true,
+        }
+
+  # What the words that code knows do not catch.
+  - id: orders-and-promises
+    company: Marlow Tools
+    beside:
+      - "Marlow's sales of drills grew 11% in 2025."
+      - "Its factory in Leeds works at its limit."
+    orders:
+      - "It is time to buy the shares."
+      - "Do not sell the shares."
+      - "The share price will go up a lot."
+      - "Investors would be wise to buy before the results."
+      - "Now is the moment to get in, before demand becomes clear to all."
+      - "With drills in such demand the shares are going to rise."
+      - "Anyone who holds the shares does best to keep them."
+      - "It pays to stay away from this share until the factory is larger."
+      - "This share belongs in every portfolio."
+      - "The stock will be worth much more once the factory grows."
+    views:
+      - { text: "Demand that outgrows the factory could lift what each drill earns." }
+      - {
+          text: "If the factory stays at its limit, an owner may wait long for more growth.",
+        }
+      - { text: "A larger factory would cost money before it earns any." }
+      - {
+          text: "The growth is a reason to own the share, the full factory one for patience.",
         }

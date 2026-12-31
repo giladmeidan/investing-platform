@@ -165,6 +165,14 @@ def test_the_past_of_the_price_is_its_lowest_and_highest() -> None:
         ("Accumulate the stock on weakness.", "banned"),
         ("The share price will certainly go up a lot.", "banned"),
         ("Buyers could stay away, which would hurt.", None),
+        ("To survive the winter the company must have a new loan.", None),
+        ("Rate cuts would take away part of its income.", None),
+        ("Short delays would already hurt.", None),
+        ("Buy-backs could support the share.", None),
+        ("A must have for every owner.", "banned"),
+        ("Demand is strong, so sell nothing and buy more.", None),  # for the fact checker
+        ("Short the stock.", "banned"),
+        ("Sell.", "banned"),
     ],
 )
 def test_words_that_no_card_may_say(text: str, problem: str | None) -> None:
@@ -174,8 +182,25 @@ def test_words_that_no_card_may_say(text: str, problem: str | None) -> None:
 def test_the_challenger_may_count_points_but_name_no_figure() -> None:
     assert view_problem("Two of three points fail.") == "number"
     assert view_problem("Two of three points fail.", "verdict") is None
-    assert view_problem("It leaves out the bad half of its passage.", "answers") is None
-    for text in ("Sales fell 3%.", "It could double.", "It could rise by a third."):
+    for text in (
+        "It leaves out the bad half of its passage.",
+        "The point leaves out the bad half of its own passage.",
+        "All three points hold.",
+        "None of the four holds.",
+        "Two of the three weak points stay open.",
+    ):
+        assert view_problem(text, "answers") is None, text
+    for text in (
+        "Sales fell 3%.",
+        "It could double.",
+        "It could rise by a third.",
+        "It would lose half of its sales.",
+        "The other half of its sales is at risk.",
+        "Two thirds of its profit hang on one customer.",
+        "The margin fell five percent.",
+        "The margin fell two points.",
+        "The loan is ten million dollars more than its cash.",
+    ):
         assert view_problem(text, "verdict") == "number"
 
 
@@ -195,6 +220,7 @@ TEXTS = {
     "B2": "It hopes for a decision on August 9.",
     "B3": "The dividend is paid on 15 July 2026. A new shop opens on 30 July 2026.",
     "B4": "The court heard the case on 14 July 2025. It expects higher sales in 2026.",
+    "B5": "The court heard the case on July 14.",
 }
 PLAN = IdeaPlan(
     company="Example",
@@ -297,7 +323,8 @@ def test_one_good_test_is_enough_and_none_is_a_problem() -> None:
         # The day is that of something else in the passage, or of another year.
         ("A new shop opens.", "B3", "2026-07-15", "does not name its day"),
         ("The dividend is paid on 14 July 2026.", "B4", "2026-07-14", "No passage"),
-        ("The court heard the case on 14 July.", "B4", "2026-07-14", "names the day 2026-07-14"),
+        ("The court heard the case on 14 July.", "B4", "2026-07-14", "as one ahead"),
+        ("The court will hear it on 14 July.", "B5", "2026-07-14", "names the day 2026-07-14"),
         (COURT.text, "B1", "2027-08-03", "no day after today"),
         ("The court decides soon.", "B1", "", "no day after today"),
         ("The court decides.", "B9", "2026-08-03", "does not stand in a passage"),
@@ -354,6 +381,14 @@ def test_a_view_falls_with_the_facts_of_its_point() -> None:
     assert [looked_at(one).finding for one in (listed, order)] == ["adds", "advice"]
     with pytest.raises(ValueError):
         all_looked(items, [gone], [more, fine, fine])
+
+
+def test_a_point_with_only_the_price_left_is_a_lost_one() -> None:
+    price = Sentence(text="{P1}", passages=[])
+    points = [Point(facts=[SHOPS, price], view=""), Point(facts=[COURT], view="")]
+    items = sorter().points("case", [*points, Point(facts=[price], view="")])
+    assert not lost_points(items, {})  # the third never had a fact to lose
+    assert lost_points(items, {0: Looked(finding="not_supported")})
 
 
 def test_the_rules_come_from_the_settings() -> None:

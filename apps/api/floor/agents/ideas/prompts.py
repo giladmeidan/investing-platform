@@ -202,7 +202,8 @@ also when you would not buy the share yourself. Do not reject to be safe, and do
 stand to be nice.
 `why`: one or two plain sentences for the owner, at most 300 characters: what decided it.
 
-`why` and the answers hold no figure, amount, date or percentage, and no fact that is not in the \
+`why` and the answers hold no figure, amount, date or percentage, not even in words such as "half \
+of its sales", and no fact that is not in the \
 two cases above. {NEVER}"""
 
 REVISE = """\

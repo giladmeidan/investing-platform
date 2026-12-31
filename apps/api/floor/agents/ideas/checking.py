@@ -45,14 +45,33 @@ BANNED = re.compile(
     r"|\b(?:you|your|yours|yourself)\b"
     r"|\b(?:owners?|holders?|shareholders?|investors?|readers?)\b.{0,20}"
     r"\b(?:should|ought to|must|need to)\b"
-    r"|\b(?:a|rated|strong|clear) (?:buy|sell|hold)\b|\bmust[- ](?:buy|own|have)\b"
-    r"|(?:^|[.:;,!] ?)(?:please |so |now |just )*(?:buy|sell|accumulate|avoid|short|rate)\b"
+    r"|\b(?:a|rated|strong|clear) (?:buy|sell|hold)\b|\ba must[- ](?:buy|own|have)\b"
+    r"|\bmust-(?:buy|own)\b"
+    r"|(?:^|[.:;,!] ?)(?:please |so |now |just )*(?:"
+    r"(?:buy|sell|accumulate|avoid)(?: (?:the|this|these|it|them|its|more|now|on|at|before|into"
+    r"|shares?|stocks?)\b|[.!]|$)|(?:short|rate) (?:the|this|these|it|them|its)\b)"
     r"|\b(?:certainly|surely|undoubtedly|inevitably|without (?:a )?doubt)\b",
     re.IGNORECASE,
 )
-# The challenger counts points and speaks of halves, and that is no figure.
+# The challenger counts points and speaks of the bad half of a passage, and that is no figure.
+_COUNT = r"(?:one|two|three|four|five|six|seven|eight|nine|ten)"
 COUNTED = re.compile(
-    r"\b(?:two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|half)\b", re.IGNORECASE
+    r"(?<!by )(?<!fell )(?<!rose )(?<!lost )"
+    rf"\b{_COUNT}(?: of (?:the |its |these |those )?{_COUNT})?"
+    r" (?:of (?:the|its|these|those) )?(?:(?:other|main|weak|strong|first|last|remaining) )?"
+    r"(?:points?|reasons?|conditions?|facts|sides|cases|arguments|answers|objections|risks"
+    r"|movers|weaknesses|holds?|fails?|stands?|falls?)\b(?! of (?:margin|growth))"
+    r"|\b(?:good|bad|better|worse|weak|weaker|strong|stronger|other) half\b"
+    r"(?! of (?!(?:the|its|this|that|its own|the same) "
+    r"(?:passage|sentence|fact|source|story|point|text|announcement)\b))",
+    re.IGNORECASE,
+)
+# "On July 14", without a year, may be long ago.
+AHEAD = re.compile(
+    r"\b(?:will|shall|expects?|hopes?|plans?|intends?|scheduled|due|upcoming|payable"
+    r"|(?:is|are) (?:to|expected|planned|set)|(?:is|are) (?:paid|held|published|released)"
+    r"|decides?|begins?|starts?|opens?|ends?|expires?|holds?|publishes|reports|takes place)\b",
+    re.IGNORECASE,
 )
 JUDGED: tuple[Part, ...] = ("answers", "verdict")
 
@@ -212,17 +231,18 @@ def event_problem(
         return f"The event has no day after today and up to {end}, such as {end.isoformat()}."
     # The fact checker compares the sentence with the passage, so the day must stand in both.
     if not names_day(item.text, on):
-        return f"The sentence of the event does not name its day, {on}."
+        return f"The sentence of the event does not name its day, {on}, as one ahead."
     if not any(names_day(sorter.text_of(name), on) for name in item.passages):
         return f"No passage of the event names the day {on}."
     return None
 
 
 def names_day(text: str, on: date) -> bool:
-    """In one sentence, which names no other year alone."""
+    """In one sentence, which names no other year alone, or no year and speaks of what is ahead."""
     for one in re.split(r"(?<=[.!?])\s+(?=[A-Z])", text):
         years = set(years_alone(one))
-        if (f"{on:%b}", str(on.day)) in dates_in(one) and (not years or str(on.year) in years):
+        right = str(on.year) in years if years else AHEAD.search(one)
+        if right and (f"{on:%b}", str(on.day)) in dates_in(one):
             return True
     return False
 
@@ -331,10 +351,6 @@ def must_stand(items: Sequence[Item], looked: Mapping[int, Looked], frame: str) 
 def lost_points(items: Sequence[Item], looked: Mapping[int, Looked]) -> bool:
     """Whether a point of the case has no fact left. The challenger judged it with its facts, so
     an idea that lost one does not simply stand."""
-    points = {one.point for one in items if one.part == "case"}
-    left = {
-        one.point
-        for at, one in enumerate(items)
-        if one.part == "case" and one.kind != "view" and stood(at, looked)
-    }
-    return points != left
+    facts = {at: one for at, one in enumerate(items) if one.part == "case" and one.kind == "fact"}
+    left = {one.point for at, one in facts.items() if stood(at, looked)}
+    return left != {one.point for one in facts.values()}

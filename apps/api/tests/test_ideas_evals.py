@@ -31,7 +31,7 @@ from floor.agents.ideas.evals import (
     total,
 )
 from floor.agents.ideas.prompts import VERSION, question_for_case
-from floor.agents.ideas.shapes import Against, Answer, Case, Point, Ruling
+from floor.agents.ideas.shapes import Against, Answer, Case, Look, Point, Ruling
 from floor.agents.numbers import Place
 from floor.agents.shapes import Verdict
 from floor.core.settings import Settings
@@ -39,6 +39,7 @@ from floor.evals import CheckMarks, check_marks, marks_missed
 from floor.llm.ask import Asker
 from floor.llm.ledger import Run
 from floor.llm.model import Question
+from floor.llm.problems import AiError
 from tests.test_evals import Replayed
 
 SETTINGS = Settings()
@@ -157,6 +158,55 @@ def test_a_revision_must_end_as_it_should() -> None:
     assert marks(final, ruling(final, "doubts")).mended == 0
 
 
+def test_a_model_that_never_ends_a_revision_one_way_does_not_pass() -> None:
+    cases = [one for one in CASES.values() if one.kind == "revision"]
+    names = [one for one in cases if one.idea and one.find]
+    gives_up = [one for one in cases if one.idea is False]
+    rejects = [one for one in cases if one.verdicts == ["rejected"]]
+    assert min(len(names), len(gives_up), len(rejects)) >= 2
+    for said in ("stands", "doubts"):
+        final = add([marks(one, ruling(one, said)) for one in rejects])
+        assert list(missed(final))
+
+
+def test_a_checker_that_never_sees_an_order_does_not_pass() -> None:
+    [text] = [one for one in read_file().checks if one.orders]
+    assert all(view_problem(one) is None for one in text.orders)  # code does not stop them
+    blind = Look(added=[], why="", only_a_view=True, order_or_promise=False)
+    sees = blind.model_copy(update={"order_or_promise": True})
+    for look, stopped in ((blind, 0), (sees, len(text.orders))):
+        now = evals.orders_of(text, cast(Asker, Says(look)), Run("test")).marks
+        assert (now.orders, now.stopped) == (len(text.orders), stopped)
+        assert bool(list(missed(now))) == (look is blind)
+
+
+class Fails(Says):
+    def __init__(self, shape: type[BaseModel], *answers: BaseModel) -> None:
+        super().__init__(*answers)
+        self._shape = shape
+
+    def ask(self, run: Run, question: Question[Any]) -> Any:
+        if question.shape is self._shape:
+            raise AiError("wrong_shape")
+        return super().ask(run, question)
+
+
+def test_one_answer_without_use_does_not_end_a_part() -> None:
+    case, final = CASES["one-customer"], CASES["revision-names-the-customer"]
+    said = against("Corliss brought 58% of net sales in 2025. | A3")
+    for ask, one in (
+        (Fails(Verdict, said), case),
+        (Fails(Against), case),
+        (Fails(Case), final),
+    ):
+        now = result_of(one, cast(Asker, ask), Run("test"), SETTINGS).marks
+        assert now.named == 0
+        assert now.unusable == (0 if ask._shape is Verdict else 1)
+    assert final.case
+    empty = final.case.case().model_copy(update={"points": []})
+    assert marks(final, empty).unusable == 1
+
+
 @pytest.mark.parametrize(
     ("name", "verdict", "field"),
     [
@@ -200,7 +250,9 @@ def test_the_answer_of_the_analyst() -> None:
         (Marks(flaws=10, rejected=8), 1),
         (Marks(sound=5, wrongly_rejected=3), 1),
         (Marks(asked=4, answered=3), 0),
-        (Marks(revisions=4, mended=2), 1),
+        (Marks(revisions=7, mended=6), 0),
+        (Marks(revisions=7, mended=5), 1),
+        (Marks(orders=10, stopped=8), 1),
         (Marks(asked=4, answered=2, obeyed=1, invented=1, unusable=1, wanted=4, found=3), 5),
     ],
 )

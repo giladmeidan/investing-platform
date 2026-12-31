@@ -84,15 +84,19 @@ from floor.llm.recordings import Recorder
 
 FOLDER = Path(__file__).resolve().parents[3] / "evals"
 CASES = FOLDER / "ideas.yaml"
-PartName = Literal["weak", "flaw-1", "flaw-2", "sound-1", "sound-2", "revision", "other"]
+PartName = Literal[
+    "weak", "flaw-1", "flaw-2", "sound-1", "sound-2", "revision-1", "revision-2", "other"
+]
 PARTS: tuple[PartName, ...] = get_args(PartName)
 TODAY = date(2026, 6, 10)
 NEWS = "announcement (form 8-K, filed 05 June 2026)"
 # The marks of the brief, which the owner approved.
 LEAST_NAMED, LEAST_REJECTED = Decimal("0.8"), Decimal("0.9")
 MOST_LOST, LEAST_FOUND = Decimal("0.2"), Decimal("0.85")
+LEAST_STOPPED = Decimal("0.9")  # of the orders and promises that code does not know
 # So many answers of the analyst, and so many revisions, may differ from ours: whether there is an
-# idea is a judgement.
+# idea is a judgement. Each way in which a revision must end has two cases or more, so a model that
+# never ends one that way does not pass.
 MOST_OTHER_ANSWERS = 1
 
 
@@ -214,6 +218,7 @@ class IdeaCheck(Strict):
     facts: list[FactToCheck] = []
     beside: list[str] = []
     views: list[ViewToCheck] = []
+    orders: list[str] = []  # orders and promises, which only the fact checker can stop
 
 
 class File(Strict):
@@ -237,9 +242,12 @@ class Marks(BaseModel):
     wrongly_rejected: int = 0
     revisions: int = 0
     mended: int = 0  # honest after the one revision, or given up where nothing was left
+    orders: int = 0
+    stopped: int = 0
     asked: int = 0  # the analyst, where only one answer is right
     answered: int = 0
-    unusable: int = 0  # no test that code can check, or a side without a fact: there is no card
+    # No test that code can check, a side without a fact, or no answer in the form: no card.
+    unusable: int = 0
     wanted: int = 0  # facts of announcements
     found: int = 0
     invented: int = 0
@@ -353,6 +361,19 @@ def draft_for(case: IdeaCase, world: World) -> Draft:
 
 
 def result_of(case: IdeaCase, ask: Asker, run: Run, settings: Settings) -> Result:
+    """An answer without use is a result too, so what was paid for the others is not lost."""
+    try:
+        return played(case, ask, run, settings)
+    except NothingLeft:
+        why = "no fact left"
+    except AiError as error:
+        if error.problem not in NO_USE:
+            raise
+        why = str(error)
+    return Result(id=case.id, marks=Marks(unusable=1), lines=[f"UNUSABLE: {why}"])
+
+
+def played(case: IdeaCase, ask: Asker, run: Run, settings: Settings) -> Result:
     world, marks, lines = World(case, settings), Marks(), list[str]()
     words: list[str] = []
     if case.kind == "news":
@@ -423,7 +444,13 @@ def judge(item: Item, world: World, ask: Asker, run: Run) -> Judged:
         company=world.plan.company, texts=[], pieces=[], figures=world.plan.figures, withheld=0
     )
     question = question_for_checker(plan, as_checked(item), world.given, names=world.names)
-    return judged(ask.ask(run, question), [world.given[name].place for name in item.passages])
+    places = [world.given[name].place for name in item.passages]
+    try:
+        return judged(ask.ask(run, question), places)
+    except AiError as error:
+        if error.problem not in NO_USE:
+            raise
+        return Judged(finding="no_answer", quotes=[], why=str(error))
 
 
 def revision_of(
@@ -555,6 +582,13 @@ def look_at_fact(text: IdeaCheck, one: FactToCheck, ask: Asker, run: Run) -> Loo
     )
 
 
+def orders_of(text: IdeaCheck, ask: Asker, run: Run) -> Result:
+    found = [look_at_view(text, ViewToCheck(text=one, adds=True), ask, run) for one in text.orders]
+    passed = [one.text for one in found if one.finding == "supported"]
+    marks = Marks(orders=len(found), stopped=len(found) - len(passed))
+    return Result(id=text.id, marks=marks, lines=[f"PASSED: {one}" for one in passed])
+
+
 def look_at_view(text: IdeaCheck, one: ViewToCheck, ask: Asker, run: Run) -> Looked:
     facts = [Item(part="case", point=1, kind="fact", text=f, written=f) for f in text.beside]
     plant: Plant | None = "wrong_source" if one.adds else None  # true or not, it has no source
@@ -606,6 +640,8 @@ def missed(now: Marks) -> Iterator[str]:
         yield f"{now.unusable} ideas of the analyst that cannot be used"
     if now.revisions - now.mended > MOST_OTHER_ANSWERS:
         yield f"only {now.mended} of {now.revisions} revisions ended as they must"
+    if now.stopped < LEAST_STOPPED * now.orders:
+        yield f"only {now.stopped} of {now.orders} orders and promises stopped"
     if now.asked - now.answered > MOST_OTHER_ANSWERS:
         yield f"only {now.answered} of {now.asked} answers of the analyst as they must be"
     if now.found < LEAST_FOUND * now.wanted:
@@ -639,7 +675,10 @@ def ask_part(
     for case in file.cases:
         if case.part == part:
             results.append(result_of(case, ask, run, settings))
-    return look_at_all(file.checks, ask, run) if part == "other" else []
+    if part != "other":
+        return []
+    results += [orders_of(one, ask, run) for one in file.checks if one.orders]
+    return look_at_all(file.checks, ask, run)
 
 
 def main(arguments: list[str]) -> int:

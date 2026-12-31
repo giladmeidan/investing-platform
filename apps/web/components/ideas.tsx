@@ -299,6 +299,11 @@ function Terms({ card }: { card: IdeaCard }) {
           <Line line={card.event} />
         </Term>
       )}
+      {idea.frame === "short" && !(card.event && card.event_on) && (
+        <Term name="Waits for">
+          No event with a day: what the analyst named did not pass the check.
+        </Term>
+      )}
       <Term name="Written">
         <Time at={idea.made_at} />
         <span className="block text-xs text-dim">never changed since</span>
