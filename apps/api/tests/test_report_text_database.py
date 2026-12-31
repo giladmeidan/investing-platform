@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import threading
 from collections.abc import Iterator
+from dataclasses import replace
 from datetime import date
 from decimal import Decimal
 from typing import Any
@@ -224,11 +225,25 @@ def test_new_rules_make_a_new_edition_and_the_old_passages_stay(
     refresh(client)
     before = stored(engine)
     monkeypatch.setattr(text_reading, "RULES", RULES + 1)
-    fake.texts[YEAR.url] = made("better", RULES + 1)
+    cover = Cover((Security("AAPL", "Common Stock"),), None, True)
+    fake.texts[YEAR.url] = replace(made("better", RULES + 1), cover=cover)
     fake.texts[QUARTER.url] = "unreachable"
     assert refresh(client) == "unreachable"
     assert stored(engine)[: len(before)] == before
     assert page(client)["passages"][1]["text"] == "better - one"
+    # What the first page says is replaced: only the newest reading of it counts.
+    with engine.connect() as connection:
+        rows = connection.execute(
+            text(
+                "SELECT title, shares, depositary, report_covers.rules FROM report_covers"
+                " JOIN report_securities USING (report_id) ORDER BY rules, position"
+            )
+        )
+        assert [tuple(row) for row in rows] == [
+            ("Common Stock", 1000, False, RULES),
+            ("Notes", 1000, False, RULES),
+            ("Common Stock", None, True, RULES + 1),
+        ]
     assert page(client, "quarterly", "risks")["passages"][0]["text"] == "See | page 9"
 
 

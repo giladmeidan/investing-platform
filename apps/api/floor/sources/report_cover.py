@@ -24,19 +24,38 @@ MARKED = re.compile(
 CONTEXT = re.compile(r"""\bcontextref\s*=\s*["']([^"']+)["']""", re.IGNORECASE)
 SCALE = re.compile(r"""\bscale\s*=\s*["'](\d{1,2})["']""", re.IGNORECASE)
 TAG = re.compile(r"<[^<>]*>")
+# These do not end a word: some pages split one between two of them ("Comm" + "on Shares").
+INSIDE_A_LINE = re.compile(r"</?(?:span|font|b|i|u|em|strong|a|sup|sub|ix:\w+)\b[^<>]*>", re.I)
+HIDDEN_END = re.compile(r"</ix:header\s*>", re.IGNORECASE)  # in front of it is nothing to see
+FIRST_PAGE = 9_000  # characters of it, as a reader sees them
+# Words of a page that lists shares which stand for the company's own. Not those of a bank that
+# stand for a part of a preferred one.
+STANDS_FOR_OTHERS = re.compile(
+    r"\b(?:American|Global)\s+Deposit[ao]ry\b|\bADSs?\b|\bADRs?\b"
+    r"|\bnot\s+for\s+trading\b"
+    r"|\bDeposit[ao]ry\s+(?:shares?|receipts?)\W[^.]{0,30}?\brepresent\w*\s+"
+    r"(?:[\w()-]+\s+){1,5}?(?:ordinary|common)\b",
+    re.IGNORECASE,
+)
 NUMBER = re.compile(r"\d{1,3}(?:,\d{3})+|\d+")
 MOST_CHARACTERS = 300
+MOST_CODE = 1_000_000  # of the page, in which the words of its first page are
+
+
+def words(code: str) -> str:
+    return " ".join(unescape(TAG.sub(" ", INSIDE_A_LINE.sub("", code))).split())
 
 
 def cover_of(body: bytes) -> Cover:
+    page = body.decode("utf-8", "replace")
     symbols: dict[str, str] = {}
     titles: dict[str, str] = {}
     counts: dict[str, Decimal | None] = {}
-    for attributes, name, content in MARKED.findall(body.decode("utf-8", "replace")):
+    for attributes, name, content in MARKED.findall(page):
         context = CONTEXT.search(attributes)
         if context is None:
             continue
-        text = " ".join(unescape(TAG.sub(" ", content)).split())
+        text = words(content)
         if name.lower() == "tradingsymbol":
             symbols.setdefault(context[1], text)
         elif name.lower() == "security12btitle":
@@ -52,7 +71,11 @@ def cover_of(body: bytes) -> Cover:
     )
     known = [count for count in counts.values() if count is not None]
     whole = len(known) == len(counts) > 0
-    return Cover(securities, sum(known, Decimal(0)) if whole else None)
+    hidden = HIDDEN_END.search(page)
+    start = hidden.end() if hidden else 0
+    first = words(page[start : start + MOST_CODE])[:FIRST_PAGE]
+    depositary = STANDS_FOR_OTHERS.search(first) is not None
+    return Cover(securities, sum(known, Decimal(0)) if whole else None, depositary)
 
 
 def number(text: str, scale: int) -> Decimal | None:
@@ -77,10 +100,13 @@ NOT_A_SHARE = re.compile(
     re.IGNORECASE,
 )
 DEPOSITARY = re.compile(r"\bdeposit[ao]ry\b|\bAD[SR]s?\b", re.IGNORECASE)
-PART = r"half|halves|thirds?|quarters?|fourths?|fifths?|eighths?|tenths?|\w*(?:tieth|dredth)s?|of"
+# Only these may stand between "one" and "share". Another word, such as "hundred", may be a number.
+KIND = (
+    r"fully|paid|new|registered|ordinary|common|capital|equity|voting|non-voting|class|series|[A-Z]"
+)
 FOR_ONE = re.compile(
     r"\brepresent(?:s|ing)?\s+(?:one|1)\b(?!\s*[-\u2010-\u2015/.,\d])\s*(?:\((?:one|1)\)\s*)?"
-    rf"(?:(?!(?:{PART})\b)[\w-]+,?\s+){{0,5}}?(?:shares?|stock)\b",
+    rf"(?:(?:{KIND}),?\s+){{0,6}}(?:shares?|stock)\b",
     re.IGNORECASE,
 )
 
@@ -106,22 +132,23 @@ def bare(symbol: str) -> str:
     return re.sub(r"[^A-Z0-9]", "", symbol.upper())
 
 
-def share_of(ticker: str, securities: tuple[Security, ...]) -> Stands:
+def share_of(ticker: str, securities: tuple[Security, ...], depositary: bool) -> Stands:
     """What one share under this ticker stands for, by the report's own words. A share in Tel
-    Aviv has the same sign with .TA behind it."""
+    Aviv has the same sign with .TA behind it.
+
+    Some companies put the sign beside the name of their own share, and say only in the text of
+    the page that another one is traded, which stands for several. `depositary` is that text."""
     sign = bare(ticker.removesuffix(".TA"))
-    found = {stands_for(one.title) for one in securities if bare(one.symbol) == sign}
+    titles = [one.title for one in securities if bare(one.symbol) == sign]
+    found = {stands_for(title) for title in titles}
     if len(found) != 1:
+        return "unknown"
+    if depositary and not any(DEPOSITARY.search(title) for title in titles):
         return "unknown"
     return found.pop()
 
 
 def kinds_of(securities: tuple[Security, ...]) -> int:
     """How many kinds of the company's own shares are on an exchange, such as class A and B."""
-    return len(
-        {
-            one.title.lower()
-            for one in securities
-            if is_share(one.title) and not DEPOSITARY.search(one.title)
-        }
-    )
+    own = [one for one in securities if is_share(one.title) and not DEPOSITARY.search(one.title)]
+    return max(len({one.title.lower() for one in own}), len({bare(one.symbol) for one in own}))

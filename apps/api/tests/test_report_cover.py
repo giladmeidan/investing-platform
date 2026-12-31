@@ -30,7 +30,7 @@ def test_each_name_with_its_own_sign_and_all_shares_together() -> None:
     )
     cover = cover_of(page.encode())
     assert cover.securities == (
-        Security("EX.A", "Class A Common Stock , $0.01"),
+        Security("EX.A", "Class A Common Stock, $0.01"),
         Security("EX.B", "Class B Common Stock"),
     )
     assert cover.shares == 1_200_034
@@ -59,6 +59,11 @@ def test_a_number_of_shares_that_is_not_understood_is_none(count: str) -> None:
         ("American Depositary Shares, each representing one tenth of one share", "several"),
         ("American Depositary Shares, each representing 1/5 of an ordinary share", "several"),
         ("American Depositary Shares, each representing 1.5 ordinary shares", "several"),
+        ("American Depositary Receipts, each representing one B Share", "one"),
+        ("American Depositary Shares each representing one hundred ordinary shares", "several"),
+        ("ADSs, each representing one thousand Class A ordinary shares", "several"),
+        ("ADSs, each representing one and one-half ordinary shares", "several"),
+        ("ADSs, each representing one twenty-fifth ordinary share", "several"),
         ("American Depositary Shares", "unknown"),
         ("Preferred Stock Purchase Rights", "unknown"),
         ("Units, each of one share of common stock and one warrant", "unknown"),
@@ -72,22 +77,48 @@ def test_what_one_share_stands_for(title: str, stands: Stands) -> None:
 
 def test_the_share_is_found_by_its_sign() -> None:
     two = (Security("EX.A", "Class A Common Stock"), Security("EX.B", "Class B Common Stock"))
-    assert (share_of("EX-B", two), share_of("EX", two), share_of("EXB.TA", two)) == (
-        *("one", "unknown"),
-        "one",
-    )
+    found = [share_of(ticker, two, False) for ticker in ("EX-B", "EX", "EXB.TA")]
+    assert found == ["one", "unknown", "one"]
     assert kinds_of(two) == 2
+    assert kinds_of((Security("EX.A", "Common Stock"), Security("EX.B", "Common Stock"))) == 2
     depositary = Security("EX", "American Depositary Shares, each representing two ordinary shares")
     own = Security("EX", "Ordinary Shares, not for trading")
-    assert share_of("EX", (depositary,)) == "several"
-    assert share_of("EX", (depositary, own)) == "unknown"  # two answers
+    assert share_of("EX", (depositary,), True) == "several"
+    assert share_of("EX", (depositary, own), True) == "unknown"  # two answers
     assert kinds_of((depositary, own)) == 1
+
+
+TITLE, SIGN = "Security12bTitle", "TradingSymbol"
+OWN = fact(TITLE, "a", "Common Shares") + fact(SIGN, "a", "EX")
+LISTED = "<p>*Not for trading, but only in connection with the listing of ADSs.</p>"
+UNSIGNED = fact(TITLE, "b", "American Depositary Shares, each representing ten Common Shares")
+BANK = "<p>Depositary Shares, each representing a 1/400th interest in a share of Preferred</p>"
+
+
+@pytest.mark.parametrize(
+    ("page", "stands"),
+    [
+        (OWN, "one"),
+        # The sign stands beside the company's own share, and the text names another one.
+        (OWN + LISTED, "unknown"),
+        (OWN + UNSIGNED, "unknown"),
+        (f"<ix:header><p>ADS</p></ix:header>{OWN}{BANK}", "one"),
+        (OWN + "<p>Page 2.</p>" * 2000 + LISTED, "one"),  # far behind the first page
+        (OWN.replace("Common", "<span>Comm</span><span>on</span>"), "one"),
+        (fact(TITLE, "a", "ADSs, each representing one share") + fact(SIGN, "a", "EX"), "one"),
+    ],
+)
+def test_the_words_of_the_first_page_count_too(page: str, stands: Stands) -> None:
+    cover = cover_of(page.encode())
+    assert share_of("EX", cover.securities, cover.depositary) == stands
 
 
 def test_an_odd_page_takes_no_time() -> None:
     page = b'<ix:nonNumeric name="dei:TradingSymbol" contextRef="a">' * 20_000
     assert cover_of(page).shares is None
     assert cover_of(b"<ix:nonNumeric " + b" dei:" * 300_000).shares is None
+    assert not cover_of(b"<ix:header>" * 100_000).depositary
+    assert not cover_of(b"Depositary share represents " * 100_000).depositary
     assert cover_of(b"<ix:nonNumeric " * 100_000).shares == cover_of(b"").shares
 
 

@@ -34,6 +34,11 @@ class Split(NamedTuple):
     plain: bool  # such as 10 for 1. Not 1281 for 1000, which is how a spin-off is written
 
 
+def is_plain(new: Decimal, old: Decimal) -> bool:
+    whole = new == new.to_integral_value() and old == old.to_integral_value()
+    return whole and (max(new, old) <= 100 or 1 in (new, old))
+
+
 def product(splits: Iterable[Split], after: date, to: date | None = None) -> Decimal:
     """What the splits after one day, and up to another, do together."""
     times = Decimal(1)
@@ -97,11 +102,11 @@ def unsure_days(
     return sorted(unsure)
 
 
-Meaningless = Literal["loss", "near_zero", "too_many"]
+Meaningless = Literal["loss", "near_zero", "too_few", "too_many"]
 
 
 def years_of_profit(
-    price: Decimal, stated: Decimal, today: Decimal, least: Decimal, most: int
+    price: Decimal, stated: Decimal, today: Decimal, least: Decimal, few: Decimal, most: int
 ) -> Decimal | Meaningless:
     """The price divided by the profit per share. `stated` is the profit as its report rounded
     it, and `today` the same in today's shares."""
@@ -110,4 +115,6 @@ def years_of_profit(
     if stated < least:
         return "near_zero"
     years = price / today
+    if years < few:  # much more likely a wrong figure than so cheap a share
+        return "too_few"
     return "too_many" if years > most else years

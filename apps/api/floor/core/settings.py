@@ -137,6 +137,7 @@ class Settings(BaseSettings):
     # The price against the profit. Under so much a share, the rounding of the profit alone moves
     # the result by a tenth. Over so many years of profit, the profit is next to nothing.
     profit_least: Decimal = Field(default=Decimal("0.05"), ge=Decimal("0.01"))
+    profit_least_years: Decimal = Field(default=Decimal("0.5"), gt=0)
     profit_most_years: int = Field(default=200, gt=0)
     # A year that ended longer ago says nothing about today's price. A report about the year
     # after it can take 16 months.

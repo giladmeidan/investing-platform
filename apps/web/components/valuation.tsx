@@ -34,6 +34,7 @@ export function Valuation({ valuation }: { valuation: Data }) {
               )}
               <span className="block text-xs text-dim">
                 {today.price && `the price of ${day(today.price.day)}`}
+                {today.price?.old && <Old />}
                 {today.price && ` against the profit of ${today.label}`}
               </span>
             </p>

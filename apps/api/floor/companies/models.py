@@ -241,6 +241,8 @@ class ReportCover(Base):
 
     report_id: Mapped[int] = mapped_column(ForeignKey("reports.id"), primary_key=True)
     shares: Mapped[Decimal | None] = mapped_column(Numeric)  # of all kinds; empty: not marked
+    depositary: Mapped[bool]  # its text speaks of shares that stand for the company's own
+    rules: Mapped[int]  # the edition of our reading rules
     read_at: Mapped[datetime] = mapped_column(DateTime(timezone=True))
 
     report: Mapped[Report] = relationship(lazy="joined", innerjoin=True)

@@ -20,7 +20,7 @@ export const WHY_NONE: Record<WhyNone, string> = {
   several:
     "Not shown: one share here stands for several of the company's own, or for a part of one. The reports give the profit of one of its own.",
   unknown_share:
-    "Not shown: the first page of the newest report does not clearly say what this share is. It could stand for several of the company's own.",
+    "Not shown: the first page of the newest report does not clearly say what the share on the exchange is. It could stand for several of the company's own.",
   two_kinds:
     "Not shown: the company has several kinds of shares, and nothing shows that the profit in the reports is that of this one.",
   currency:
@@ -31,6 +31,7 @@ export const WHY_NONE: Record<WhyNone, string> = {
 export const WHY: Record<Why, string> = {
   loss: "not meaningful: a loss",
   near_zero: "not meaningful: hardly any profit",
+  too_few: "not shown: the profit is larger than the price, so a figure may be wrong",
   too_many: "not meaningful: the profit is tiny beside the price",
   no_profit: "profit per share not found",
   old_profit: "not shown: the newest profit is too old",

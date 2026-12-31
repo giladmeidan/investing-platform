@@ -1508,6 +1508,7 @@ export interface components {
         | (
             | "loss"
             | "near_zero"
+            | "too_few"
             | "too_many"
             | "no_profit"
             | "old_profit"

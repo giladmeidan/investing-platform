@@ -98,6 +98,7 @@ class Security:
 class Cover:
     securities: tuple[Security, ...] = ()
     shares: Decimal | None = None  # of all kinds together; empty: not marked
+    depositary: bool = False  # its text speaks of shares that stand for the company's own
 
 
 @dataclass(frozen=True)

@@ -7,7 +7,14 @@ from decimal import Decimal
 
 import pytest
 
-from floor.calculations.valuation import Split, Stated, product, unsure_days, years_of_profit
+from floor.calculations.valuation import (
+    Split,
+    Stated,
+    is_plain,
+    product,
+    unsure_days,
+    years_of_profit,
+)
 
 SPLIT_DAY = date(2024, 6, 10)
 TEN = Split(SPLIT_DAY, Decimal(10), True)
@@ -33,12 +40,18 @@ def unsure(*years: list[Stated], splits: tuple[Split, ...] = (TEN,)) -> list[dat
         ("1", "0.04", "0.04", "near_zero"),
         ("20", "0.5", "0.05", "too_many"),
         ("10", "0.05", "0.05", Decimal(200)),
+        ("150", "6000", "6000", "too_few"),  # a figure a thousand times too large
         ("1", "0.05", "0.005", Decimal(200)),  # what counts is how the report rounded it
     ],
 )
 def test_years_of_profit(price: str, stated: str, today: str, result: Decimal | str) -> None:
     found = years_of_profit(
-        Decimal(price), Decimal(stated), Decimal(today), least=Decimal("0.05"), most=200
+        Decimal(price),
+        Decimal(stated),
+        Decimal(today),
+        least=Decimal("0.05"),
+        few=Decimal("0.5"),
+        most=200,
     )
     assert found == result
 
@@ -101,3 +114,17 @@ def test_a_jump_like_a_split_that_no_split_explains() -> None:
     jumped = [said("8.00", 2023), said("2.00", 2024)]
     assert unsure(jumped, splits=()) == [date(2024, 2, 20)]
     assert unsure([said("8.00", 2023), said("7.10", 2024)], splits=()) == []  # a correction
+
+
+@pytest.mark.parametrize(
+    ("new", "old", "plain"),
+    [
+        ("10", "1", True),
+        ("3", "2", True),
+        ("1", "150", True),
+        ("1281", "1000", False),
+        ("1.281", "1", False),
+    ],
+)
+def test_which_splits_look_like_one(new: str, old: str, plain: bool) -> None:
+    assert is_plain(Decimal(new), Decimal(old)) == plain

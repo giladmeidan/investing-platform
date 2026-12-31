@@ -23,6 +23,7 @@ from floor.calculations.valuation import (
     Split,
     Stated,
     fits,
+    is_plain,
     product,
     unsure_days,
     years_of_profit,
@@ -142,10 +143,7 @@ def valuation_page_of(
     if {profit.currency for profit in profits} - {"USD", "ILS"}:
         return nothing("currency")
 
-    splits = [
-        Split(one.day, one.new / one.old, max(one.new, one.old) <= 100 or 1 in (one.new, one.old))
-        for one in known
-    ]
+    splits = [Split(one.day, one.new / one.old, is_plain(one.new, one.old)) for one in known]
     versions = versions_of(figures)
     material = Material(
         prices=prices,
@@ -217,7 +215,7 @@ def why_not_this_share(
     if cover is None:
         return "no_cover"
     securities = tuple(Security(one.symbol, one.title) for one in cover.securities)
-    stands = share_of(company.ticker, securities)
+    stands = share_of(company.ticker, securities, cover.depositary)
     if stands != "one":
         return "several" if stands == "several" else "unknown_share"
     if kinds_of(securities) < 2:
@@ -287,7 +285,12 @@ def divided(
         into_shekels = value.currency == "ILS"
         amount = amount * rate.value if into_shekels else amount / rate.value
     result = years_of_profit(
-        amount, value.value, each, settings.profit_least, settings.profit_most_years
+        amount,
+        value.value,
+        each,
+        settings.profit_least,
+        settings.profit_least_years,
+        settings.profit_most_years,
     )
     if isinstance(result, Decimal):
         row.years = float(result)

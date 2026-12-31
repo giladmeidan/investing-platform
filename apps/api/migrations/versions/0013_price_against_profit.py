@@ -38,6 +38,8 @@ def upgrade() -> None:
         "report_covers",
         sa.Column("report_id", sa.Integer, sa.ForeignKey("reports.id"), primary_key=True),
         sa.Column("shares", sa.Numeric),
+        sa.Column("depositary", sa.Boolean, nullable=False),
+        sa.Column("rules", sa.Integer, nullable=False),
         moment("read_at"),
     )
     op.create_table(
