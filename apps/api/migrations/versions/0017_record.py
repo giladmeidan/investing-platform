@@ -8,7 +8,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0017"
-down_revision = "0014"
+down_revision = "0016"
 
 KEPT = ("idea_ends", "idea_results", "idea_checks", "idea_feedback")
 STEPS = "'dollar', 'reports', 'prices', 'news', 'file', 'announcements', 'indexes'"

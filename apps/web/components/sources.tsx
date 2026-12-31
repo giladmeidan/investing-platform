@@ -1,15 +1,34 @@
+// What a sentence of the floor rests on, for a company's file and for an answer.
+import Link from "next/link";
 import { day } from "../lib/figures";
+import { type Source, sourceName } from "../lib/file";
 import { PART, REPORT } from "../lib/reports";
-import { type AnySource, sourceName } from "../lib/sources";
 
-const LINK = "underline decoration-faint underline-offset-4 hover:decoration-accent";
+export const LINK =
+  "underline decoration-faint underline-offset-4 hover:decoration-accent";
 
-/** What a sentence rests on. Its text is from outside, so it is only ever shown as text. */
+export function Quotes({ quotes }: { quotes: string[] }) {
+  if (quotes.length === 0) return null;
+  return (
+    <p className="wrap-anywhere text-dim">
+      The words that decided:{" "}
+      {quotes.map((quote, at) => (
+        <span key={quote}>
+          {at > 0 && ", "}
+          <q>
+            <bdi>{quote}</bdi>
+          </q>
+        </span>
+      ))}
+    </p>
+  );
+}
+
 export function Sources({
   sources,
   quotes = [],
 }: {
-  sources: AnySource[];
+  sources: Source[];
   quotes?: string[];
 }) {
   if (sources.length === 0) return null;
@@ -33,7 +52,7 @@ export function Sources({
   );
 }
 
-function SourceText({ source }: { source: AnySource }) {
+function SourceText({ source }: { source: Source }) {
   if (source.kind === "figure") {
     const { report } = source;
     return (
@@ -52,10 +71,21 @@ function SourceText({ source }: { source: AnySource }) {
   return (
     <>
       <p className="text-dim">
-        {source.kind === "announcement"
-          ? `Announcement, form ${source.form}, filed ${day(source.filed_on)}`
-          : `${REPORT[source.which]}, ${PART[source.part]}`}
-        , passage {source.number}.{" "}
+        {source.kind === "announcement" ? (
+          <>
+            <Link
+              href={`/companies/${encodeURIComponent(source.ticker)}/announcements/${source.number}`}
+              className={LINK}
+            >
+              Announcement of {day(source.filed_on)}
+            </Link>
+            , {source.form}, passage {source.passage}.{" "}
+          </>
+        ) : (
+          <>
+            {REPORT[source.which]}, {PART[source.part]}, passage {source.number}.{" "}
+          </>
+        )}
         <a href={source.url} target="_blank" rel="noreferrer" className={LINK}>
           Open the original
         </a>
@@ -73,23 +103,5 @@ function SourceText({ source }: { source: AnySource }) {
         </p>
       )}
     </>
-  );
-}
-
-/** The words of the source that decided. */
-export function Quotes({ quotes }: { quotes: string[] }) {
-  if (quotes.length === 0) return null;
-  return (
-    <p className="wrap-anywhere text-dim">
-      The words that decided:{" "}
-      {quotes.map((quote, at) => (
-        <span key={quote}>
-          {at > 0 && ", "}
-          <q>
-            <bdi>{quote}</bdi>
-          </q>
-        </span>
-      ))}
-    </p>
   );
 }

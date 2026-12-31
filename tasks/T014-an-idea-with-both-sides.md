@@ -65,7 +65,7 @@ The largest task of the phase. If the planner finds it too large, "collect and t
 
 ## Build log
 
-Built in `floor/agents/ideas` (its own questions, version and evaluation), migration 0014, the Ideas screen, the card, and the button on a company's page.
+Built in `floor/agents/ideas` (its own questions, version and evaluation), migration 0016, the Ideas screen, the card, and the button on a company's page.
 
 Choices:
 
@@ -161,7 +161,7 @@ AC9: not verified: waits for the paid runs
 Also tried: a second press and another company during a run ("The floor is looking already.", "...one at a time"); `/ideas/999` and `/ideas/abc` give 404. Screens: empty, running, no file, no reports, old price, failed, interrupted, rested, API and database down; cards stands, doubts, rejected, no idea; no sideways overflow or console error at 1280 and 390.
 Small: the card says "2 passages were not given to the models, because it reads like..." (should be "they read"); "wrong if" dates show as `2029-12-31`, elsewhere as `31 Dec 2029`.
 
-Migration 0014: applied to an empty database and on top of 0013; its upgrade deletes nothing.
+Migration 0014: applied to an empty database and on top of 0013; its upgrade deletes nothing. Renumbered to 0016 when main brought 0015 (T018): it is the same migration.
 Definition of done, not met: `verify` green (nine baseline tests wait for the paid runs); AI change evaluated against a baseline; Outcome and `spend` not filled in; "every limit is a setting" (`MOST_TESTS`, `LEAST_POINTS`, answer token limits are constants). Not checked by me: CI, review status on the latest commit.
 
 ## Outcome

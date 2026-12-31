@@ -179,10 +179,10 @@ def cut(passages: list[Given], most: int) -> list[list[int]]:
 # --- Our own figures
 
 
-def figures_of(page: CompanyPage) -> dict[str, Figure]:
+def figures_of(page: CompanyPage, years: int = YEARS) -> dict[str, Figure]:
     """What a sentence can point at: the last years, and the newest quarter if it is later."""
     found: list[Figure] = []
-    for period in page.years[:YEARS]:
+    for period in page.years[:years]:
         found += figures_in(period, page.years)
         before = year_before(period, page.years)
         if before and not can_compare(period, before):

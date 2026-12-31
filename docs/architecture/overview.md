@@ -55,7 +55,7 @@ A small system on one computer. Two apps and one database, not microservices.
 - A model names a price or a multiple only by its handle (`{P1}`, `{V1}`). For "wrong if" it names a measure, a fall and a day; `wrong_if.py` works out the value and refuses a test that says nothing.
 - The verdict is a model's. Code lowers it and never lifts it: a point that fails, that got no answer, or that lost its facts in the check leaves no more than "with doubts".
 - No card when a side has no fact left, or nothing that code can check would prove it wrong. After a rejected idea the company rests for 30 days, unless it published something new.
-- An idea is stored in one transaction. After that the database refuses each UPDATE, DELETE and late INSERT on it (migration 0014).
+- An idea is stored in one transaction. After that the database refuses each UPDATE, DELETE and late INSERT on it (migration 0016).
 - One idea at a time. A run that stopped goes on after its last saved step, as with a file.
 
 ## What happens to an idea later
@@ -67,6 +67,22 @@ A small system on one computer. Two apps and one database, not microservices.
 - Nothing ends without a known price. An idea whose time is up waits for the close of its last day, and for a reading of the reports when one of them could still prove it wrong.
 - Its result is stored once the share and the index are known up to the end. Like the ideas, these rows never change (migration 0017). Feedback is a new row each time, and the newest counts.
 - Of the owner's words only the reasons from the list may guide the search for ideas, as counts (`reasons_of`). The free note goes nowhere.
+
+## How a question to the floor is answered
+
+```
+ understand ──► look up ──► write ──► check by code ──► check the facts ──► store
+ Haiku: which    code: search by   Sonnet: at most       as in a file     Haiku: one sentence   what fails is
+ companies and   words in          10 sentences, or                       and its passages      taken out
+ what words      PostgreSQL        "nothing"
+```
+
+- The code is in `agents/ask`. It looks in the newest reports, the announcements of a year and our figures. A company's file leads to passages, and is never a source itself.
+- A word that few passages have counts for more. Each search gets its own best passages in first, so that a long one does not keep out a short one that answers. What had no room is said (`search.py`).
+- Each sentence is about one company, and code refuses a passage or a figure of another one. So two companies stand side by side, and no model compares them.
+- What the floor cannot see is said by code, in fixed words. The writer may name what is missing only in words of the question itself. Asked about several companies, each one that the answer says nothing of is named.
+- When nothing is found, no second model is asked. One question has a lower limit than other runs, `ask_one_question_usd`.
+- Nothing is corrected, unlike in a file, and a question that stopped does not go on.
 
 ## How a daily run goes
 
@@ -103,5 +119,6 @@ Breaking one of these blocks a merge.
 | View | What a writer makes of its facts. It holds no number and no new fact |
 | Years of profit | The price divided by the diluted profit of one share of a financial year, both in today's shares (P/E). No number when a split or the kind of share is not certain |
 | Announcement | What a company told the SEC between its reports: form 8-K, or 6-K for a foreign company. Its text is read once and never changed |
+| Question | What the owner asked on the Ask screen, with its answer. Hidden at most, never deleted |
 | Limited | A company without SEC reports: prices and news only |
 | Run | One pass over the companies, daily or for the files that the owner asked for, with its steps and cost. Inside it, each file has a run of the analyst |

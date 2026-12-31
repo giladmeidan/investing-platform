@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
+from floor.agents.ask.routes import router as ask
 from floor.agents.ideas.routes import router as ideas
 from floor.agents.routes import router as agents
 from floor.companies.routes import router as companies
@@ -55,6 +56,7 @@ def create_app(by_itself: bool = False) -> FastAPI:
     app.include_router(ideas)
     app.include_router(record)
     app.include_router(daily)
+    app.include_router(ask)
 
     @app.get("/health", responses={503: {"model": ErrorAnswer}})
     def health(session: Annotated[Session, Depends(get_session)]) -> Health:

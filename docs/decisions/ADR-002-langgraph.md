@@ -15,6 +15,9 @@ A research run has several agents, a challenge, at most one revision, and a fact
 Good: saved state, visible steps, resuming without paying twice.
 Bad: a dependency to learn and keep up with. Its saved state is a second record beside our own tables, so our tables are the truth.
 
+## Not used for Ask (T018, 31 December 2026)
+A question to the floor is a short straight line that costs a few cents, so it is plain functions. One that stopped in the middle does not go on: the owner asks again.
+
 ## Alternatives
 - **Plain functions.** Simplest, and right for short linear work. Here we would write saving and resuming ourselves.
 - **Temporal.** Strong for long workflows, but a heavy service for one computer.
