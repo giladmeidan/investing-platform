@@ -56,7 +56,7 @@ Choices:
 - Advice is a separate yes or no in the checker's answer.
 - "One-fourth" is now compared by code, like "a quarter".
 
-The marks (`evals/checks.yaml`): 97 sentences, 33 true, 13 with a wrong number and 51 with another mistake. Code lets all 51 and 8 of the 13 pass, so the marks are the checker's own. A true sentence counts as lost at the first no, although in a file it gets one more try.
+The marks (`evals/checks.yaml`): 98 sentences, 33 true, 13 with a wrong number and 52 with another mistake. Code lets all 52 and 8 of the 13 pass, so the marks are the checker's own. A true sentence counts as lost at the first no, although in a file it gets one more try.
 
 After the review, of finding 8: two small words no longer decide, and a lost minus is seen. A quote may still run from one table row into the next, because those words do stand there in that order.
 
@@ -64,7 +64,8 @@ After the verification: a sentence that only had to be asked about again no long
 
 After the first three real files (questions version 5, not in the review above):
 - Code had refused four true Coca-Cola sentences for good, because an amount lacked its own period. A sentence that code refuses for a number or a period now goes back in the same single correction. No check got weaker: the new text must pass code and the fact checker. Migration 0009 allows `by_code` as a finding.
-- The checker let two misleading sentences stand. Its question now names a claim weaker than its source, bad news left out beside the good, and a one-off left out. Twelve new sentences in `checks.yaml` measure that.
+- The checker let two misleading sentences stand. Its question now names a claim weaker than its source, bad news left out beside the good, and a one-off left out. Thirteen new sentences in `checks.yaml` measure that. One of them was marked true before: that the company "thinks it will probably win", without the 1.1 billion it had paid. The checker refused it in the second measurement, rightly by the new rule, so it is now a planted one and its place has a true sentence with the payment.
+- That measurement also showed a mistake in `numbers.py`: a reason behind the second of two dates ("..., primarily due to pricing") took that date away from its amount, and a true sentence was refused. Now only a reason before the date does. Swapped and wrong dates are still refused, with tests.
 
 ## Review
 | # | Severity | Where | What is wrong | How to see it fail | Status |

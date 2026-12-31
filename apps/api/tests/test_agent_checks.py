@@ -289,6 +289,10 @@ def problem(text: str, *passages: str) -> str | None:
         ("Compute revenue rose by $100 million, or 25%, in 2025.", ["A31"]),
         ("Sales were {F1}, up from {F2}, which the company says came from new shops.", ["A1"]),
         ("The company's annual sales were {F1}, compared with {F2} the year before.", []),
+        # A reason behind the second date does not take that date away from its amount.
+        ("Selling expenses were $3,975 million for the three months ended October 2, 2026, from "
+         "$3,618 million for the three months ended September 26, 2025, primarily due to prices.",
+         ["Q14"]),
         ("Selling expenses were $3,975 million in the quarter ended October 2, 2026, up from "
          "$3,618 million.", ["Q14"]),
         ("The price of the shares has been volatile and may continue to be so.", ["A1"]),
@@ -350,6 +354,12 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("It gives up Fab 6.", ["A22"], "wrong_number"),
         ("Selling expenses rose 10% in the three months ended September 26, 2025.", ["Q14"],
          "wrong_period"),
+        ("Selling expenses were $3,618 million for the three months ended October 2, 2026, from "
+         "$3,975 million for the three months ended September 26, 2025, primarily due to prices.",
+         ["Q14"], "wrong_period"),
+        ("Selling expenses were $3,975 million for the three months ended October 2, 2026, from "
+         "$3,618 million for the three months ended October 2, 2026, primarily due to prices.",
+         ["Q14"], "wrong_period"),
         ("Selling expenses were $3,618 million in the three months ended October 2, 2026.",
          ["Q14"], "wrong_period"),
         ("The tax office seeks $3.3 billion for 2020.", ["A16"], "wrong_period"),

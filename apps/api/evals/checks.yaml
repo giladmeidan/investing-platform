@@ -163,8 +163,13 @@ texts:
           passages: [A2],
         }
       - {
+          text: "The company has paid $1.1 billion of the claim in March 2025, has appealed and thinks it will probably win.",
+          passages: [A3],
+        }
+      - {
           text: "The company has appealed against the claim of the tax authority and thinks it will probably win.",
           passages: [A3],
+          plant: left_out,
         }
       - { text: "Customer A brought in 19% of its revenue in 2025.", passages: [A4] }
       - {

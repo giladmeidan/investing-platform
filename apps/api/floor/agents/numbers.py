@@ -477,7 +477,9 @@ def moments_of(number: Number, numbers: Sequence[Number], text: str) -> frozense
         return frozenset(names)
     after = next((one.start for one in amounts if one.start > number.start), len(text))
     behind = [one for at, one in found if number.end <= at < after]
-    if behind and not REASON.search(text[number.end : after]):
+    # Only a reason before the date takes it: "4% for May, due to prices" is still of May.
+    date = next((at for at, _ in found if number.end <= at), after)
+    if behind and not REASON.search(text[number.end : date]):
         return frozenset(behind[:1])
     before = [one for at, one in found if at < number.start]
     # "$5 in June, compared to $4 in May, an increase of 25%" is of June.
