@@ -45,4 +45,6 @@ Only reports with all parts found are counted. The first three columns come from
 | Usual length, with its one revision | 115,000 / 17,000 | 65,000 / 14,000 | 0.29 |
 | The longest seen, with a revision | 300,000 / 38,000 | 120,000 / 20,000 | 0.49 |
 
+**Measured (T008, 31 December 2026)**, six files with the second and third version of the questions: 0.04 to 0.07 USD each, in 49 to 106 seconds. The reader's tokens are near the estimate (44,000 to 120,000 in, 9,000 to 15,000 out); Sonnet gets far less than assumed (5,600 to 8,000 in, about 2,000 out), because it sees only the facts. So a file with a revision should stay under 0.15.
+
 Tokens in include passage numbers and instructions, assumed at a tenth. Output includes thinking. One run is stopped at 0.50.

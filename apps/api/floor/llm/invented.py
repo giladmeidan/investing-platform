@@ -20,6 +20,11 @@ class InventedModel:
         return len(question.system + question.prompt) // 4 + 1
 
     def send[S: BaseModel](self, question: Question[S]) -> Reply:
-        """Says "ready" to everything, which is all that `make ai-check` asks for."""
-        text = json.dumps(dict.fromkeys(question.shape.model_fields, "ready"))
+        """A form can bring its own made-up answer. To any other one it says "ready", which is
+        all that `make ai-check` asks for."""
+        invented = getattr(question.shape, "invented", None)
+        if invented:
+            text: str = invented(question.prompt)
+        else:
+            text = json.dumps(dict.fromkeys(question.shape.model_fields, "ready"))
         return Reply(text, self.count(question), output_tokens=20)

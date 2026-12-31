@@ -11,6 +11,7 @@ import {
 } from "../lib/figures";
 
 const value = (text: string): Value => ({
+  id: 1,
   value: text,
   currency: "USD",
   read_at: "2026-01-01T00:00:00Z",

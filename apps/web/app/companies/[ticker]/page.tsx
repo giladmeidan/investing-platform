@@ -1,6 +1,7 @@
 import { revalidatePath } from "next/cache";
 import { notFound, redirect } from "next/navigation";
 import type { ReactNode } from "react";
+import { FilePanel } from "../../../components/company-file";
 import { FiguresChart } from "../../../components/figures-chart";
 import { News } from "../../../components/news";
 import { Prices } from "../../../components/prices";
@@ -12,6 +13,7 @@ import { Time } from "../../../components/time";
 import {
   type Currency,
   readCompany,
+  readFile,
   readNews,
   readPrices,
   readTexts,
@@ -51,11 +53,12 @@ export default async function Page(props: Props) {
   const ticker = await tickerOf(props);
   const asked = await props.searchParams;
   const { span, currency } = choiceOf(asked);
-  const [company, prices, news, texts] = await Promise.all([
+  const [company, prices, news, texts, file] = await Promise.all([
     readCompany(ticker),
     readPrices(ticker, span, currency),
     readNews(ticker),
     readTexts(ticker),
+    readFile(ticker),
   ]);
   if (!company.ok) {
     if (company.problem === "not_found") notFound();
@@ -105,6 +108,11 @@ export default async function Page(props: Props) {
           <strong className="font-semibold text-bad">The refresh did not finish.</strong>{" "}
           What you see is what was stored before.
         </p>
+      )}
+      {file.ok ? (
+        <FilePanel page={file.data} />
+      ) : (
+        <Note>The company&apos;s file cannot be read right now.</Note>
       )}
       {prices.ok ? (
         <Prices prices={prices.data} span={span} linkTo={linkTo} />

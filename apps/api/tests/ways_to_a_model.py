@@ -8,7 +8,7 @@ import re
 # All that code outside `floor/llm` may take from it. None of it can make a call but `asker`.
 OPEN = {
     "floor.llm.ask": {"Asker", "asker", "off_because"},
-    "floor.llm.ledger": {"Purpose", "Run", "State", "limits_of", "spent_in_month"},
+    "floor.llm.ledger": {"Purpose", "Run", "State", "cost_of_run", "limits_of", "spent_in_month"},
     "floor.llm.model": {"Question"},
     "floor.llm.models": {"AiCall"},
     "floor.llm.problems": {"AiError", "Problem", "SAID"},

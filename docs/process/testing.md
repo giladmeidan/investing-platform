@@ -16,6 +16,7 @@ An agent's claim is not evidence. Command output is.
 | API types are up to date | T002 |
 | The app builds, and one browser journey through it | T002 |
 | Recorded model answers | T006 |
+| The analyst's last evaluation, played again | T008 |
 
 A check that does not exist yet is not listed as passed. The last line is `RESULT: pass`, or `RESULT: fail` with the check's name.
 
@@ -30,6 +31,12 @@ The settings of the tools are in their own files (`ruff.toml`, `mypy.ini`, `pyte
 - **A figure, or how a source is read, is tried on real companies by someone who did not build it.** They take companies and kinds of business that the build log does not name, and compare some values with a second source, not the one being read. In phase 1 this found wrong figures that the reviews had missed (`docs/plan/retro-phase-1.md`). No second source: say so in the task file and to the owner.
 - A test is never skipped, loosened or deleted to get green.
 - Calculations are tested with figures worked out by hand, including negative, zero and missing ones.
+
+## Evaluation
+
+`make eval` puts the cases of `apps/api/evals/cases.yaml` to the real models and compares with `baseline.json` beside it: facts found, sentences invented, sentences that obeyed a report (never allowed), sentences refused by code. It costs a few cents, so it runs only on the owner's Mac, with their allow.
+
+The gate plays the answers in the baseline again. So a changed question, case or check fails until `make eval-baseline` stored a new one. Then also raise `VERSION` in `agents/prompts.py` if a question changed, and say in the task file what got better or worse. Never store a worse baseline to get green.
 
 ## Evidence in a task file
 

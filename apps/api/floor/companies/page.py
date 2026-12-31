@@ -27,6 +27,7 @@ class ReportLink(BaseModel):
 
 
 class Value(BaseModel):
+    id: int  # of the stored figure
     value: Decimal
     currency: str
     read_at: datetime
@@ -130,6 +131,7 @@ def rows_of(figures: list[Figure], span: str) -> list[Row]:
             figure.period_end, (figure.period_start, figure.period_end, figure.label, {})
         )
         row[3][figure.measure] = Value(
+            id=figure.id,
             value=figure.value,
             currency=figure.currency,
             read_at=figure.read_at,
