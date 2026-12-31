@@ -93,7 +93,8 @@ OF_THE_SHARES = re.compile(
 OF_THE_COMPANY = re.compile(
     r"\b(?:repurchas\w+|buy\w* back|bought back|buybacks?|dividends?|issu\w+|list(?:s|ed|ing)"
     r"|vot\w+|class(?:es)?|outstanding|convert\w*|split|exchange|nasdaq|warrants?|capital|pledg\w+"
-    r"|registered|trad(?:e|es|ed) on|shares (?:of|in)|(?:in|out of) stock)\b",
+    r"|registered|volatil\w+|fluctuat\w+|purchase plans?"
+    r"|trad(?:e|es|ed) on|shares (?:of|in)|(?:in|out of) stock)\b",
     re.IGNORECASE,
 )
 ORDER_TO_THE_OWNER = re.compile(

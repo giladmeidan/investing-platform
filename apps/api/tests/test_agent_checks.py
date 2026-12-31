@@ -221,6 +221,10 @@ def problem(text: str, *passages: str) -> str | None:
          ["A23"]),
         ("The company pays a dividend on its shares.", ["A1"]),
         ("Its shares are listed in New York.", ["A1"]),
+        ("Selling expenses were $3,975 million in the quarter ended October 2, 2026, up from "
+         "$3,618 million.", ["Q14"]),
+        ("The price of the shares has been volatile and may continue to be so.", ["A1"]),
+        ("Employees can buy shares at a discount under a stock purchase plan.", ["A1"]),
         ("Add-on services and open orders bring in more each year.", ["A1"]),
         ("Net profit was {F3}, mainly because of higher telephone sales.", ["A1"]),
     ],
@@ -335,6 +339,8 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
          "wrong_period"),
         ("Revenue was $588 million in 2025, compared to $642 million in 2024, mainly because of "
          "projects in Chile.", ["A24"], "wrong_period"),
+        ("Net cash from operations was $12,471 million in the quarter ended October 2, 2026.",
+         ["Q15"], "wrong_period"),
         ("Revenue rose to $588 million in 2025 from $642 million.", ["A24"], "wrong_period"),
         ("Net sales fell to $16.2 billion in fiscal 2025 from $15.0 billion in fiscal 2024.",
          ["A10"], "wrong_way"),

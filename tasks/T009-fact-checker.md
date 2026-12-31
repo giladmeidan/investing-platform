@@ -38,6 +38,7 @@ Checking against the web or a second report, the challenger (phase 3).
 6. The files of all example companies are made, and their real cost is reported beside the plan's estimate.
 
 ### Risks and what to read first
+Advice belongs to this check too. The verifier of T008 wrote 26 sentences of advice and the word lists let 15 through, such as "Selling would be a mistake at this point." and "Now is the moment to get in." No real model wrote any.
 Haiku may be too weak for turned meanings. Criterion 5 is the way out, inside the budget.
 
 ## Build log

@@ -65,7 +65,7 @@ THE_TWO = re.compile(
 )
 SPAN = re.compile(
     r"\b(?:(first|second|third|fourth) quarter|(three|six|nine|twelve)[ -]months?"
-    r"|Q([1-4])(?!\d)|(first|second) half)\b",
+    r"|Q([1-4])(?!\d)|(first|second) half|(quarter)(?= ended))\b",
     re.IGNORECASE,
 )
 QUARTERS = {"1": "first", "2": "second", "3": "third", "4": "fourth"}
@@ -219,11 +219,12 @@ def numbers_in(text: str) -> list[Number]:
 def spans_in(text: str) -> set[str]:
     """Parts of a year: "third quarter" (also for "Q3"), "nine months"."""
     found = set()
-    for quarter, months, short, half in SPAN.findall(text):
+    for quarter, months, short, half, ended in SPAN.findall(text):
         if quarter or short:
             found.add(f"{(quarter or QUARTERS[short]).lower()} quarter")
         found |= {f"{months.lower()} months"} if months else set()
         found |= {f"{half.lower()} half"} if half else set()
+        found |= {"three months"} if ended else set()  # "the quarter ended October 2"
     return found
 
 
@@ -406,7 +407,7 @@ def span_of(number: Number, numbers: Sequence[Number], text: str) -> str | None:
     behind = spans_in(text[number.end : after[0] if after else len(text)])
     if len(behind) == 1:
         return next(iter(behind))
-    before = [one[0] for one in SPAN.finditer(text[: number.start])]
+    before = [text[one.start() : one.end() + 6] for one in SPAN.finditer(text[: number.start])]
     return next(iter(spans_in(before[-1])), None) if before and not behind else None
 
 
