@@ -149,7 +149,8 @@ class World:
         self.wire = Wire()
         self.wire.filings = ()
         self.limits = Limits({"run": Decimal(7), "test": Decimal(3)}, Decimal("0.50"))
-        self.settings = Settings(anthropic_api_key=SecretStr("key"))
+        # The floor's own search for ideas has its own tests.
+        self.settings = Settings(anthropic_api_key=SecretStr("key"), scout_ideas=0)
         self.pauses: list[float] = []
         self.while_waiting: Callable[[], None] = lambda: None
         self.nudges = 0

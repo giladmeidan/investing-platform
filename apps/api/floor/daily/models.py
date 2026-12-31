@@ -44,11 +44,11 @@ class FloorStep(Base):
     __table_args__ = (
         CheckConstraint(
             "what IN ('dollar', 'reports', 'prices', 'news', 'file', 'announcements', 'indexes',"
-            " 'record')",
+            " 'record', 'scout', 'idea')",
             name="floor_steps_what",
         ),
         CheckConstraint(
-            "(what IN ('dollar', 'indexes', 'record')) = (company_id IS NULL)",
+            "(what IN ('dollar', 'indexes', 'record', 'scout')) = (company_id IS NULL)",
             name="floor_steps_company",
         ),
         # open: not finished. put_off: not tried, for a reason that is not the company's.
@@ -71,6 +71,7 @@ class FloorStep(Base):
     # Of a file: the reports that asked for it, to count the tries for them.
     reports: Mapped[str | None] = mapped_column(Text)
     file_run_id: Mapped[str | None] = mapped_column(ForeignKey("file_runs.id"))
+    ai_run_id: Mapped[str | None] = mapped_column(Text)  # of the scout's or an idea's AI calls
     started_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
     ended_at: Mapped[datetime | None] = mapped_column(DateTime(timezone=True))
 

@@ -312,6 +312,11 @@ def feedback_by_idea(session: Session, number: int | None = None) -> dict[int, l
     return found
 
 
+def reasons_now(session: Session) -> dict[Reason, int]:
+    """What guides the search for ideas."""
+    return reasons_of([said[0] for said in feedback_by_idea(session).values()])
+
+
 def reasons_of(newest: Sequence[Feedback]) -> dict[Reason, int]:
     """The newest word on each idea, counted. This may guide the search for ideas (T016): it holds
     no word that the owner wrote."""

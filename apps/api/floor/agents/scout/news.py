@@ -1,0 +1,323 @@
+"""What is new about a company since a moment, noted by code from what is stored. No model.
+
+New is what the app read since then and what was filed since then: a report, an announcement, a
+price that moved beyond its usual size, and a price that left the range of the last years of profit.
+The rest stands beside it so that the scout can judge, and is no reason to look.
+"""
+
+from __future__ import annotations
+
+from collections.abc import Iterable, Mapping, Sequence
+from dataclasses import dataclass
+from datetime import UTC, date, datetime, timedelta
+from itertools import count
+
+from sqlalchemy import func, select
+from sqlalchemy.orm import Session
+
+from floor.agents.ask.search import COVER, ITEM, RESULTS, TO_COME
+from floor.agents.checks import TO_A_MACHINE
+from floor.agents.ideas.material import day
+from floor.agents.ideas.models import Idea
+from floor.agents.material import percent, texts_of, used
+from floor.agents.prompts import named
+from floor.agents.scout.shapes import Noted
+from floor.calculations.moves import Move, move_since
+from floor.companies.models import (
+    Announcement,
+    AnnouncementDocument,
+    AnnouncementPassage,
+    Company,
+)
+from floor.companies.page import Period, page_of
+from floor.companies.price_page import is_old, price_page_of
+from floor.companies.price_reading import current
+from floor.companies.valuation_page import valuation_page_of
+from floor.core.settings import Settings
+
+# What the numbers of an 8-K say, for those that can change what a share is worth.
+ITEMS = {
+    "1.01": "an important contract",
+    "1.02": "a contract that ended",
+    "1.03": "bankruptcy",
+    "1.05": "a cyber attack",
+    "2.01": "a purchase or sale that is completed",
+    "2.02": "results",
+    "2.03": "new debt",
+    "2.04": "debt that is due early",
+    "2.05": "closures or job cuts",
+    "2.06": "a write-down",
+    "3.01": "its place on the exchange",
+    "3.02": "new shares sold privately",
+    "4.01": "a change of auditor",
+    "4.02": "earlier accounts that are not reliable",
+    "5.01": "a change of control",
+    "5.02": "directors and managers",
+    "5.07": "votes of shareholders",
+}
+LARGE = frozenset({"1.01", "1.02", "1.03", "2.01", "2.02", "2.06", "4.02", "5.01"})
+OUTCOMES = {
+    "stands": "and it stands",
+    "doubts": "with doubts",
+    "rejected": "and the challenger rejected it",
+    "none": "and found none",
+}
+
+
+@dataclass
+class News:
+    """What was noted of one company."""
+
+    company: Company
+    facts: list[Noted]
+
+    @property
+    def is_new(self) -> bool:
+        return any(one.new for one in self.facts)
+
+    @property
+    def is_large(self) -> bool:
+        return any(one.large for one in self.facts)
+
+
+def news_of(
+    session: Session,
+    companies: Iterable[Company],
+    since: Mapping[int, datetime],
+    today: date,
+    settings: Settings,
+) -> list[News]:
+    """Of each company since its own moment, or since the last look for an idea on it: what that
+    one read is new no more."""
+    numbers = count(1)
+    found = []
+    for company in companies:
+        begin = since[company.id]
+        begin = max(begin, last_idea_at(session, company) or begin)
+        notes = notes_of(session, company, begin, today, settings)
+        for one in notes:
+            one.id = f"N{next(numbers)}"
+        found.append(News(company, notes))
+    return found
+
+
+def last_idea_at(session: Session, company: Company) -> datetime | None:
+    return session.scalar(select(func.max(Idea.made_at)).where(Idea.company_id == company.id))
+
+
+def notes_of(
+    session: Session, company: Company, since: datetime, today: date, settings: Settings
+) -> list[Noted]:
+    reports = reports_since(session, company, since, settings)
+    news = announcements_since(session, company, since, settings)
+    price = price_notes(session, company, since, today, settings)
+    moved = any(one.new for one in price)
+    shown = [announced(session, one, moved, settings) for one in news[: settings.scout_news]]
+    if older := len(news) - len(shown):
+        words = "1 more announcement" if older == 1 else f"{older} more announcements"
+        shown.append(note(f"It filed {words} since then, older than these."))
+    figures = figure_notes(session, company, settings) if reports or news else []
+    return [*reports, *shown, *price, *figures, *idea_notes(session, company)]
+
+
+def note(text: str, new: bool = False, large: bool = False, **more: str) -> Noted:
+    return Noted(id="", text=text, new=new, large=large, **more)
+
+
+# --- What it filed
+
+
+def first_day(since: datetime, settings: Settings) -> date:
+    """A report can be read days after it was filed. But one that is read late because the company
+    is new on the list, or because our reading rules changed, is no news."""
+    return since.astimezone(UTC).date() - timedelta(days=settings.scout_late_days)
+
+
+def reports_since(
+    session: Session, company: Company, since: datetime, settings: Settings
+) -> list[Noted]:
+    return [
+        note(
+            f"It filed its {named(used(session, one))} on {day(one.report.filed_on)}.",
+            new=True,
+            large=True,
+            url=one.report.url,
+        )
+        for one in texts_of(session, company)
+        if one.read_at > since and one.report.filed_on >= first_day(since, settings)
+    ]
+
+
+def announcements_since(
+    session: Session, company: Company, since: datetime, settings: Settings
+) -> list[Announcement]:
+    """Newest first."""
+    return list(
+        session.scalars(
+            select(Announcement)
+            .where(
+                Announcement.company_id == company.id,
+                Announcement.sec_id == company.sec_id,
+                Announcement.text_read_at > since,
+                Announcement.filed_on >= first_day(since, settings),
+            )
+            .order_by(Announcement.filed_on.desc(), Announcement.number.desc())
+        )
+    )
+
+
+def announced(session: Session, one: Announcement, moved: bool, settings: Settings) -> Noted:
+    begins = beginning(session, one, settings.scout_characters)
+    about = [ITEMS[item] for item in one.items if item in ITEMS]
+    words = f" about {', '.join(about)}" if about else ""
+    titles = [page.title for page in [*one.documents[1:], *one.documents[:1]] if page.title]
+    title = titles[0] if titles and not TO_A_MACHINE.search(titles[0]) else ""
+    said = f': "{title}"' if title else ""
+    is_large = bool(LARGE & set(one.items)) or (not one.items and has_results(title, begins))
+    return note(
+        f"It filed an announcement (form {one.form}){words} on {day(one.filed_on)}{said}.",
+        new=True,
+        # When the price moved beyond its usual size beside it, the market took it for large.
+        large=is_large or moved,
+        begins=begins,
+        url=one.url,
+    )
+
+
+def has_results(title: str, begins: str) -> bool:
+    """A form 6-K does not say what it is about."""
+    first = [title, *begins.split("\n")[:3]]
+    return any(RESULTS.search(one) and not TO_COME.search(one) for one in first)
+
+
+def beginning(session: Session, one: Announcement, most: int) -> str:
+    """The first words of the press release, or else of the main page behind its cover."""
+    for document in [*one.documents[1:], *one.documents[:1]]:
+        if document.why_not is None:
+            texts = texts_in(session, document, is_main=document is one.documents[0])
+            if texts:
+                return "\n".join(texts)[:most]
+    return ""
+
+
+def texts_in(session: Session, document: AnnouncementDocument, is_main: bool) -> list[str]:
+    rows = session.execute(
+        select(AnnouncementPassage.kind, AnnouncementPassage.text)
+        .where(AnnouncementPassage.document_id == document.id)
+        .order_by(AnnouncementPassage.number)
+        .limit(2 * COVER)
+    ).all()
+    if is_main:
+        begin = next((at for at, row in enumerate(rows[:COVER]) if ITEM.match(row.text)), 0)
+        rows = rows[begin:]
+    return [row.text for row in rows if row.kind == "text" and not TO_A_MACHINE.search(row.text)]
+
+
+# --- Its price
+
+
+def price_notes(
+    session: Session, company: Company, since: datetime, today: date, settings: Settings
+) -> list[Noted]:
+    closes = current(session, company.ticker)
+    if not closes or is_old(closes[-1].day, today, settings):
+        return []
+    begin = since.astimezone(UTC).date()
+    move = move_since(
+        *(closes, begin, settings.price_gap_days),
+        *(settings.scout_usual_part, settings.scout_least_moves),
+    )
+    found = [note(move_words(move, settings), new=move.beyond)] if move else []
+    found += against_profit(session, company, move, today, settings)
+    page = price_page_of(session, company, None, "month", today, settings)
+    if page.last and page.last.year_change.value is not None and page.last.year_change.since:
+        then = page.last.year_change.since
+        change = moved(page.last.year_change.value)
+        found.append(note(f"Its share price {change} since the close of {day(then)}."))
+    return found
+
+
+def moved(change: float) -> str:
+    shown = percent(abs(change))
+    if shown == percent(0):
+        return "did not move"
+    return f"{'rose' if change > 0 else 'fell'} {shown}"
+
+
+def move_words(move: Move, settings: Settings) -> str:
+    size = "more than usual" if move.beyond else "not more than usual"
+    days = "1 day" if move.closes == 1 else f"{move.closes} days"
+    return (
+        f"Its share price {moved(float(move.change))} from the close of {day(move.since.day)} to "
+        f"that of {day(move.until.day)}, {size}: in the year before, "
+        f"{settings.scout_usual_part * 100:.0f}% of its moves over {days} of trading were "
+        f"at most {percent(float(move.usual))}."
+    )
+
+
+def against_profit(
+    session: Session, company: Company, move: Move | None, today: date, settings: Settings
+) -> list[Noted]:
+    """New only in the look after the price left the range of its last years, or came back."""
+    page = valuation_page_of(session, company, today, settings)
+    now = page.today.years if page.today else None
+    if now is None or page.lowest is None or page.highest is None:
+        return []
+    ends = sum(one.years is not None for one in page.past)
+
+    def place(years: float) -> str:
+        if years < page.lowest:  # type: ignore[operator]  # both are there, see above
+            return "below"
+        return "above" if years > page.highest else "within"  # type: ignore[operator]
+
+    # The same profit with the price of then. A new report is news by itself.
+    then = now * float(move.since.value / move.until.value) if move else now
+    return [
+        note(
+            f"The price is {now:.1f} years of profit, {place(now)} the range of the ends of its "
+            f"last {ends} financial years, {page.lowest:.1f} to {page.highest:.1f}.",
+            new=place(now) != place(then),
+        )
+    ]
+
+
+# --- What helps to judge the news
+
+
+def figure_notes(session: Session, company: Company, settings: Settings) -> list[Noted]:
+    """How the newest period compares with the same one a year before."""
+    page = page_of(session, company, settings)
+    pairs: Sequence[tuple[Sequence[Period], int]] = ((page.quarters, 4), (page.years, 1))
+    for periods, back in pairs:
+        if not periods or periods[0].end is None:
+            continue
+        now = periods[0]
+        before = periods[back] if len(periods) > back else None
+        return [
+            note(line)
+            for name, measure in (
+                ("Sales growth", "sales_growth"),
+                ("The operating margin", "operating_margin"),
+            )
+            if (line := ratio_words(name, measure, now, before))
+        ]
+    return []
+
+
+def ratio_words(name: str, measure: str, now: Period, before: Period | None) -> str:
+    value = getattr(now, measure).value
+    if value is None:
+        return ""
+    earlier = getattr(before, measure).value if before else None
+    beside = f", and in {before.label} it was {percent(earlier)}" if before and earlier else ""
+    return f"{name} was {percent(value)} in {now.label}{beside}."
+
+
+def idea_notes(session: Session, company: Company) -> list[Noted]:
+    last = session.scalars(
+        select(Idea).where(Idea.company_id == company.id).order_by(Idea.made_at.desc()).limit(1)
+    ).first()
+    if last is None:
+        return []
+    when = day(last.made_at.astimezone(UTC).date())
+    return [note(f"The floor last looked for an idea on {when}, {OUTCOMES[last.outcome]}.")]

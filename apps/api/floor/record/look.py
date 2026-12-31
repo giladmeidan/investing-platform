@@ -321,6 +321,15 @@ def unfinished() -> ColumnElement[bool]:
     return and_(Idea.outcome != "none", Idea.id.not_in(select(IdeaResult.idea_id)))
 
 
+def open_ideas(session: Session) -> set[int]:
+    """The companies with an idea that the challenger let through and that has not ended."""
+    ended = select(IdeaEnd.idea_id)
+    found = select(Idea.company_id).where(
+        Idea.outcome.in_(("stands", "doubts")), Idea.id.not_in(ended)
+    )
+    return set(session.scalars(found))
+
+
 def still_followed(session: Session) -> list[Company]:
     """Companies that are off the owner's list, and have an idea whose record is not finished.
     Without their prices it would stay open for ever, and the bad ones would never count."""

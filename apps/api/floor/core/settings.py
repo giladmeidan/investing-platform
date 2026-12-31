@@ -149,6 +149,28 @@ class Settings(BaseSettings):
     # The owner's note, or the reason for ending an idea, may be so long.
     record_note_characters: int = Field(default=1000, gt=0)
 
+    # The floor's own search for ideas (T016). So many a week at most, of a week that begins on
+    # Saturday. None: it does not search. More is the owner's decision (standing-answers.md).
+    scout_ideas: int = Field(default=2, ge=0, le=2)
+    # It stops when the month has cost so much, one more idea at its highest cost included. The
+    # rest of the month's limit stays for files, notes and the owner's own questions.
+    scout_month_usd: Decimal = Field(default=Decimal(5), ge=0)
+    # An idea that stopped for a reason that may pass is tried on so many days.
+    scout_tries: int = Field(default=2, gt=0)
+    # The first look goes back so many days. What was filed so many days before a look and read
+    # only after it is still new.
+    scout_first_days: int = Field(default=7, gt=0)
+    scout_late_days: int = Field(default=5, ge=0)
+    # A price moved beyond its usual size when this part of the moves over as many days in the
+    # year before were smaller. With fewer such moves to compare with, nothing is said.
+    scout_usual_part: Decimal = Field(default=Decimal("0.95"), gt=0, le=1)
+    scout_least_moves: int = Field(default=60, gt=0)
+    # Of each company so many new announcements, each with so many characters of its beginning.
+    scout_news: int = Field(default=5, gt=0)
+    scout_characters: int = Field(default=800, ge=0)
+    # The Floor activity screen shows so many of the last looks.
+    scout_looks_shown: int = Field(default=5, gt=0)
+
     # The most that one question to the floor may cost, below the limit of any run.
     ask_one_question_usd: Decimal = Field(default=Decimal("0.15"), ge=0)
     # A question of the owner has at most so many characters, and an answer so many sentences.

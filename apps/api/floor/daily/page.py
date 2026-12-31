@@ -11,6 +11,7 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from floor.agents.ideas import runs as idea_runs
 from floor.agents.ideas.models import IdeaRun
 from floor.agents.models import FileRun
 from floor.agents.runs import WORDS as OF_FILES
@@ -25,7 +26,18 @@ from floor.llm.ledger import limits_of, spent_in_month
 from floor.llm.models import AiCall
 from floor.llm.problems import SAID
 
-What = Literal["dollar", "indexes", "reports", "announcements", "prices", "news", "record", "file"]
+What = Literal[
+    "dollar",
+    "indexes",
+    "reports",
+    "announcements",
+    "prices",
+    "news",
+    "record",
+    "file",
+    "scout",
+    "idea",
+]
 StepState = Literal["open", "done", "failed", "put_off", "dropped"]
 
 GOOD = {
@@ -42,6 +54,20 @@ GOOD = {
     "ideas_checked": "looked at, and none ended",
     "ideas_ended": "looked at, and at least one ended; the Ideas screen says which",
     "failed_today": "it failed not long ago; the next daily run tries it again",
+    # The floor's own search for ideas.
+    "scout_chosen": "looked at every company with news, and chose",
+    "scout_none": "looked at every company with news, and found none worth working out",
+    "scout_quiet": "nothing new at any company, so no AI was asked",
+    "scout_nobody": "something is new, but at no company that can be worked out now",
+    "scout_nothing_large": "no results and no other large announcement since the last look",
+    "scout_used_up": "this week's ideas are chosen already",
+    "scout_gave_up": "not tried again this week, because it failed before",
+    "idea_stands": "worked out, and it stands",
+    "idea_doubts": "worked out, with doubts",
+    "idea_rejected": "worked out, and the challenger rejected it",
+    "idea_none": "worked out, and there is no honest reason to buy now",
+    "no_card": "worked out, but no card came of it; the company's page says why",
+    "looked_meanwhile": "not worked out, because you had the floor look meanwhile",
     "gave_up": "not tried again for these reports; the button on the company's page still works",
 }
 FAULT = "something unexpected happened in the app; the logs of the API say what"
@@ -59,6 +85,14 @@ OF_YAHOO = {
     "unknown_ticker": "Yahoo has nothing under this ticker",
     "odd": "Yahoo's answer could not be used",
     "fault": FAULT,
+}
+
+
+OF_IDEAS = {
+    **idea_runs.WORDS,
+    "busy": "waited too long for another idea; the next run goes on with it",
+    "floor_limit": "waits, because the month has reached the limit of the floor's own search",
+    "not_ready": "waits; the company's page says what is missing",
 }
 
 
@@ -205,6 +239,8 @@ def said_of(step: FloorStep) -> str:
     if step.what == "file":
         busy = "waited too long for another file; the next run writes it"
         return busy if step.note == "busy" else OF_FILES[step.note]
+    if step.what in ("scout", "idea"):
+        return OF_IDEAS[step.note]
     if step.what in ("reports", "announcements"):
         text = step.note.startswith("text_")
         new, page = step.note.startswith("new_"), "page_" in step.note
@@ -221,10 +257,11 @@ def said_of(step: FloorStep) -> str:
 def cost_of(session: Session, step: FloorStep) -> Decimal:
     """A file that goes on on another day has one run of the analyst and two steps here. Each
     call counts in the step that made it."""
-    if step.file_run_id is None or step.started_at is None:
+    run_id = step.file_run_id or step.ai_run_id
+    if run_id is None or step.started_at is None:
         return Decimal(0)
     calls = select(func.coalesce(func.sum(AiCall.cost), 0)).where(
-        AiCall.run_id == step.file_run_id, AiCall.asked_at >= step.started_at
+        AiCall.run_id == run_id, AiCall.asked_at >= step.started_at
     )
     if step.ended_at:
         calls = calls.where(AiCall.asked_at <= step.ended_at)

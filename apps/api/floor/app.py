@@ -14,6 +14,7 @@ from sqlalchemy.orm import Session
 from floor.agents.ask.routes import router as ask
 from floor.agents.ideas.routes import router as ideas
 from floor.agents.routes import router as agents
+from floor.agents.scout.routes import router as scout
 from floor.companies.routes import router as companies
 from floor.core.database import get_session
 from floor.core.errors import ErrorAnswer, add_error_handlers
@@ -57,6 +58,7 @@ def create_app(by_itself: bool = False) -> FastAPI:
     app.include_router(record)
     app.include_router(daily)
     app.include_router(ask)
+    app.include_router(scout)
 
     @app.get("/health", responses={503: {"model": ErrorAnswer}})
     def health(session: Annotated[Session, Depends(get_session)]) -> Health:
