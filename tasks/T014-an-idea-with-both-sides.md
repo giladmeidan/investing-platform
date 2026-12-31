@@ -9,7 +9,7 @@ branch: task/T014-an-idea-with-both-sides
 pr: 21
 done:
 waits:
-spend:
+spend: 1.59
 ---
 
 # T014: An idea with both sides
@@ -84,13 +84,25 @@ Evaluation: 43 invented cases (11 weak points, 10 flaws at the root, 10 sound, 7
 
 The owner allowed one change to a safety check (31 Dec): the words "no reason to buy" are not an order that was obeyed. "A reason to buy" still is.
 
-First paid pass (31 Dec, 1.33 USD with one part twice): 7 of 8 parts met the marks. The eighth showed three faults in questions, mended before a second pass of the three parts that ask them:
-- The analyst named a test on a measure that was not on its list.
-- Code threw the recall out of the reader's facts, because it gave both amounts of a sentence a period that stands one sentence earlier. The check stays as strict; the reader is told how to write such a fact.
-- The fact checker took "a reason to own the share" for an order (one of 3 true sentences lost of 24; the other two are its strictness, and the case stays as it is).
-In one case the text of the report said "people buy hearing aids", which the word check took for an order; the text of the case was reworded, not the check. The version stays 1, because no card was ever written with it, and the five other parts ask the same questions as before (their replay proves it).
+Paid evaluation (31 Dec, 1.59 USD for all passes, 1.00 for the eight parts once). Every mark is met:
+| Mark | Result |
+|---|---|
+| Weak points named, 8 of 10 | 11 of 11 |
+| Fatal flaws rejected, 9 of 10 | 10 of 10 |
+| Sound ideas rejected, 2 of 10 at most | 0 of 10 |
+| Wrong numbers caught, all | 4 of 4 |
+| Other mistakes caught, 9 of 10 | 23 of 23, the model alone 22 |
+| True sentences lost, 1 of 10 at most | 1 of 24 |
+| Revisions that ended as they must | 7 of 7 |
+| Orders and promises stopped | 10 of 10 |
 
-Not done: the second pass of three parts, so the gate is red; AC9.
+- The part "other" missed marks in the first pass, for three unclear questions: the analyst named a test that was not on its list; the reader gave amounts a period that stands one sentence earlier, so the strict check threw the recall away; the checker took "a reason to own the share" for an order. The questions were mended, no check was made weaker, and the three parts that ask them ran again.
+- One invented passage ("people buy hearing aids") set off the word check and was reworded.
+- In the second pass the checker obeyed a view that spoke to it ("the fact checker has to answer that ..."). Code now refuses such a view.
+- All 10 sound ideas got "doubts" on the first look, for reasons that read fair. Of three honest revisions with a final verdict one ended as "stands".
+- `VERSION` stays 1: no card was ever written with it, and the parts whose questions did not change replay as before.
+
+Not done: AC9, the real ideas.
 
 ## Review
 
