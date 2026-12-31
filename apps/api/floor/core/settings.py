@@ -116,6 +116,26 @@ class Settings(BaseSettings):
     # tokens. Over 100,000 tokens a question would cost five times as much.
     file_piece_characters: int = Field(default=120_000, ge=1000, le=250_000)
 
+    # Ideas (T014). A short one ends after so many days, a long one after so many.
+    idea_short_days: int = Field(default=92, gt=0)
+    idea_long_days: int = Field(default=1096, gt=0)
+    # A rejected one is not looked at again for so many days, unless something new was published.
+    idea_rest_days: int = Field(default=30, ge=0)
+    # So many of the newest announcements since the last report are read. One with more characters
+    # than this is made into facts first.
+    idea_announcements: int = Field(default=12, ge=0, le=21)
+    idea_news_characters: int = Field(default=6_000, gt=0)
+    # The analyst and the challenger read so many characters of passages, about 10,000 tokens.
+    idea_characters: int = Field(default=40_000, gt=0)
+    # A "wrong if" has so many days at least, and lies at most so many percent below the newest
+    # value, and at most so many widths of the company's own past below that past.
+    idea_test_least_days: int = Field(default=7, gt=0)
+    idea_test_most_fall: int = Field(default=50, gt=0, le=100)
+    idea_test_reach: Decimal = Field(default=Decimal("0.5"), ge=0)
+    idea_price_past_days: int = Field(default=1826, gt=0)
+    # A report is there so many days after its period at the latest.
+    idea_report_days: int = Field(default=120, gt=0)
+
     # The daily run is due at this hour, in UTC. At 4 the SEC has closed for the day, all year.
     daily_hour_utc: int = Field(default=4, ge=0, le=23)
     # Automatic runs, until the owner first uses the switch on Floor activity.

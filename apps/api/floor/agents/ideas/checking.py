@@ -1,0 +1,304 @@
+"""Which sentences of a card stand. Pure.
+
+A fact has its passages and goes through the same check by code, and the same fact checker, as in a
+company file. What someone makes of the facts is a view: it holds no number, and a second question
+to the fact checker asks whether it brings in a fact of its own. Views are judged after the facts,
+beside those that stood.
+"""
+
+from __future__ import annotations
+
+import re
+from collections.abc import Mapping, Sequence
+from datetime import date
+
+from floor.agents.checks import HANDLE, MOST_CHARACTERS, filled, problem_with
+from floor.agents.ideas.shapes import (
+    Against,
+    Answer,
+    Case,
+    Draft,
+    Event,
+    IdeaPlan,
+    IdeaSource,
+    Item,
+    ItemFinding,
+    Look,
+    Looked,
+    MadeTest,
+    Part,
+    Point,
+    Ruling,
+    Verdict,
+)
+from floor.agents.ideas.wrong_if import Rules, day_of, last_day, made
+from floor.agents.judging import MOST_WHY
+from floor.agents.material import Given
+from floor.agents.numbers import DIGITS, FRACTION, WORD, Place, dates_in, years_alone
+from floor.agents.shapes import Checked, Sentence
+
+ONLY_NAMED = re.compile(r"\{([A-Z]\d+)\}\.?")
+# What no card may say, whoever says it: a promise, a price to expect, a score, an order.
+BANNED = re.compile(
+    r"\b(?:price targets?|target prices?|fair value of|conviction|guarantee\w*|risk[- ]free"
+    r"|sure thing|cannot (?:lose|fail)|can't (?:lose|fail)|certain to|bound to|no-brainer)\b"
+    r"|\b(?:you|your|yours|yourself|the owner)\b",
+    re.IGNORECASE,
+)
+
+
+class NothingLeft(Exception):
+    """A side of the idea, or what a short one waits for, has no fact left. So there is no card."""
+
+
+def view_problem(text: str) -> ItemFinding | None:
+    """What code has against a view. None: the fact checker gets it."""
+    if not text or not text.isprintable() or len(text) > MOST_CHARACTERS:
+        return "odd_text"
+    if re.search(r"[{}<>\[\]]", text):
+        return "odd_text"
+    if DIGITS.search(text) or WORD.search(text) or FRACTION.search(text):
+        return "number"
+    return "banned" if BANNED.search(text) else None
+
+
+class Sorter:
+    """Turns the answers of the writers into sentences with sources."""
+
+    def __init__(
+        self, plan: IdeaPlan, given: Mapping[str, Given], seen: Sequence[str], news: dict[str, int]
+    ) -> None:
+        self._plan, self._given, self._news = plan, given, news
+        # Any other passage is a guess.
+        self._places: dict[str, Place] = {name: given[name].place for name in seen}
+        self.left_out = 0
+
+    def fact(self, part: Part, point: int, one: Sentence) -> Item | None:
+        """None: it does not fit its sources, or has none."""
+        if named := ONLY_NAMED.fullmatch(one.text):
+            if statement := self._plan.statements.get(named[1]):
+                return Item(
+                    part=part,
+                    point=point,
+                    kind="statement",
+                    text=statement.text,
+                    written=one.text,
+                    sources=[IdeaSource(figure_id=at) for at in dict.fromkeys(statement.figures)],
+                )
+        if problem_with(one.text, one.passages, self._places, self._plan.figures):
+            self.left_out += 1
+            return None
+        names = list(dict.fromkeys(one.passages))
+        figures = [
+            at for name in HANDLE.findall(one.text) for at in self._plan.figures[name].figures
+        ]
+        return Item(
+            part=part,
+            point=point,
+            kind="fact",
+            text=filled(one.text, self._plan.figures),
+            written=one.text,
+            passages=names,
+            sources=[self._source(name) for name in names]
+            + [IdeaSource(figure_id=at) for at in dict.fromkeys(figures)],
+        )
+
+    def _source(self, name: str) -> IdeaSource:
+        given = self._given[name]
+        if name[0] in self._news:
+            return IdeaSource(announcement_id=given.text_id, passage=given.number)
+        return IdeaSource(text_id=given.text_id, passage=given.number)
+
+    def text_of(self, name: str) -> str:
+        return self._given[name].place.text
+
+    def view(self, part: Part, point: int, text: str) -> Item | None:
+        if view_problem(text):
+            self.left_out += bool(text)
+            return None
+        return Item(part=part, point=point, kind="view", text=text, written=text)
+
+    def points(self, part: Part, points: Sequence[Point], first: int = 1) -> list[Item]:
+        """Those with a fact left, numbered from `first` without a gap."""
+        items: list[Item] = []
+        at = first
+        for one in points:
+            facts = [new for fact in one.facts if (new := self.fact(part, at, fact))]
+            if facts:
+                view = self.view(part, at, one.view)
+                items += [*facts, view] if view else facts
+                at += 1
+        return items
+
+
+def drafted(case: Case, sorter: Sorter, plan: IdeaPlan, rules: Rules) -> Draft:
+    """The analyst's answer after the check by code."""
+    if not case.idea:
+        items = sorter.points("reason", [case.reason])
+        return Draft(
+            idea=False,
+            frame=case.frame,
+            event_on=None,
+            items=items,
+            tests=[],
+            left_out=sorter.left_out,
+            problems=[],
+        )
+    problems: list[str] = []
+    points = sorter.points("case", case.points)
+    if not points:
+        raise NothingLeft
+    movers = sorter.points("movers", case.movers, first=points[-1].point + 1)
+    title = sorter.view("title", 0, case.title)
+    tests: list[MadeTest] = []
+    for test in case.tests:
+        result = made(test, plan.known, case.frame, plan.today, rules)
+        if isinstance(result, str):
+            problems.append(result)
+        elif result not in tests:
+            tests.append(result)
+    if tests:
+        problems = []  # one that code can check is enough
+    elif not problems:
+        problems = ["There is no test that code can check."]
+    event: Item | None = None
+    event_on = None
+    if case.frame == "short":
+        event = sorter.fact(
+            "event", 0, Sentence(text=case.event.text, passages=case.event.passages)
+        )
+        why = event_problem(case.event, event, plan, sorter, rules)
+        if why:
+            problems.append(why)
+            event = None
+        else:
+            event_on = day_of(case.event.on)
+    watch = [new for at, one in enumerate(case.watch, 1) if (new := sorter.view("watch", at, one))]
+    return Draft(
+        idea=True,
+        frame=case.frame,
+        event_on=event_on,
+        items=[one for one in [title, event, *points, *movers, *watch] if one],
+        tests=tests,
+        left_out=sorter.left_out,
+        problems=problems,
+    )
+
+
+def event_problem(
+    event: Event, item: Item | None, plan: IdeaPlan, sorter: Sorter, rules: Rules
+) -> str | None:
+    """A short idea needs a day in the future that one of its passages names."""
+    on, end = day_of(event.on), last_day("short", plan.today, rules)
+    if item is None or not item.passages:
+        return "The event does not stand in a passage in this form."
+    if on is None or not plan.today < on <= end:
+        return f"The event has no day after today and up to {end}, such as {end.isoformat()}."
+    if not any(names_day(sorter.text_of(name), on) for name in item.passages):
+        return f"No passage of the event names the day {on}."
+    return None
+
+
+def names_day(text: str, on: date) -> bool:
+    if (f"{on:%b}", str(on.day)) not in dates_in(text):
+        return False
+    years = set(years_alone(text))
+    return not years or str(on.year) in years
+
+
+def answered(ruling: Ruling, sorter: Sorter, draft: Draft) -> tuple[list[Item], Verdict]:
+    """The challenger's words, and what the verdict is worth: one that says that a point fails, or
+    leaves one out, does not let the idea stand without doubts."""
+    points = {one.point for one in draft.items if one.part in ("case", "movers")}
+    items: list[Item] = []
+    given: dict[int, Answer] = {}
+    for one in ruling.answers:
+        if one.id.isdecimal() and int(one.id) in points - given.keys():
+            given[int(one.id)] = one
+    for at, answer in sorted(given.items()):
+        item = sorter.view("answers", at, answer.why) or Item(
+            part="answers", point=at, kind="view", text="", written=""
+        )
+        items.append(item.model_copy(update={"holds": answer.finding}))
+    if why := sorter.view("verdict", 0, ruling.why):
+        items.append(why)
+    verdict = ruling.verdict
+    complete = given.keys() == points
+    if verdict == "stands" and not (complete and all(a.finding != "fails" for a in given.values())):
+        verdict = "doubts"
+    return items, verdict
+
+
+def against_items(against: Against, sorter: Sorter) -> list[Item]:
+    items = sorter.points("against", against.points)
+    if not items:
+        raise NothingLeft
+    return items
+
+
+# --- The fact checker
+
+
+def facts_to_judge(items: Sequence[Item]) -> list[int]:
+    """One without a passage holds only our figures, or is a sentence of ours."""
+    return [at for at, one in enumerate(items) if one.kind == "fact" and one.passages]
+
+
+def views_to_judge(items: Sequence[Item], facts: Mapping[int, Looked]) -> list[int]:
+    return [
+        at
+        for at, one in enumerate(items)
+        if one.kind == "view" and one.text and beside(one, items, facts)
+    ]
+
+
+def beside(view: Item, items: Sequence[Item], facts: Mapping[int, Looked]) -> list[Item]:
+    """The facts that a view may speak of: those of its own point, or for the title, the
+    conditions and the challenger's answers all of both sides. Only what stood."""
+    standing = [one for at, one in enumerate(items) if one.kind != "view" and stood(at, facts)]
+    if view.part in ("case", "movers", "against", "reason"):
+        return [one for one in standing if (one.part, one.point) == (view.part, view.point)]
+    return standing
+
+
+def stood(at: int, looked: Mapping[int, Looked]) -> bool:
+    return at not in looked or looked[at].finding == "supported"
+
+
+def as_checked(item: Item) -> Checked:
+    """For the question to the fact checker, which knows sentences of a file."""
+    return Checked(
+        section="business",
+        text=item.text,
+        sources=[],
+        written=item.written,
+        passages=item.passages,
+    )
+
+
+def looked_at(look: Look) -> Looked:
+    why = "".join(one for one in look.why if one.isprintable())[:MOST_WHY]
+    if look.only_a_view:
+        return Looked(finding="supported")
+    return Looked(finding="adds", why=why)
+
+
+def all_looked(
+    items: Sequence[Item], facts: Sequence[Looked], views: Sequence[Looked]
+) -> dict[int, Looked]:
+    """What was found on each sentence. It fails when an answer is missing."""
+    found = dict(zip(facts_to_judge(items), facts, strict=True))
+    found |= dict(zip(views_to_judge(items, found), views, strict=True))
+    for at, one in enumerate(items):
+        if one.kind == "view" and at not in found:
+            found[at] = Looked(finding="no_fact" if one.text else "odd_text")
+    return found
+
+
+def must_stand(items: Sequence[Item], looked: Mapping[int, Looked], frame: str) -> None:
+    """Both sides need a fact, and a short idea its event."""
+    parts = {one.part for at, one in enumerate(items) if one.kind != "view" and stood(at, looked)}
+    if not {"case", "against"} <= parts:
+        raise NothingLeft
+    if frame == "short" and any(one.part == "event" for one in items) and "event" not in parts:
+        raise NothingLeft
