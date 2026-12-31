@@ -21,10 +21,9 @@ import { statusEveryMs } from "../lib/settings";
 import { callCost, dollars } from "../lib/spending";
 import { SubmitButton } from "./refresh";
 import { Retry } from "./retry";
-import { Quotes, Sources } from "./sources";
+import { LINK, Quotes, Sources } from "./sources";
 import { Time } from "./time";
 
-const LINK = "underline decoration-faint underline-offset-4 hover:decoration-accent";
 const fileOf = (ticker: string) => `/companies/${encodeURIComponent(ticker)}/file`;
 
 /** On the company's page: is there a file, and the way to it. */

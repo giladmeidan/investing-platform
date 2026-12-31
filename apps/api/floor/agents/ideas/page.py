@@ -10,7 +10,7 @@ from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from floor.agents.file_page import FigureSource, PassageSource, figure_source
+from floor.agents.file_page import AnnouncementSource, FigureSource, PassageSource, figure_source
 from floor.agents.ideas import models, runs
 from floor.agents.ideas.models import Doing, Idea, IdeaSentence
 from floor.agents.ideas.prompts import test_words
@@ -31,7 +31,6 @@ from floor.companies.text_page import Finder, finder_of, place_in
 from floor.companies.text_reading import Which
 from floor.core.settings import Settings
 from floor.llm.ledger import cost_of_run
-from floor.sources.company_reports import PassageKind
 from floor.sources.prices import Currency
 
 Outcome = Verdict | Literal["none"]
@@ -71,17 +70,6 @@ class IdeaPanel(BaseModel):
     one_run_limit: Decimal
     run: IdeaRunState | None
     ideas: list[IdeaRow]  # newest first
-
-
-class AnnouncementSource(BaseModel):
-    kind: Literal["announcement"] = "announcement"
-    name: str  # such as "8-K of 3 May 2026, 12"
-    form: str
-    filed_on: date
-    number: int
-    passage_kind: PassageKind
-    text: str
-    url: str
 
 
 class IdeaLine(BaseModel):
@@ -221,7 +209,7 @@ def stands(one: IdeaSentence) -> bool:
 
 
 def card_of(session: Session, idea: Idea) -> IdeaCard:
-    texts = Texts(session)
+    texts = Texts(session, idea.company.ticker)
 
     def line(one: IdeaSentence) -> IdeaLine:
         return IdeaLine(
@@ -303,8 +291,9 @@ def words_of(one: models.IdeaTest) -> str:
 class Texts:
     """Where a passage stands in its original. Each text is looked up once."""
 
-    def __init__(self, session: Session) -> None:
+    def __init__(self, session: Session, ticker: str) -> None:
         self._session = session
+        self._ticker = ticker
         self._reports: dict[int, tuple[ReportText, dict[int, str], Finder]] = {}
         self._documents: dict[int, tuple[Announcement, AnnouncementDocument, Finder]] = {}
 
@@ -339,6 +328,7 @@ class Texts:
             which=which,
             part=names[held.part_id],  # type: ignore[arg-type]  # checked by the database
             number=held.number,
+            period_end=text.report.period_end,
             passage_kind=held.kind,  # type: ignore[arg-type]
             text=held.text,
             url=place_in(text.report.url, held.anchor, words),
@@ -359,10 +349,12 @@ class Texts:
         row, document, finder = self._documents[held.document_id]
         words = "" if held.kind == "table" else finder.words(held.number, held.text)
         return AnnouncementSource(
-            name=f"announcement {row.number}, {held.number}",
+            name=f"{row.number} {held.number}",
+            ticker=self._ticker,
+            number=row.number,
             form=row.form,
             filed_on=row.filed_on,
-            number=held.number,
+            passage=held.number,
             passage_kind=held.kind,  # type: ignore[arg-type]
             text=held.text,
             url=place_in(document.url, held.anchor, words),

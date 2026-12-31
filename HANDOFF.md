@@ -16,6 +16,8 @@ T013: a company's page says how many years of profit its price is, today and at 
 
 T014: press "Look for an idea" on a company. The analyst makes a case for buying or says "no idea", a challenger writes the case against without seeing it and then judges it, and the fact checker reads both. The card is logged with the price of that day and can never be changed. The Ideas screen lists all of them, also the rejected ones.
 
+T018 was brought forward, beside T014: on Ask the owner puts a question about their companies and gets sentences with sources, or is told what the floor cannot see. It does not know ideas yet (`tasks/LATER.md`).
+
 ## What a new session would get wrong
 
 - **A model is asked only through `asker` in `apps/api/floor/llm/ask.py`,** which reserves the highest cost first (ADR-006). A test fails for any other way.
@@ -32,6 +34,7 @@ T014: press "Look for an idea" on a company. The analyst makes a case for buying
 - **The questions about ideas have baselines of their own,** `apps/api/evals/ideas-*.json`, one for each part (`make eval-ideas`). The question to the fact checker (`CHECK`) is shared: a change to it needs both evaluations.
 - **A logged idea is never mended,** not even in a test or by hand: the database refuses it. A later event is a new row (T015).
 - **A split counts only when the reports prove it** (`calculations/valuation.py`), because Yahoo's list also holds spin-offs. Never divide by a split without asking `unsure_days`.
+- Ask has questions, cases and a baseline of its own (`agents/ask`, `make eval-ask`). Its fact checker is the company file's, so changing that one breaks the baselines of files, ideas and Ask.
 - What Yahoo's answer means is decided in `apps/api/floor/sources/yahoo_answers.py`. Only the prices of a series' last good reading are shown; older rows stay stored.
 - The database tests and the browser journey read `apps/api/tests/samples` and invented prices, never the SEC or Yahoo.
 - The news feed is read by ticker, never by name, and Yahoo itself files some stories under a company with a similar name. Its terms are about showing headlines: see "Revisit when" in ADR-004 before an agent reads them.
@@ -39,7 +42,7 @@ T014: press "Look for an idea" on a company. The analyst makes a case for buying
 
 ## Next
 
-Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012 and T013 are merged. T014, T017 and T018 are built side by side since the owner asked for more speed. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The owner was asked what they liked or missed on the three idea cards of the trial week. Their answer, and the trial's results (6 January 2027), go into the next change of the cards.
+Phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other. T012, T013 and T018 (all but its ideas part) are merged. T015 and T017 are built beside T014, since the owner asked for more speed. The owner's app is at 5cb9dd9, the end of phase 2; each update needs their yes. Rules, marks and costs: `docs/plan/phase-3.md`. The owner was asked what they liked or missed on the three idea cards of the trial week. Their answer, and the trial's results (6 January 2027), go into the next change of the cards.
 
 ## Waiting on the owner
 

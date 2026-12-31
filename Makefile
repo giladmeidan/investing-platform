@@ -7,12 +7,13 @@ WITHOUT_PROXY := env -u HTTP_PROXY -u HTTPS_PROXY -u ALL_PROXY -u http_proxy -u 
 
 RECORDING := apps/api/tests/recordings/ai-check.json
 BASELINE := apps/api/evals/baseline.json
+ASK_BASELINE := apps/api/evals/ask_baseline.json
 IDEAS = apps/api/evals/ideas-$(PART).json
 MISSED = apps/api/evals/ideas-$(PART).missed.json
 
 .DEFAULT_GOAL := help
 .PHONY: help setup start stop refresh ai-check ai-record eval eval-baseline verify format format-check lint types test tasks private secrets board
-.PHONY: api-types api-types-check test-database build journey eval-ideas eval-ideas-baseline eval-ideas-again
+.PHONY: api-types api-types-check test-database build journey eval-ask eval-ask-baseline eval-ideas eval-ideas-baseline eval-ideas-again
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/^([a-z-]+):.*## /  \1: /'
@@ -53,6 +54,13 @@ eval-ideas-baseline: ## The same, kept as the baseline of that PART, or beside i
 
 eval-ideas-again: ## Try a corrected check on the answers of a PART that missed a mark, for nothing
 	@cd apps/api && uv run --locked python -m tests.ideas_again $(PART)
+
+eval-ask: ## Try invented questions to the floor on the real models; costs up to 50 cents
+	@docker compose exec -T api python -m floor.agents.ask.evals
+
+eval-ask-baseline: ## The same, kept as the baseline that the tests replay
+	@docker compose exec -T api python -m floor.agents.ask.evals --record > $(ASK_BASELINE).new \
+		&& mv $(ASK_BASELINE).new $(ASK_BASELINE) || { rm -f $(ASK_BASELINE).new; exit 1; }
 
 verify: ## Run every check, stop at the first failure
 	@bash scripts/verify.sh

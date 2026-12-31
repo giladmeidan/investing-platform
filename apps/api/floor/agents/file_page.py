@@ -44,9 +44,23 @@ class PassageSource(BaseModel):
     which: Which
     part: PartName
     number: int
+    period_end: date | None = None  # of the report, where the screen does not say it already
     passage_kind: PassageKind
     text: str
     url: str  # opens the original at or just before it
+
+
+class AnnouncementSource(BaseModel):
+    kind: Literal["announcement"] = "announcement"
+    name: str  # its number at the SEC and the passage: unique in an answer
+    ticker: str
+    number: str  # opens it in the app
+    form: str
+    filed_on: date
+    passage: int
+    passage_kind: PassageKind
+    text: str
+    url: str  # opens the original at or just before the passage
 
 
 class FigureSource(BaseModel):
@@ -186,52 +200,6 @@ def run_of(session: Session, company: Company) -> RunState | None:
     )
 
 
-def calculated_with(whole: Figure, beside: list[Figure]) -> str | None:
-    """How a figure that no report gives comes from this one and another beside it. The
-    shorter time is the longest that fits, as on the company's page."""
-    if whole.measure == "profit_before_tax":
-        name = "Operating profit"
-        fitting = [
-            one
-            for one in beside
-            if (one.measure, one.span, one.label) == ("other_income", whole.span, whole.label)
-        ]
-    elif whole.span == "to_date":
-        name = "Operating cash flow"
-        fitting = [
-            one
-            for one in beside
-            if one.measure == whole.measure
-            and one.span != "year"
-            and near(one.period_start, whole.period_start)
-            and one.period_end < whole.period_end
-        ]
-    else:
-        return None
-    if not fitting:
-        return None
-    part = max(fitting, key=lambda one: one.period_end)
-    shown = [
-        amount(value, whole.currency)
-        for value in (rest(whole.value, part.value), whole.value, part.value)
-    ]
-    return f"{name}, {whole.label}, is calculated: {shown[0]} is {shown[1]} less {shown[2]}."
-
-
-def figure_source(figure: Figure, beside: list[Figure]) -> FigureSource:
-    """`beside`: all figures of the same sentence, to say what a calculated one comes from."""
-    words = (MEASURES | PARTS)[figure.measure]
-    since = "from the start of the year to the end of " if figure.span == "to_date" else ""
-    return FigureSource(
-        name=f"{words[0].upper()}{words[1:]}, {since}{figure.label}",
-        shown=amount(figure.value, figure.currency),
-        calculated=calculated_with(figure, beside),
-        start=figure.period_start,
-        end=figure.period_end,
-        report=ReportLink.model_validate(figure.report),
-    )
-
-
 def shown(session: Session, company: Company, number: int) -> ShownFile:
     file = session.get_one(CompanyFile, number)
     now = {one.id for one in texts_of(session, company)}
@@ -322,3 +290,49 @@ def shown(session: Session, company: Company, number: int) -> ShownFile:
         removed=[finding_of(one) for one in file.findings if one.sentence is None],
         newer_reports=not now <= set(reports),
     )
+
+
+def figure_source(figure: Figure, beside: list[Figure]) -> FigureSource:
+    """A stored figure as a source. `beside`: all that the same sentence rests on."""
+    words = (MEASURES | PARTS)[figure.measure]
+    since = "from the start of the year to the end of " if figure.span == "to_date" else ""
+    return FigureSource(
+        name=f"{words[0].upper()}{words[1:]}, {since}{figure.label}",
+        shown=amount(figure.value, figure.currency),
+        calculated=calculated_with(figure, beside),
+        start=figure.period_start,
+        end=figure.period_end,
+        report=ReportLink.model_validate(figure.report),
+    )
+
+
+def calculated_with(whole: Figure, beside: list[Figure]) -> str | None:
+    """How a figure that no report gives comes from this one and another beside it. The shorter
+    time is the longest that fits, as on the company's page."""
+    if whole.measure == "profit_before_tax":
+        name = "Operating profit"
+        fitting = [
+            one
+            for one in beside
+            if (one.measure, one.span, one.label) == ("other_income", whole.span, whole.label)
+        ]
+    elif whole.span == "to_date":
+        name = "Operating cash flow"
+        fitting = [
+            one
+            for one in beside
+            if one.measure == whole.measure
+            and one.span != "year"
+            and near(one.period_start, whole.period_start)
+            and one.period_end < whole.period_end
+        ]
+    else:
+        return None
+    if not fitting:
+        return None
+    part = max(fitting, key=lambda one: one.period_end)
+    shown = [
+        amount(value, whole.currency)
+        for value in (rest(whole.value, part.value), whole.value, part.value)
+    ]
+    return f"{name}, {whole.label}, is calculated: {shown[0]} is {shown[1]} less {shown[2]}."

@@ -51,7 +51,7 @@ class IdeaRun(Base):
 
 class Idea(Base):
     """What a look gave: a card with both sides, or no idea. The database refuses any change of
-    this row and of the ones below it (migration 0014). What happens later gets rows elsewhere."""
+    this row and of the ones below it (migration 0016). What happens later gets rows elsewhere."""
 
     __tablename__ = "ideas"
     __table_args__ = (

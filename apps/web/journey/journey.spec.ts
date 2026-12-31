@@ -335,6 +335,78 @@ for (const width of [1280, 390]) {
   });
 }
 
+for (const width of [1280, 390]) {
+  test(`ask the floor and open a source, ${width} wide`, async ({ page }) => {
+    test.setTimeout(60_000);
+    const errors: string[] = [];
+    page.on("pageerror", (error) => errors.push(String(error)));
+    const fits = async () => {
+      const wider = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(wider, "the page is wider than the window").toBe(false);
+    };
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/companies/AAPL");
+    const main = page.getByRole("main");
+    await main.getByRole("button", { name: "Refresh" }).click();
+    await expect(main.getByRole("link", { name: "Annual report" })).toBeVisible();
+
+    await page.goto("/ask");
+    await expect(main.getByText("It costs $0.15 at most")).toBeVisible();
+    const box = main.getByRole("textbox", { name: "Ask about the companies" });
+    await box.fill("What did Apple announce about telephones, and its sales?");
+    await main.getByRole("button", { name: "Ask" }).click();
+    // The invented model answers at once. The page shows the end by itself.
+    const newest = main.getByRole("article", { name: "Newest question" });
+    const about = newest.getByRole("region", { name: "Apple" });
+    await expect(about.getByText(/^Sales were USD [\d,.]+ million/)).toBeVisible({
+      timeout: 30_000,
+    });
+    await fits();
+
+    // The original is on the SEC's site, which a test never opens.
+    await page
+      .context()
+      .route("https://www.sec.gov/**", (route) =>
+        route.fulfill({ contentType: "text/html", body: "<h1>The original</h1>" }),
+      );
+    const sentence = about.getByRole("listitem").first();
+    await sentence.getByText(/^Sources?:/).click();
+    const opened = page.waitForEvent("popup");
+    await sentence.getByRole("link", { name: "Open the original" }).first().click();
+    await heading(await opened, "The original");
+    await fits();
+
+    // One mistake is planted for code and one for the fact checker. Neither is in the answer.
+    await expect(about.getByText("987,654")).toHaveCount(0);
+    await newest.getByText("2 sentences were taken out by the checks").click();
+    await expect(newest.getByText("It has 987,654 invented shops.")).toBeVisible();
+    await expect(newest.getByText("Everybody likes the company.")).toBeVisible();
+
+    await box.fill("What is the price of Tesla?");
+    await box.press("Tab");
+    await page.keyboard.press("Enter");
+    await expect(newest.getByText("The floor cannot see that.")).toBeVisible({
+      timeout: 30_000,
+    });
+    await expect(
+      newest.getByText("Tesla. It is not on your list of companies."),
+    ).toBeVisible();
+    await expect(newest.getByText(/^Share prices/)).toBeVisible();
+
+    // Hidden, and back.
+    await newest.getByRole("button", { name: "Hide" }).click();
+    await expect(newest.getByRole("heading", { level: 2 })).toHaveText(/announce about/);
+    await main.getByRole("link", { name: /hidden question/ }).click();
+    await newest.getByRole("button", { name: "Show again" }).click();
+    await expect(main.getByText("Nothing is hidden.")).toBeVisible();
+    await main.getByRole("link", { name: "Back to Ask" }).click();
+    await expect(newest.getByRole("heading", { level: 2 })).toHaveText(/Tesla/);
+    expect(errors).toEqual([]);
+  });
+}
+
 test("an announcement in pictures or in a PDF says that it is not readable", async ({
   page,
 }) => {

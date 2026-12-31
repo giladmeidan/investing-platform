@@ -457,6 +457,47 @@ export interface paths {
     patch?: never;
     trace?: never;
   };
+  "/ask": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    /** Ask Page */
+    get: operations["ask_page_ask_get"];
+    put?: never;
+    /**
+     * Ask The Floor
+     * @description Starts the answer and does not wait for it. It costs money, inside the limits.
+     */
+    post: operations["ask_the_floor_ask_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
+  "/ask/{number}/hidden": {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    get?: never;
+    put?: never;
+    /**
+     * Hide Question
+     * @description Out of sight or back. Nothing is deleted.
+     */
+    post: operations["hide_question_ask__number__hidden_post"];
+    delete?: never;
+    options?: never;
+    head?: never;
+    patch?: never;
+    trace?: never;
+  };
   "/health": {
     parameters: {
       query?: never;
@@ -481,6 +522,15 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
   schemas: {
+    /** AboutCompany */
+    AboutCompany: {
+      /** Ticker */
+      ticker: string;
+      /** Name */
+      name: string;
+      /** Sentences */
+      sentences: components["schemas"]["AnswerSentence"][];
+    };
     /** Activity */
     Activity: {
       /** Off */
@@ -562,6 +612,10 @@ export interface components {
       kind: "announcement";
       /** Name */
       name: string;
+      /** Ticker */
+      ticker: string;
+      /** Number */
+      number: string;
       /** Form */
       form: string;
       /**
@@ -569,8 +623,8 @@ export interface components {
        * Format: date
        */
       filed_on: string;
-      /** Number */
-      number: number;
+      /** Passage */
+      passage: number;
       /**
        * Passage Kind
        * @enum {string}
@@ -603,6 +657,46 @@ export interface components {
       read: number;
       /** Left */
       left: number;
+    };
+    /** AnswerSentence */
+    AnswerSentence: {
+      /** Text */
+      text: string;
+      /**
+       * Side
+       * @enum {string}
+       */
+      side: "none" | "for" | "against";
+      /**
+       * Checked By
+       * @enum {string}
+       */
+      checked_by: "fact checker" | "code";
+      /** Quotes */
+      quotes: string[];
+      /** Sources */
+      sources: (
+        | components["schemas"]["PassageSource"]
+        | components["schemas"]["AnnouncementSource"]
+        | components["schemas"]["FigureSource"]
+      )[];
+    };
+    /** AskPage */
+    AskPage: {
+      /** Why Not */
+      why_not: string | null;
+      /** Highest */
+      highest: string;
+      /** Question Characters */
+      question_characters: number;
+      /** Running */
+      running: boolean;
+      /** Questions */
+      questions: components["schemas"]["ShownQuestion"][];
+      /** Hidden */
+      hidden: number;
+      /** More */
+      more: number;
     };
     /** Asked */
     Asked: {
@@ -1064,6 +1158,11 @@ export interface components {
       /** Source */
       source: string;
     };
+    /** NewQuestion */
+    NewQuestion: {
+      /** Question */
+      question: string;
+    };
     /** NewsItem */
     NewsItem: {
       /** Headline */
@@ -1164,6 +1263,8 @@ export interface components {
       part: "business" | "risks" | "management";
       /** Number */
       number: number;
+      /** Period End */
+      period_end?: string | null;
       /**
        * Passage Kind
        * @enum {string}
@@ -1294,6 +1395,38 @@ export interface components {
       /** Problem */
       problem:
         ("no_contact" | "unreachable" | "refused" | "unknown_company" | "odd") | null;
+    };
+    /**
+     * RefusedSentence
+     * @description It did not stand, and is no part of the answer.
+     */
+    RefusedSentence: {
+      /** Text */
+      text: string;
+      /** Company */
+      company: string;
+      /**
+       * Finding
+       * @enum {string}
+       */
+      finding:
+        | "supported"
+        | "partly"
+        | "not_supported"
+        | "advice"
+        | "no_quote"
+        | "no_answer"
+        | "by_code";
+      /** Why */
+      why: string;
+      /** Quotes */
+      quotes: string[];
+      /** Sources */
+      sources: (
+        | components["schemas"]["PassageSource"]
+        | components["schemas"]["AnnouncementSource"]
+        | components["schemas"]["FigureSource"]
+      )[];
     };
     /** ReportLink */
     ReportLink: {
@@ -1521,6 +1654,64 @@ export interface components {
       /** Url */
       url: string;
     };
+    /** ShownQuestion */
+    ShownQuestion: {
+      /** Id */
+      id: string;
+      /** Question */
+      question: string;
+      /**
+       * Asked At
+       * Format: date-time
+       */
+      asked_at: string;
+      /** Ended At */
+      ended_at: string | null;
+      /**
+       * State
+       * @enum {string}
+       */
+      state: "running" | "done" | "failed" | "interrupted";
+      /** Why */
+      why: string | null;
+      /**
+       * Doing
+       * @enum {string}
+       */
+      doing: "understanding" | "answering" | "checking";
+      /** Steps Done */
+      steps_done: number;
+      /** Steps */
+      steps: number | null;
+      /** Outcome */
+      outcome: ("answered" | "partly" | "unseen" | "nothing_stood") | null;
+      /** Advice */
+      advice: boolean;
+      /** Answer */
+      answer: components["schemas"]["AboutCompany"][];
+      /** Unseen */
+      unseen: string[];
+      /** Refused */
+      refused: components["schemas"]["RefusedSentence"][];
+      /** Searched */
+      searched: string[];
+      /** Withheld */
+      withheld: number;
+      /** Cost */
+      cost: string;
+      /** Prompts */
+      prompts: number;
+      /** Answered By */
+      answered_by: string;
+      /** Reader */
+      reader: string;
+      /** Writer */
+      writer: string;
+      /** Checker */
+      checker: string;
+      /** Hidden */
+      hidden: boolean;
+    };
     /**
      * ShownRun
      * @description `interrupted`: the app stopped in the middle of it, and goes on with it in a moment.
@@ -1641,6 +1832,13 @@ export interface components {
       started: boolean;
       /** Why Not */
       why_not: string | null;
+    };
+    /** Taken */
+    Taken: {
+      /** Why Not */
+      why_not: string | null;
+      /** Problem */
+      problem?: ("empty" | "long" | "busy" | "off") | null;
     };
     /**
      * TakenOut
@@ -2979,6 +3177,157 @@ export interface operations {
         };
         content: {
           "application/json": components["schemas"]["Asked"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  ask_page_ask_get: {
+    parameters: {
+      query?: {
+        hidden?: boolean;
+      };
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["AskPage"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  ask_the_floor_ask_post: {
+    parameters: {
+      query?: never;
+      header?: never;
+      path?: never;
+      cookie?: never;
+    };
+    requestBody: {
+      content: {
+        "application/json": components["schemas"]["NewQuestion"];
+      };
+    };
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Taken"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+      /** @description Validation Error */
+      422: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["HTTPValidationError"];
+        };
+      };
+      /** @description Service Unavailable */
+      503: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
+        };
+      };
+    };
+  };
+  hide_question_ask__number__hidden_post: {
+    parameters: {
+      query: {
+        hidden: boolean;
+      };
+      header?: never;
+      path: {
+        number: string;
+      };
+      cookie?: never;
+    };
+    requestBody?: never;
+    responses: {
+      /** @description Successful Response */
+      200: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["Taken"];
+        };
+      };
+      /** @description Not Found */
+      404: {
+        headers: {
+          [name: string]: unknown;
+        };
+        content: {
+          "application/json": components["schemas"]["ErrorAnswer"];
         };
       };
       /** @description Validation Error */

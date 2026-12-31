@@ -7,8 +7,8 @@ sentence, a source or a test to an idea that was stored before.
 import sqlalchemy as sa
 from alembic import op
 
-revision = "0014"
-down_revision = "0013"
+revision = "0016"
+down_revision = "0015"
 
 LOGGED = ("ideas", "idea_sentences", "idea_sources", "idea_tests")
 

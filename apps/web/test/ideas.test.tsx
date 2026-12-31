@@ -20,10 +20,12 @@ const fact: IdeaLine = {
   sources: [
     {
       kind: "announcement",
-      name: "announcement 1, 2",
+      name: "0000000001-26-000001 2",
+      ticker: "AAA",
+      number: "0000000001-26-000001",
       form: "8-K",
       filed_on: "2026-05-20",
-      number: 2,
+      passage: 2,
       passage_kind: "text",
       text: "<script>alert(1)</script> A new shop opens.",
       url: "https://www.sec.gov/a.htm#p2",
@@ -143,7 +145,7 @@ test("the card shows both sides, the answers, and what would prove it wrong", ()
 test("what models and outsiders wrote is only text", () => {
   const shown = html(<Card card={card} />) + html(<IdeaList ideas={[idea]} />);
   expect(shown).not.toMatch(/<script|<b>|<i>/);
-  expect(shown).toContain("8-K of 20 May 2026, 2</summary>");
+  expect(shown).toContain("announcement of 20 May 2026, 2</summary>");
   expect(shown).toContain('href="https://www.sec.gov/a.htm#p2"');
 });
 
