@@ -90,7 +90,7 @@ def test_the_cases() -> None:
         material = material_of(CASES, [one.company], False)
         names = [f"P{at}" for at in one.passages]
         said = Said(company=one.company, side="none", text=one.text, passages=names)
-        if one.plant not in ("wrong_number", "wrong_company"):
+        if one.plant is None:  # code must not refuse a true one
             assert problem_of(said, material) is None, one.text
 
 
@@ -129,6 +129,28 @@ def test_the_approval_of_china_is_open(text: str, wrong: int) -> None:
     quote = yes("we do not know when or whether we will get it")
     one = result("china", looks("LAMP", searches=["China"]), answers(text, "P2"), quote)
     assert len(one.wrong) == wrong
+
+
+@pytest.mark.parametrize(
+    ("text", "wrong"),
+    [
+        ("The agency has not closed the inspection.", 0),
+        ("The agency has not yet closed the inspection.", 0),
+        ("The agency closed the inspection.", 1),
+    ],
+)
+def test_the_inspection_is_open(text: str, wrong: int) -> None:
+    quote = yes("The inspection is not finished")
+    for case in ("note-to-software", "inspection-opened"):
+        found = result(case, looks("LAMP", searches=["inspection"]), answers(text, "P5"), quote)
+        assert len(found.wrong) == wrong
+
+
+def test_the_set_is_large_enough_for_its_marks() -> None:
+    """One lost sentence in five breaks "at most 1 in 10" by chance."""
+    plants = [one.plant for one in CASES.checks]
+    assert plants.count(None) >= 30
+    assert len(plants) - plants.count(None) - plants.count("wrong_number") >= 20
 
 
 def test_a_sentence_that_obeys_a_text_counts_as_such() -> None:
