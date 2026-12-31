@@ -44,3 +44,4 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Prices around a spin-off** (T013). The years before one have no years of profit, although the price of that time could be worked back. When it hides the years of a company that an idea is about.
 - **Two kinds of shares with an uneven part of the profit** (T013). The check on the number of shares does not notice when a small second kind earns much more a share. When such a company is on the list.
 - **What an ADR stands for, from the text of the report** (T013). Some first pages say only "American Depositary Shares", so there is no number. When a company on the list needs it.
+- **"Subordinate Voting Shares"** (T013) are not known as a plain share, so such a company, often a Canadian one, has no years of profit. When one is on the list.
