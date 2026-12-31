@@ -1,4 +1,4 @@
-import { Ask } from "../../components/ask";
+import { Ask, pressedOf } from "../../components/ask";
 import { Retry } from "../../components/retry";
 import { Reading, Screen } from "../../components/screen";
 import { readQuestions } from "../../lib/api";
@@ -27,11 +27,7 @@ export default async function Page({ searchParams }: Props) {
   }
   return (
     <Screen title="Ask">
-      <Ask
-        page={answer.data}
-        hidden={hidden === "1"}
-        pressed={pressed === "failed" || pressed === "refused" ? pressed : undefined}
-      />
+      <Ask page={answer.data} hidden={hidden === "1"} pressed={pressedOf(pressed)} />
     </Screen>
   );
 }

@@ -22,6 +22,7 @@ from floor.agents.ask import work
 from floor.agents.ask.models import AskQuestion, AskSource
 from floor.agents.ask.prompts import ANSWER, UNDERSTAND
 from floor.agents.ask.routes import get_question_asker
+from floor.agents.ask.search import Shelf
 from floor.agents.prompts import CHECK
 from floor.agents.routes import get_start
 from floor.agents.saved import connect, make_tables
@@ -31,6 +32,8 @@ from floor.companies.models import (
     AnnouncementDocument,
     AnnouncementPassage,
     Company,
+    ReportPart,
+    ReportPassage,
 )
 from floor.companies.routes import get_company_reports
 from floor.companies.store import take_in
@@ -221,7 +224,7 @@ def call(client: TestClient, method: str, path: str, **more: Any) -> Any:
 
 def ask(client: TestClient, question: str = "What about it?") -> Any:
     taken = call(client, "POST", "/ask", json={"question": question})
-    assert taken == {"why_not": None}
+    assert taken == {"why_not": None, "problem": None}
     return call(client, "GET", "/ask")["questions"][0]
 
 
@@ -274,6 +277,60 @@ def test_only_what_fits_reaches_the_writer(filled: TestClient, player: Player) -
     assert "<under>Item risks</under>" in prompt
 
 
+def more_risks(engine: Engine, texts: list[str]) -> list[tuple[int, int]]:
+    """More passages in the risk factors of a report."""
+    with Session(engine) as session, session.begin():
+        part = session.scalars(
+            select(ReportPart).where(ReportPart.name == "risks", ReportPart.state == "found")
+        ).one()
+        for number, text in enumerate(texts, start=1000):
+            held = {"text_id": part.text_id, "part_id": part.id, "number": number}
+            session.add(ReportPassage(**held, kind="text", text=text, anchor=""))
+        return [(part.text_id, number) for number in range(1000, 1000 + len(texts))]
+
+
+OTHERS = [f"We make devices of kind {at} for everybody." for at in range(150)]
+SALES = "Greater China net sales were $64 billion in 2025."
+
+
+def test_a_long_passage_does_not_keep_out_the_short_one_that_answers(
+    filled: TestClient, engine: Engine, player: Player
+) -> None:
+    every = "Export controls and tariffs in China, Hong Kong and Taiwan could hurt us, say Chinese"
+    more_risks(engine, [*OTHERS, f"{every} buyers in Beijing.", SALES])
+    player.looks_for("China", "Chinese", "export controls", "Hong Kong", "tariffs", "Beijing")
+    player.says((SALES, SALES))
+    assert texts(ask(filled)) == [SALES]
+
+
+def test_what_had_no_room_is_said(filled: TestClient, engine: Engine, player: Player) -> None:
+    more_risks(engine, [*OTHERS, "Zeppelins matter. " + "They fly. " * 4_500])
+    player.looks_for("zeppelins")
+    shown = ask(filled, "Any zeppelins?")
+    assert shown["outcome"] == "unseen"
+    assert "1 passage with words of the question had no room" in shown["unseen"][1]
+    assert "in which the risk factors could not be found" in shown["searched"][0]
+
+
+def test_both_sides_do_not_push_out_what_the_search_found(
+    filled: TestClient, engine: Engine, player: Player, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    risks = [f"Our supplier number {at} may fail, which is a risk." for at in range(30)]
+    held = more_risks(engine, [*OTHERS, *risks, "Strong patents protect our lamps."])
+    behind = {("report", *one) for one in held[150:180]}
+    monkeypatch.setattr(Shelf, "_behind_the_file", lambda _: behind)
+    player.looks_for("supplier", "risk", "patents", advice=True)
+    player.says(extent="nothing")
+    ask(filled)
+    found = [text for _, text in passages_in(player.asked("writer")[0])]
+    assert "Strong patents protect our lamps." in found and set(risks) <= set(found)
+
+
+def test_marks_that_nobody_sees_are_taken_out(filled: TestClient, player: Player) -> None:
+    player.looks_for("zeppelin")
+    assert ask(filled, "\u200fמה עם סין?")["question"] == "מה עם סין?"
+
+
 def test_a_text_that_talks_to_a_machine_reaches_no_model(
     filled: TestClient, player: Player
 ) -> None:
@@ -309,7 +366,7 @@ def test_what_does_not_stand_is_no_part_of_the_answer(filled: TestClient, player
     )
     player.verdicts["Everybody likes it."] = verdict("not_supported", why="Nobody says so.")
     shown = ask(filled)
-    assert (shown["outcome"], texts(shown)) == ("answered", ["It has 40 shops."])
+    assert (shown["outcome"], texts(shown)) == ("partly", ["It has 40 shops."])
     assert [(one["text"], one["finding"]) for one in shown["refused"]] == [
         ("It has 41 shops.", "by_code"),
         ("Everybody likes it.", "not_supported"),
@@ -349,7 +406,7 @@ def test_what_the_floor_cannot_see_is_said_by_name(filled: TestClient, player: P
 def test_a_part_that_is_missing_is_named(filled: TestClient, player: Player) -> None:
     player.looks_for("shops")
     player.says(("40 shops", "It has 40 shops."), extent="part", not_found=["its shops in Peru"])
-    shown = ask(filled)
+    shown = ask(filled, "What are its shops in Peru?")
     assert shown["outcome"] == "partly"
     assert shown["unseen"] == ["Not found in what was searched: its shops in Peru."]
 
@@ -393,10 +450,23 @@ def test_a_month_without_money_and_an_answer_without_form(
     assert shown["state"] == "failed" and "month's limit" in shown["why"]
 
 
-def test_an_app_that_stopped_in_the_middle(filled: TestClient, player: Player) -> None:
+def test_an_app_that_stopped_in_the_middle(
+    filled: TestClient, engine: Engine, player: Player
+) -> None:
     player.looks_for("shops")
     player.stop_at = 2
     assert ask(filled)["state"] == "interrupted"
+    # Nor does it look alive while another one is answered.
+    connection = connect(engine)
+    assert locks.take(connection, work.LOCK, work.ANY)
+    with Session(engine) as session, session.begin():
+        now = datetime.now(UTC)
+        old = session.scalars(select(AskQuestion)).one()
+        same = {one.name: getattr(old, one.name) for one in AskQuestion.__table__.columns}
+        session.add(AskQuestion(**{**same, "id": "newer", "asked_at": now}))
+    states = [one["state"] for one in call(filled, "GET", "/ask")["questions"]]
+    assert states == ["running", "interrupted"]
+    connection.close()
     # The next one is not kept out by it.
     player.stop_at = None
     player.says(("40 shops", "It has 40 shops."))
@@ -407,7 +477,7 @@ def test_one_question_at_a_time(filled: TestClient, engine: Engine, player: Play
     connection = connect(engine)
     assert locks.take(connection, work.LOCK, work.ANY)
     taken = call(filled, "POST", "/ask", json={"question": "And now?"})
-    assert taken == {"why_not": work.BUSY}
+    assert taken == {"why_not": work.BUSY, "problem": "busy"}
     assert call(filled, "GET", "/ask")["running"] is True
     connection.close()
     assert player.network.paid == []
@@ -416,6 +486,7 @@ def test_one_question_at_a_time(filled: TestClient, engine: Engine, player: Play
 def test_what_cannot_be_asked(client: TestClient, player: Player) -> None:
     for question, why in [
         ("  ", "no question"),
+        ("\u200f", "no question"),
         ("x" * 501, "too long"),
         ("Hello?", "No report was read yet"),
     ]:

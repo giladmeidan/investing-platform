@@ -1,7 +1,7 @@
 // The questions to the floor and their answers, as the server writes them.
 import { renderToStaticMarkup } from "react-dom/server";
 import { expect, test, vi } from "vitest";
-import { Ask } from "../components/ask";
+import { Ask, type Pressed, pressedOf } from "../components/ask";
 import { type AskPage, progress, type Question } from "../lib/ask";
 
 vi.mock("next/navigation", () => ({ useRouter: () => ({}), redirect: vi.fn() }));
@@ -68,7 +68,7 @@ const page: AskPage = {
   hidden: 0,
   more: 0,
 };
-const html = (props: Partial<AskPage>, hidden = false, pressed?: "failed" | "refused") =>
+const html = (props: Partial<AskPage>, hidden = false, pressed?: Pressed) =>
   renderToStaticMarkup(
     <Ask page={{ ...page, ...props }} hidden={hidden} pressed={pressed} />,
   );
@@ -87,6 +87,10 @@ test("the highest cost stands beside the button, and all text is only text", () 
   expect(shown).toContain("&lt;script&gt;alert(1)&lt;/script&gt;");
   // React puts a script of its own beside a form.
   expect(shown).not.toContain("<script>alert");
+});
+
+test("the company stands above its sentences, also when it is the only one", () => {
+  expect(html({})).toContain(">Northlight Lamps</h3>");
 });
 
 test("a sentence opens its announcement, here and in the original", () => {
@@ -128,6 +132,9 @@ test("what the checks took out is marked as such", () => {
       sources: [],
     },
   ];
+  expect(words(only({ outcome: "partly", refused }))).toContain(
+    "1 sentence did not pass the checks, so something may be missing here.",
+  );
   const shown = html(only({ outcome: "nothing_stood", answer: [], refused }));
   expect(shown).toContain("<s><bdi>It has 9 shops.</bdi></s>");
   expect(words(only({ outcome: "nothing_stood", answer: [], refused }))).toMatch(
@@ -156,7 +163,9 @@ test("when nothing can be asked, and what a press did not do", () => {
   expect(html(off)).not.toContain("<textarea");
   expect(words(off)).toContain("Nothing can be asked now. AI is off");
   expect(words({}, false, "failed")).toContain("It was not asked. The app's API did not");
-  expect(words({}, false, "refused")).toContain("more than 500 characters");
+  expect(words({}, false, "busy")).toContain("Another question was being answered.");
+  expect(pressedOf("long")).toBe("long");
+  expect(pressedOf("<b>")).toBeUndefined();
 });
 
 test("older and hidden ones", () => {

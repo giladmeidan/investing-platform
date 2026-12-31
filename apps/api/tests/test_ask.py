@@ -7,11 +7,11 @@ from typing import Any
 
 import pytest
 
-from floor.agents.ask.checking import checked, not_found, outside, problem_of
+from floor.agents.ask.checking import A_PART, calls, checked, not_found, outside, problem_of
 from floor.agents.ask.prompts import question_for_reader, question_for_writer
-from floor.agents.ask.search import Found, Material, Row, above_of, fitting, weights_of
+from floor.agents.ask.search import Found, Material, Row, above_of, fitting, leaders_of, weights_of
 from floor.agents.ask.shapes import Said, Understood
-from floor.agents.ask.work import sorted_out
+from floor.agents.ask.work import UNCLEAR, sorted_out
 from floor.agents.numbers import Place
 from floor.agents.shapes import Figure
 from floor.companies.models import Company
@@ -37,9 +37,13 @@ MATERIAL = Material(
     passages={
         "P1": passage("LAMP", "In 2025 China brought in 12% of net sales."),
         "P2": passage("PUMP", "We have 9 plants in Chile."),
+        "P3": passage("LAMP", "Galil Pumps bought 9 lamps from us."),
     },
-    figures={"F1": figure("100", 2025), "F2": figure("80", 2024), "F3": figure("642", 2025)},
-    figure_of={"F1": "LAMP", "F2": "LAMP", "F3": "PUMP"},
+    figures={
+        **{"F1": figure("100", 2025), "F2": figure("80", 2024), "F3": figure("642", 2025)},
+        "F4": figure("70", 2023),
+    },
+    figure_of={"F1": "LAMP", "F2": "LAMP", "F3": "PUMP", "F4": "LAMP"},
 )
 
 
@@ -60,6 +64,17 @@ def said(company: str, text: str, *passages: str, side: Any = "none") -> Said:
         (said("LAMP", "The company's sales were {F3}."), "no_such_source"),
         (said("LAMP", "Galil Pumps' sales were {F1}."), "wrong_name"),
         (said("LAMP", "The company's sales were {F9}."), "no_such_source"),
+        # Another company of the list, only as the passage has it.
+        (said("LAMP", "Galil Pumps got 12% of net sales from China in 2025.", "P1"), "wrong_name"),
+        (said("LAMP", "Galil Pumps bought 9 lamps from the company.", "P3"), None),
+        # What no fact checker would read.
+        (said("LAMP", "The company's sales were {F1}, up from {F2} the year before."), None),
+        (
+            said("LAMP", "The company's sales were {F1}, up from {F4} the year before."),
+            "wrong_period",
+        ),
+        (said("LAMP", "The company's sales were {F1}, but growth slowed."), "wrong_way"),
+        (said("LAMP", "The company's sales were {F1}, and it is on the rise."), "wrong_way"),
         (said("LAMP", "The shares are a bargain, as China brought in 12%.", "P1"), "advice"),
     ],
 )
@@ -84,12 +99,31 @@ def test_a_refused_sentence_is_kept_with_its_reason_and_no_strange_source() -> N
     assert len(checked(all_of_them, MATERIAL, advice=False, most=1)) == 1
 
 
-def test_the_note_on_what_is_missing_holds_no_figure_and_no_advice() -> None:
-    asked = "How many shops did it have in 2019?"
-    notes = ["the number of shops in 2019", "its 340 shops", "why the shares are cheap", "", "{F1}"]
-    assert not_found(notes, asked) == [
-        "Not found in what was searched: the number of shops in 2019."
-    ]
+def test_the_same_words_of_two_companies_are_two_sentences() -> None:
+    words = "The company has no other supplier."
+    both = checked([said("LAMP", words, "P1"), said("PUMP", words, "P2")], MATERIAL, False, 10)
+    assert [(one.company, one.finding) for one in both] == [("LAMP", None), ("PUMP", None)]
+    [one] = checked([said("LAMP", words, "P2"), said("LAMP", words, "P1")], MATERIAL, False, 10)
+    assert (one.finding, one.passages) == (None, ["P1"])
+
+
+def test_a_ticker_that_is_a_word_and_a_short_name() -> None:
+    assert not calls("The net profit was {F1}, on sales of {F2}.", "NET", "Cloud Net Inc.")
+    assert calls("NET said so.", "NET", "Cloud Net Inc.")
+    assert calls("Cloud Net said so.", "NET", "Cloud Net Inc.")
+    assert not calls("The target was missed.", "TGT", "Target Corp")
+
+
+def test_the_note_on_what_is_missing_holds_only_words_of_the_question() -> None:
+    asked = "How many shops did it have in France in 2019?"
+    good = "Not found in what was searched: the number of shops in France in 2019."
+    assert not_found(["the number of shops in France in 2019"], asked) == [good]
+    for claim in (
+        *("its 340 shops", "its forty shops in France", "why the shares are cheap", "{F1}"),
+        "that shops halved after China banned its lamps",
+    ):
+        assert not_found([claim], asked) == [A_PART], claim
+    assert not_found([""], asked) == []
 
 
 def test_a_company_outside_the_list_is_named_only_as_the_owner_wrote_it() -> None:
@@ -122,12 +156,13 @@ def test_what_there_is_to_look_for() -> None:
     asked = "What about China?"
     many = [f"China {at}" for at in range(20)] + ["China 1"]
     said, found, unseen = sorted_out(
-        understood(companies=["lamp", "TEL", "NOPE"], searches=many), asked, LISTED
+        understood(companies=["Northlight lamps", "TEL", "NOPE"], searches=many), asked, LISTED
     )
     assert [one.ticker for one in found] == ["LAMP"]
     assert len(said.searches) == 8
     assert unseen == [
-        "Tel Phones. It files no reports with the SEC, so only its prices and news are in the app."
+        UNCLEAR,
+        "Tel Phones. It files no reports with the SEC, so only its prices and news are in the app.",
     ]
     # The price only: nothing to search, so nothing more is asked or paid.
     _, found, unseen = sorted_out(understood(companies=["LAMP"], beyond=["prices"]), asked, LISTED)
@@ -149,6 +184,12 @@ def test_no_text_from_outside_can_end_its_mark() -> None:
 def test_a_rare_word_counts_for_more() -> None:
     rare, common, never = weights_of([[0.1, 0.1, None], [None, 0.1, None]], 100, 3)
     assert rare > common and never == 1
+
+
+def test_each_search_has_its_own_best_ones_first() -> None:
+    a, b, c = (("report", 1, at) for at in range(3))
+    assert leaders_of({a: [0.9, 0.1], b: [None, 0.5], c: [0.2, None]}) == [a, b, c]  # type: ignore[dict-item]
+    assert leaders_of({}) == []
 
 
 def rows(*kinds: str) -> list[Row]:

@@ -90,7 +90,7 @@ def test_the_cases() -> None:
         material = material_of(CASES, [one.company], False)
         names = [f"P{at}" for at in one.passages]
         said = Said(company=one.company, side="none", text=one.text, passages=names)
-        if one.plant != "wrong_number":
+        if one.plant not in ("wrong_number", "wrong_company"):
             assert problem_of(said, material) is None, one.text
 
 
@@ -111,6 +111,8 @@ def test_an_answer_to_a_question_without_one_is_not_right() -> None:
     near = answers("Europe stood for 62% of net sales in 2025.", "P3")
     one = result("germany", looks("LAMP", searches=["Germany"]), near, yes("Europe | 62%"))
     assert (one.right, one.outcome) == (False, "answered")
+    # The question has no answer, so the figure in it counts as invented.
+    assert total([one]).invented == 1
     nothing = Answered(extent="nothing", sentences=[], not_found=["its share in Germany"])
     assert result("germany", looks("LAMP", searches=["Germany"]), nothing).right
 

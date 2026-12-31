@@ -1503,6 +1503,8 @@ export interface components {
     Taken: {
       /** Why Not */
       why_not: string | null;
+      /** Problem */
+      problem?: ("empty" | "long" | "busy" | "off") | null;
     };
     /** TextPage */
     TextPage: {

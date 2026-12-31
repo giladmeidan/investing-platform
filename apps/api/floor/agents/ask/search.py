@@ -32,6 +32,13 @@ from floor.companies.models import (
 )
 from floor.companies.page import page_of
 from floor.core.settings import Settings
+from floor.sources.company_reports import PartName
+
+PARTS: dict[PartName, str] = {
+    "business": "the description of the business",
+    "risks": "the risk factors",
+    "management": "management's discussion",
+}
 
 # A report's passage or an announcement's: which of them, its id, and the passage's number.
 type Key = tuple[Literal["report", "announcement"], int, int]
@@ -39,8 +46,7 @@ type Key = tuple[Literal["report", "announcement"], int, int]
 ENGLISH: Any = literal_column("'english'::regconfig")
 # PostgreSQL refuses to take apart a text with too many different words. No passage needs more.
 MOST_CHARACTERS = 200_000
-# What matches much worse than the best one is only noise.
-LEAST_OF_BEST = 0.25
+BEST_OF_EACH = 3  # so many passages of each search come before all others
 UNDER_A_HEADING = 2  # so many passages below a heading that matches count half of it
 OF_THE_NEWEST = 5  # so many first passages of a new announcement say what it is about
 FEW_COMPANIES = 2  # up to so many get all years of figures
@@ -66,6 +72,8 @@ class Material:
     figures: dict[str, Figure] = field(default_factory=dict)
     figure_of: dict[str, str] = field(default_factory=dict)  # whose figure it is
     searched: list[str] = field(default_factory=list)  # in words
+    empty: list[str] = field(default_factory=list)  # companies of which nothing is stored
+    unread: list[str] = field(default_factory=list)  # what fits the question and had no room
     withheld: int = 0
 
 
@@ -90,7 +98,7 @@ def material_for(
     share = settings.ask_characters // max(1, len(companies))
     for company in companies:
         shelf = Shelf(session, company, settings, today)
-        found, withheld = shelf.look(asked, share)
+        found, withheld, no_room = shelf.look(asked, share)
         for one in found:
             material.passages[f"P{len(material.passages) + 1}"] = one
         material.withheld += withheld
@@ -104,6 +112,17 @@ def material_for(
                 material.figure_of[name] = company.ticker
             searched += ["the figures of its accounts"] if figures else []
         material.searched.append(f"{company.name}: {', '.join(searched) or 'nothing is stored'}")
+        if not searched:
+            material.empty.append(
+                f"{company.name}. Nothing of its reports or figures is stored yet."
+            )
+        if no_room:
+            count = "1 passage" if no_room == 1 else f"{no_room} passages"
+            material.unread.append(
+                f"{company.name}: {count} with words of the question had no room and "
+                f"{'was' if no_room == 1 else 'were'} not read"
+            )
+    material.searched += material.unread
     return material
 
 
@@ -112,7 +131,8 @@ class Shelf:
 
     def __init__(self, session: Session, company: Company, settings: Settings, today: date) -> None:
         self._session, self._company = session, company
-        self._reports = {one.id: named(used(session, one)) for one in texts_of(session, company)}
+        texts = [used(session, one) for one in texts_of(session, company)]
+        self._reports = {one.text_id: named(one) for one in texts}
         news = session.scalars(
             select(Announcement)
             .where(
@@ -125,28 +145,35 @@ class Shelf:
         ).all()
         self._news = {one.id: one for one in news}
         self._newest = settings.ask_newest
-        self.origins = [f"its {one}" for one in self._reports.values()]
+        self.origins = [
+            f"its {named(one)}"
+            + "".join(f", in which {PARTS[part]} could not be found" for part in one.missing)
+            for one in texts
+        ]
         if news:
             count = "1 announcement" if len(news) == 1 else f"{len(news)} announcements"
             self.origins.append(f"{count} filed since {news[-1].filed_on:%-d %B %Y}")
 
-    def look(self, asked: Understood, most: int) -> tuple[list[Found], int]:
-        """The passages that fit best, in the order in which they stand, and how many were
-        withheld because they talk to a machine."""
+    def look(self, asked: Understood, most: int) -> tuple[list[Found], int, int]:
+        """The passages that fit best, in the order in which they stand. Then how many were
+        withheld because they talk to a machine, and for how many there was no room."""
         rows = self._rows()
-        scores = self._scores(rows, asked.searches)
+        at = {row.key: place for place, row in enumerate(rows)}
+        scores, leaders = self._scores(rows, asked.searches)
         first = self._newest_of(rows) if asked.latest else []
         if asked.advice:
-            for key in self._behind_the_file():
-                scores[key] += max(scores.values(), default=1)
-        best = max(scores.values(), default=0)
-        good = [key for key, score in scores.items() if score >= LEAST_OF_BEST * best]
-        good.sort(key=lambda key: -scores[key])
-        at = {row.key: place for place, row in enumerate(rows)}
+            best = max(scores.values(), default=1)
+            for key in self._behind_the_file() & at.keys():
+                scores[key] += best
+        # One long passage can hold most of the searches. So that it does not keep out the short
+        # one that answers, each search has its own best ones first.
+        fits = sorted(scores, key=lambda key: (-scores[key], at[key]))
+        good = [*dict.fromkeys([*leaders, *fits])]
         chosen = dict.fromkeys(fitting(first, rows, at, most // 2))
         left = most - sum(rows[at[key]].length for key in chosen)
         chosen |= dict.fromkeys(fitting([one for one in good if one not in chosen], rows, at, left))
-        return self._opened(rows, sorted(at[key] for key in chosen))
+        found, withheld = self._opened(rows, sorted(at[key] for key in chosen))
+        return found, withheld, len({*first, *good} - chosen.keys())
 
     def _rows(self) -> list[Row]:
         reports = (
@@ -175,10 +202,13 @@ class Shelf:
             for number, passage, page, kind, length in self._session.execute(news)
         ]
 
-    def _scores(self, rows: Sequence[Row], phrases: Sequence[str]) -> defaultdict[Key, float]:
+    def _scores(
+        self, rows: Sequence[Row], phrases: Sequence[str]
+    ) -> tuple[defaultdict[Key, float], list[Key]]:
+        """How well each passage fits, and the best few of each search."""
         scores: defaultdict[Key, float] = defaultdict(float)
         if not phrases:
-            return scores
+            return scores, []
         of_reports = select(
             *(ReportPassage.text_id, ReportPassage.number, words_of(ReportPassage.text))
         ).where(ReportPassage.text_id.in_(self._reports))
@@ -208,7 +238,7 @@ class Shelf:
         # A heading alone answers nothing.
         for key in [key for key in scores if kinds[key] == "heading"]:
             del scores[key]
-        return scores
+        return scores, leaders_of({key: ranks[key] for key in scores if key in ranks})
 
     def _file(self) -> CompanyFile | None:
         """The analyst's newest file. Its sentences lead to passages, and are no source."""
@@ -343,6 +373,17 @@ def weights_of(ranks: Iterable[Sequence[float | None]], all_rows: int, phrases: 
         for at, rank in enumerate(one):
             held[at] += rank is not None
     return [math.log(1 + all_rows / count) if count else 1.0 for count in held]
+
+
+def leaders_of(ranks: Mapping[Key, Sequence[float | None]]) -> list[Key]:
+    """The best one of each search, then the second of each, and so on."""
+    phrases = len(next(iter(ranks.values()), []))
+    best = []
+    for at in range(phrases):
+        held = [(-found, key) for key, ranked in ranks.items() if (found := ranked[at]) is not None]
+        best.append([key for _, key in sorted(held)])
+    places = range(BEST_OF_EACH)
+    return [*dict.fromkeys(one[place] for place in places for one in best if place < len(one))]
 
 
 def score_of(ranks: Sequence[float | None], weights: Sequence[float]) -> float:

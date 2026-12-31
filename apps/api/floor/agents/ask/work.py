@@ -18,7 +18,15 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
-from floor.agents.ask.checking import CANNOT, Checked, beyond, checked, not_found, outside
+from floor.agents.ask.checking import (
+    A_PART,
+    CANNOT,
+    Checked,
+    beyond,
+    checked,
+    not_found,
+    outside,
+)
 from floor.agents.ask.models import AskQuestion, AskSentence, AskSource, Doing
 from floor.agents.ask.prompts import (
     MOST_SEARCHES,
@@ -55,6 +63,7 @@ log = logging.getLogger("floor.ask")
 LOCK, ANY = 20_061_233, 0  # whoever answers a question holds it: one at a time
 BUSY = "Another question is being answered. Ask again when it is done."
 NOTHING_FOUND = "Nothing about it was found in what was searched."
+UNCLEAR = "A company that could not be told from your list, so it was not looked at."
 
 Outcome = Literal["answered", "partly", "unseen", "nothing_stood"]
 
@@ -218,8 +227,10 @@ def sorted_out(
     """What the model said, held against the list: what to look for, in which companies, and what
     the floor cannot see at all. Without anything to look for there are no companies."""
     named = {one.casefold() for one in said.companies}
-    mine = [one for one in listed if one.ticker.casefold() in named]
+    mine = [one for one in listed if named & {one.ticker.casefold(), one.name.casefold()}]
     unseen = outside(said.outside, asked) + beyond(said.beyond)
+    if named - {name.casefold() for one in listed for name in (one.ticker, one.name)}:
+        unseen.append(UNCLEAR)
     unseen += [
         f"{one.name}. It files no reports with the SEC, so only its prices and news are in the app."
         for one in mine
@@ -247,15 +258,19 @@ def answer_from(
     note: Callable[[Doing, int, int], None] = lambda doing, done, steps: None,
 ) -> Answer:
     """The writer and the two checks. The evaluation goes through this too."""
-    unseen = list(unseen)
+    unseen = [*unseen, *material.empty]
+    unread = [f"{one}." for one in material.unread]
     if not material.passages and not material.figures:
         # Nothing to answer from, so nothing more is paid for.
-        return Answer("unseen", unseen if not material.names else [*unseen, NOTHING_FOUND], [])
+        nothing = [NOTHING_FOUND, *unread] if material.names else []
+        return Answer("unseen", [*unseen, *nothing], [])
     advice = understood.advice
     said = ask.ask(run, question_for_writer(asked, material, advice, today))
-    unseen += not_found(said.not_found, asked) if not advice else []
+    if not advice:
+        missing = not_found(said.not_found, asked)
+        unseen += missing or ([A_PART] if said.extent == "part" else [])
     if said.extent == "nothing" or not said.sentences:
-        return Answer("unseen", unseen or [NOTHING_FOUND], [])
+        return Answer("unseen", [*(unseen or [NOTHING_FOUND]), *unread], [])
     sentences = checked(said.sentences, material, advice, most)
     # One without a passage holds only our own figures and words that code knows.
     waiting = [one for one in sentences if one.finding is None and one.passages]
@@ -267,7 +282,8 @@ def answer_from(
             one.finding, one.why = found.finding, found.why
     if all(one.finding for one in sentences):
         return Answer("nothing_stood", unseen, sentences)
-    is_whole = said.extent == "all" and not unseen
+    is_whole = said.extent == "all" and not unseen and not any(one.finding for one in sentences)
+    unseen += unread if not is_whole else []
     return Answer("answered" if is_whole or advice else "partly", unseen, sentences)
 
 

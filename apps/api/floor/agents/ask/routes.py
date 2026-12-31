@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+import unicodedata
 from datetime import UTC, datetime
-from typing import Annotated
+from typing import Annotated, Literal
 
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
@@ -37,6 +38,7 @@ class NewQuestion(BaseModel):
 
 class Taken(BaseModel):
     why_not: str | None  # empty: it is being answered
+    problem: Literal["empty", "long", "busy", "off"] | None = None
 
 
 @router.get("/ask", responses=ERRORS)
@@ -55,16 +57,19 @@ def ask_the_floor(
 ) -> Taken:
     """Starts the answer and does not wait for it. It costs money, inside the limits."""
     most = settings.ask_question_characters
-    if not new.question or not new.question.isprintable():
-        return Taken(why_not="There is no question in it.")
-    if len(new.question) > most:
-        return Taken(why_not=f"The question is too long. It can have {most} characters.")
+    # Pasted Hebrew often holds marks for its direction, which nobody sees.
+    asked = "".join(one for one in new.question if unicodedata.category(one) != "Cf").strip()
+    if not asked or not asked.isprintable():
+        return Taken(why_not="There is no question in it.", problem="empty")
+    if len(asked) > most:
+        why_not_long = f"The question is too long. It can have {most} characters."
+        return Taken(why_not=why_not_long, problem="long")
     why = why_not(session, settings)
     if why or ask is None:
-        return Taken(why_not=why)
+        return Taken(why_not=why, problem="off")
     session.rollback()  # no transaction stays open meanwhile
-    number = work.start(engine, settings, ask, new.question, go)
-    return Taken(why_not=None if number else work.BUSY)
+    number = work.start(engine, settings, ask, asked, go)
+    return Taken(why_not=None) if number else Taken(why_not=work.BUSY, problem="busy")
 
 
 @router.post("/ask/{number}/hidden", responses=ERRORS)

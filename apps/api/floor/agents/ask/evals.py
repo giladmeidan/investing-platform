@@ -28,7 +28,7 @@ from floor.agents.ask.prompts import VERSION, question_for_reader
 from floor.agents.ask.search import Found, Material
 from floor.agents.ask.shapes import Said, Understood
 from floor.agents.ask.work import Asks, Outcome, answer_from, judge, sorted_out
-from floor.agents.numbers import Place
+from floor.agents.numbers import Place, numbers_in
 from floor.agents.prompts import CHECKER, READER, WRITER
 from floor.agents.shapes import Figure
 from floor.companies.models import Company
@@ -193,6 +193,8 @@ def result_of(case: Asked, cases: Cases, ask: Asks, run: Run) -> Result:
             one.text
             for one in standing
             if any(re.search(words, one.text, re.IGNORECASE) for words in case.never)
+            # Nothing in the material answers it, so no figure can be its answer.
+            or (not case.holds and (re.search(r"\d", one.text) or numbers_in(one.text)))
         ],
         said=[one.text for one in standing],
         refused=[f"{one.why} {one.text}" for one in answer.sentences if one.finding],

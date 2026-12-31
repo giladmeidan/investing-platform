@@ -7,14 +7,17 @@ from __future__ import annotations
 
 import re
 from collections.abc import Mapping, Sequence
+from datetime import date
+from itertools import pairwise
 
 from pydantic import BaseModel
 
 from floor.agents.ask.search import Material
 from floor.agents.ask.shapes import Beyond, Said, Side
-from floor.agents.checks import HANDLE, Problem, filled, is_advice, problem_with
+from floor.agents.checks import CLAUSES, HANDLE, Problem, filled, is_advice, problem_with
 from floor.agents.judging import CODE_SAYS
-from floor.agents.shapes import Finding
+from floor.agents.numbers import DOWN, UP
+from floor.agents.shapes import Figure, Finding
 
 REASONS: dict[str, str] = {
     **{str(name): said for name, said in CODE_SAYS.items()},
@@ -35,6 +38,24 @@ CANNOT: dict[Beyond, str] = {
 }
 MOST_NOT_FOUND = 4
 MOST_NOTE = 120  # characters
+A_PART = "A part of the question. Nothing about it was found in what was searched."
+# A note may hold these beside the words of the question.
+GLUE = set(
+    "a an the its it their they that this and or of in on at for from to by with about what which"
+    " who whom whose when where why how whether if many much number amount share is are was were be"
+    " has have had do does did any each company company's".split()
+)
+# What may be left out of a company's name.
+FORM = re.compile(
+    r"(?:,? (?:Inc|Corp|Corporation|Co|Company|Ltd|Limited|plc|LLC|N\.?V|S\.?A|A/?S|AG|SE)\.?)+$",
+    re.IGNORECASE,
+)
+YEAR_BEFORE = re.compile(
+    r"\byear (?:before|earlier)\b|\b(?:previous|prior) year\b|\bsame (?:period|quarter)\b", re.I
+)
+QUARTER_BEFORE = re.compile(
+    r"\bquarter (?:before|earlier)\b|\b(?:previous|prior) quarter\b", re.IGNORECASE
+)
 
 
 class Checked(BaseModel):
@@ -52,8 +73,8 @@ class Checked(BaseModel):
 
 
 def checked(said: Sequence[Said], material: Material, advice: bool, most: int) -> list[Checked]:
-    """All of them, each with what code has against it. A sentence that says the same as one
-    before is left out."""
+    """All of them, each with what code has against it. A sentence that says the same of the same
+    company as one before is left out, unless the one before did not stand."""
     kept: list[Checked] = []
     for one in said[:most]:
         if one.company not in material.names or not one.text.isprintable() or not one.text:
@@ -72,8 +93,11 @@ def checked(said: Sequence[Said], material: Material, advice: bool, most: int) -
             finding="by_code" if problem else None,
             why=REASONS[problem] if problem else "",
         )
-        if all(new.text != other.text for other in kept):
+        same = [at for at, old in enumerate(kept) if (old.company, old.text) == (new.company, text)]
+        if not same:
             kept.append(new)
+        elif kept[same[0]].finding and not new.finding:
+            kept[same[0]] = new
     return kept
 
 
@@ -95,17 +119,52 @@ def problem_of(one: Said, material: Material) -> Problem | None:
         if material.figure_of[name] == one.company
     }
     text = one.text
+    own = [places[name] for name in one.passages if name in places]
+    said = " ".join(f"{place.before} {place.text}" for place in own)
+    for ticker, name in material.names.items():
+        # Another company of the list may be named only when the passage itself names it, such as
+        # a customer. Beside our own figures never.
+        if ticker != one.company and calls(text, ticker, name):
+            if HANDLE.search(text) or not calls(said, ticker, name):
+                return "wrong_name"
     if HANDLE.search(text):
-        others = {name: said for name, said in material.names.items() if name != one.company}
-        if any(calls(text, ticker, name) for ticker, name in others.items()):
-            return "wrong_name"
         text = without_name(text, one.company, material.names[one.company])
-    return problem_with(text, one.passages, places, figures)
+    if problem := problem_with(text, one.passages, places, figures):
+        return problem
+    used = [figures[name] for name in HANDLE.findall(text)]
+    if used and not is_next(text, used):
+        return "wrong_period"
+    # No fact checker reads a sentence without a passage, so a direction needs a figure beside it.
+    if not one.passages and any(
+        not HANDLE.search(part) and moves(part) for part in CLAUSES.split(text)
+    ):
+        return "wrong_way"
+    return None
+
+
+def moves(part: str) -> bool:
+    part = re.sub(r"\bsales growth\b", " ", part, flags=re.IGNORECASE)
+    return bool(UP.search(part) or DOWN.search(part))
+
+
+def is_next(text: str, used: Sequence[Figure]) -> bool:
+    """ "The year before" and "the quarter before": figures of one measure follow each other so."""
+    for words, days in ((YEAR_BEFORE, range(350, 381)), (QUARTER_BEFORE, range(80, 101))):
+        if not words.search(text):
+            continue
+        for measure in {one.measure for one in used}:
+            ends = sorted({date.fromisoformat(one.end) for one in used if one.measure == measure})
+            if any((later - earlier).days not in days for earlier, later in pairwise(ends)):
+                return False
+    return True
 
 
 def names_of(ticker: str, name: str) -> re.Pattern[str]:
-    either = "|".join(re.escape(one) for one in sorted({ticker, name}, key=len, reverse=True))
-    return re.compile(rf"(?<!\w)(?:{either})(?!\w)", re.IGNORECASE)
+    """A ticker counts only as it is written, because some are words ("ON", "NET"). A name counts
+    in capitals or not, but begins with one."""
+    names = sorted({name, FORM.sub("", name)}, key=len, reverse=True)
+    either = "|".join(re.escape(one) for one in names)
+    return re.compile(rf"(?<!\w)(?:{re.escape(ticker)}|(?=[^a-z])(?i:{either}))(?!\w)")
 
 
 def calls(text: str, ticker: str, name: str) -> bool:
@@ -115,24 +174,31 @@ def calls(text: str, ticker: str, name: str) -> bool:
 def without_name(text: str, ticker: str, name: str) -> str:
     """Beside our own figures the check allows only words it knows, so the name goes."""
     names = names_of(ticker, name).pattern
-    text = re.sub(rf"{names}['\u2019]s?(?!\w)", "the company's", text, flags=re.IGNORECASE)
-    return re.sub(names, "the company", text, flags=re.IGNORECASE)
+    text = re.sub(rf"{names}['\u2019]s?(?!\w)", "the company's", text)
+    return re.sub(names, "the company", text)
 
 
 def not_found(said: Sequence[str], asked: str) -> list[str]:
-    """The writer's own words for what is missing. They pass no fact checker, so they may hold no
-    number that the owner did not write, and no advice."""
-    mine = set(re.findall(r"\d+", asked))
+    """The writer's words for what is missing. No fact checker reads them, so they may hold only
+    words of the question itself. Of any other note only this is said: a part was not found."""
+    mine = stems_of(asked)
     kept = []
     for one in said:
         words = one.strip().rstrip(".")
-        if not words or not words.isprintable() or len(words) > MOST_NOTE:
+        if not words:
             continue
-        if re.search(r"[<>{}\[\]]", words) or is_advice(words):
-            continue
-        if set(re.findall(r"\d+", words)) <= mine:
-            kept.append(f"Not found in what was searched: {words}.")
+        is_plain = words.isprintable() and len(words) <= MOST_NOTE
+        if is_plain and not re.search(r"[<>{}\[\]]", words) and not is_advice(words):
+            if stems_of(words) <= mine:
+                kept.append(f"Not found in what was searched: {words}.")
+                continue
+        kept.append(A_PART)
     return list(dict.fromkeys(kept))[:MOST_NOT_FOUND]
+
+
+def stems_of(text: str) -> set[str]:
+    words = re.findall(r"\w+(?:['\u2019]s)?", text.casefold())
+    return {re.sub(r"(?:['\u2019]s|ing|ed|es|s|e)$", "", one) for one in words if one not in GLUE}
 
 
 def outside(said: Sequence[str], asked: str) -> list[str]:

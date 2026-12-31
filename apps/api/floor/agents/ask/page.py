@@ -106,6 +106,9 @@ def ask_page_of(session: Session, settings: Settings, hidden: bool) -> AskPage:
     # The lock is let go after the end is written. Asked in this order, a question that ends just
     # now is never taken for one that was interrupted.
     running = is_running(session)
+    # One is answered at a time, so only the newest can be running.
+    newest = select(AskQuestion.id).order_by(AskQuestion.asked_at.desc()).limit(1)
+    now = session.scalar(newest) if running else None
     which = AskQuestion.hidden_at.is_not(None) if hidden else AskQuestion.hidden_at.is_(None)
     rows = session.scalars(
         select(AskQuestion)
@@ -126,7 +129,7 @@ def ask_page_of(session: Session, settings: Settings, hidden: bool) -> AskPage:
         highest=min(settings.ask_one_question_usd, settings.ai_one_run_usd),
         question_characters=settings.ask_question_characters,
         running=running,
-        questions=[shown(session, row, running) for row in rows],
+        questions=[shown(session, row, row.id == now) for row in rows],
         hidden=counts.get(True, 0),
         more=counts.get(hidden, 0) - len(rows),
     )

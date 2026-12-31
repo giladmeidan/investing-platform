@@ -20,7 +20,18 @@ import { LINK, Quotes, Sources } from "./sources";
 import { Time } from "./time";
 
 /** What did not work after a press, in the address of the page. */
-export type Pressed = "failed" | "refused" | undefined;
+export type Pressed = keyof typeof PRESSED | undefined;
+const PRESSED = {
+  failed: "The app's API did not answer. Try again in a moment.",
+  empty: "There was no question in it.",
+  long: "It was too long.",
+  busy: "Another question was being answered. Ask again when it is done.",
+  off: "Nothing could be asked then.",
+};
+/** Only words that the page knows, whatever stands in its address. */
+export function pressedOf(said: unknown): Pressed {
+  return Object.keys(PRESSED).find((one) => one === said) as Pressed;
+}
 
 type Props = { page: AskPage; hidden: boolean; pressed: Pressed };
 
@@ -96,7 +107,7 @@ function NewQuestion({ page, pressed }: { page: AskPage; pressed: Pressed }) {
     "use server";
     const answer = await askTheFloor(String(form.get("question") ?? ""));
     revalidatePath("/ask");
-    const wrong = !answer.ok ? "failed" : answer.data.why_not ? "refused" : "";
+    const wrong = answer.ok ? answer.data.problem : "failed";
     redirect(wrong ? `/ask?pressed=${wrong}` : "/ask");
   }
   return (
@@ -107,10 +118,7 @@ function NewQuestion({ page, pressed }: { page: AskPage; pressed: Pressed }) {
       {pressed && (
         <p role="status" className="max-w-[80ch]">
           <strong className="font-semibold text-bad">It was not asked.</strong>{" "}
-          {pressed === "failed"
-            ? "The app's API did not answer. Try again in a moment."
-            : (page.why_not ??
-              `Another question was being answered, or it had no words or more than ${page.question_characters} characters.`)}
+          {PRESSED[pressed]}
         </p>
       )}
       {page.why_not ? (
@@ -178,6 +186,12 @@ function Body({ question }: { question: Question }) {
         </p>
       )}
       {line && <p className="font-semibold text-accent">{line}</p>}
+      {question.answer.length > 0 && question.refused.length > 0 && (
+        <p className="max-w-[72ch] text-sm">
+          {sentences(question.refused.length)} did not pass the checks, so something may
+          be missing here. What was taken out stands below.
+        </p>
+      )}
       {question.outcome === "nothing_stood" && (
         <p className="max-w-[72ch] text-sm">
           It wrote something, but no sentence passed the checks. What was taken out stands
@@ -191,12 +205,7 @@ function Body({ question }: { question: Question }) {
         </p>
       )}
       {question.answer.map((about) => (
-        <Company
-          key={about.ticker}
-          about={about}
-          named={question.answer.length > 1}
-          sides={question.advice}
-        />
+        <Company key={about.ticker} about={about} sides={question.advice} />
       ))}
       {question.unseen.length > 0 && (
         <div className="max-w-[72ch] text-sm">
@@ -216,14 +225,14 @@ function Body({ question }: { question: Question }) {
   );
 }
 
-type CompanyProps = { about: About; named: boolean; sides: boolean };
+type CompanyProps = { about: About; sides: boolean };
 
-function Company({ about, named, sides }: CompanyProps) {
+function Company({ about, sides }: CompanyProps) {
   const of = (side: AnswerSentence["side"]) =>
     about.sentences.filter((one) => one.side === side);
   return (
     <section aria-label={about.name} className="space-y-3">
-      {(named || sides) && <h3 className="font-semibold">{about.name}</h3>}
+      <h3 className="font-semibold">{about.name}</h3>
       <List of={of("none")} />
       {sides && (
         <>
