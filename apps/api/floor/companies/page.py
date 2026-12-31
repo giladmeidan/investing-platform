@@ -225,13 +225,17 @@ def of_one_season(whole: Value, before: Value) -> bool:
 
     Reports of the next year repeat both, one after the other, and may restate one or both. The
     shorter one must have been given first, and in the same season. A longer one that was
-    restated needs a shorter one that was restated too: nobody says where the change belongs.
+    restated needs a shorter one that was restated in that season too: nobody says
+    where the change belongs.
     """
     return (
         whole.currency == before.currency
         and before.report.filed_on <= whole.report.filed_on
         and whole.report.filed_on - before.stated_until <= ONE_SEASON
-        and (before.corrected or not whole.corrected)
+        and (
+            not whole.corrected
+            or (before.corrected and whole.report.filed_on - before.report.filed_on <= ONE_SEASON)
+        )
     )
 
 

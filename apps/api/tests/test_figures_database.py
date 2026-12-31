@@ -297,6 +297,17 @@ NEXT_MAY, NEXT_AUGUST = date(2026, 5, 1), date(2026, 8, 1)
             None,
             None,
         ),
+        # The first quarter was amended at once, and only the half year is restated a year later.
+        (
+            [
+                cash(3, 5, MAY, current=False),
+                cash(3, 4, date(2025, 6, 10), NEXT_MAY),
+                cash(6, 10, AUGUST, current=False),
+                cash(6, 1, NEXT_AUGUST),
+            ],
+            None,
+            None,
+        ),
         # Only the first quarter is, and the half year is repeated as it was.
         (
             [
