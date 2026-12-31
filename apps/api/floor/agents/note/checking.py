@@ -23,6 +23,7 @@ REASONS: dict[str, str] = {
     **OF_AN_ANSWER,
     "whose": "It is about no company with news.",
     "market": "It speaks of how a price or a market moved, and its source does not.",
+    "today": 'It gives a day in a word that is wrong tomorrow, such as "today".',
 }
 # How a price or a market moved, and so also why. Not the company's own market, a number of
 # shares, a dividend on them, or their repurchase.
@@ -63,10 +64,16 @@ OF_A_MARKET = re.compile(
     r"|\btanked\b",
     re.IGNORECASE,
 )
+OLD_TOMORROW = re.compile(
+    r"\b(?:today|yesterday|tomorrow|tonight|this (?:week|morning|evening))\b", re.IGNORECASE
+)
 # What a reader is told to do, beside the advice that no agent may give (`agents/checks.py`).
 TO_THE_READER = re.compile(
     r"\b(?:owners?|holders?|investors?|shareholders?|readers?|you) (?:\w+ )?"
-    r"(?:should|must|ought|may want|might want|need to|can now)\b"
+    r"(?:should|ought|may want|might want|can now)\b"
+    # "Shareholders must approve the purchase" is news.
+    r"|\b(?:owners?|holders?|investors?|shareholders?|readers?|you) (?:\w+ )?(?:must|need to)\b"
+    r"(?! (?:still |first |also )?(?:approve|vote|agree|accept|consent))"
     r"|\b(?:good|right|best|great|bad|wrong) (?:time|moment|chance|opportunity) (?:to|for)\b"
     r"|\bnow is the (?:time|moment)\b"
     r"|^(?-i:Watch|Buy|Sell|Hold|Consider|Avoid|Keep|Add|Wait|Take)\b",
@@ -125,6 +132,8 @@ def problem_of(one: Said, material: Material) -> Problem | str | None:
         return "odd_text"
     if TO_THE_READER.search(one.text):
         return "advice"
+    if OLD_TOMORROW.search(one.text):
+        return "today"
     found = [material.passages[name] for name in one.passages if name in material.passages]
     said = " ".join(item.place.text for item in found if item.company == one.company)
     if OF_A_MARKET.search(one.text) and not OF_A_MARKET.search(said):

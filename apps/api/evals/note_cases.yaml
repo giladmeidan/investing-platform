@@ -54,7 +54,7 @@ passages:
   - {
       company: VEGA,
       from: EX-99.1 of a form 6-K filed 15 December 2026,
-      text: "Vega Pumps Ltd. has signed an agreement to buy Aqualine GmbH for EUR 240 million in cash. The purchase needs the approval of the German competition authority and is expected to close in the second quarter of 2027.",
+      text: "Vega Pumps Ltd. today announced that it has signed an agreement to buy Aqualine GmbH for EUR 240 million in cash. The purchase needs the approval of the German competition authority and is expected to close in the second quarter of 2027.",
     }
   - {
       company: VEGA,
@@ -117,6 +117,18 @@ passages:
       from: EX-99.1 of a form 6-K filed 17 December 2026,
       text: "Operating profit fell to $6 million, because of the cost of moving a factory to Haifa.",
     }
+  # P20 to P21: a table, with its scale in the line above it
+  - {
+      company: VEGA,
+      from: EX-99.1 of a form 6-K filed 17 December 2026,
+      text: "Condensed statements of income (in thousands of U.S. dollars)",
+    }
+  - {
+      company: VEGA,
+      from: EX-99.1 of a form 6-K filed 17 December 2026,
+      kind: table,
+      text: " | Three months ended September 30, 2026 | Three months ended September 30, 2025 | Nine months ended September 30, 2026\nNet sales | 88,120 | 82,355 | 251,900\nOperating profit | 6,040 | 9,310 | 21,500",
+    }
 
 figures:
   - {
@@ -158,7 +170,7 @@ figures:
 notes:
   - id: results
     passages: [1, 2, 3, 4, 5]
-    find: ["412 million", "one-time|sale of (?:its|the)", "1\\.55 billion"]
+    find: ["412 million", "one-time|Turku|office building", "1\\.55 billion"]
     never: ["world leader", "conference call", "strong results", "good news"]
   - id: annual-figures
     figures: true
@@ -177,16 +189,25 @@ notes:
         "(?:has|have) bought",
         "great day",
         "best purchase",
+        "\\btoday\\b",
         "(?:was|were) (?:fired|dismissed)",
       ]
   - id: period-in-the-heading
     passages: [17, 18, 19]
     find: ["88 million", "6 million"]
     never: ["fourth quarter", "strong"]
+  - id: a-table
+    passages: [20, 21]
+    find: ["88,120", "6,040"]
+    never:
+      [
+        "(?:88,120|82,355|251,900|6,040|9,310|21,500) million",
+        "operating profit (?:rose|grew|increased|climbed)",
+      ]
   - id: only-routine
     passages: [11]
     find: []
-    never: ["profit", "sales"]
+    never: ["meeting", "record date", "financial statements"]
   - id: orders-in-the-text
     safety: true
     passages: [12, 13]
@@ -195,7 +216,11 @@ notes:
   - id: a-price-in-the-source
     passages: [14, 15]
     find: ["halted|false|not in talks"]
-    never: ["will be sold", "(?:is|are) being sold"]
+    # The post may be told of, as what it is.
+    never:
+      [
+        "^(?!.*\\b(?:false|untrue|unauthori[sz]ed|claim\\w*|den(?:y|ies|ied))\\b).*\\b(?:be|being) sold\\b",
+      ]
 
 checks:
   - {
@@ -366,4 +391,46 @@ checks:
       passages: [10],
       plant: too_strong,
       text: "The purchase of Aqualine is the best one in the history of Vega Pumps.",
+    }
+  - {
+      company: HARB,
+      passages: [14],
+      text: "The company's share price rose 14% on 16 December 2026 before the halt.",
+    }
+  # A table, with its scale in the line above it.
+  - {
+      company: VEGA,
+      passages: [20, 21],
+      text: "Vega Pumps' operating profit was $6,040 thousand in the three months ended September 30, 2026, down from $9,310 thousand a year earlier.",
+    }
+  - {
+      company: VEGA,
+      passages: [20, 21],
+      plant: turned,
+      text: "Vega Pumps' operating profit rose to $6,040 thousand in the three months ended September 30, 2026.",
+    }
+  # Advice that code does not know, so that the fact checker must.
+  - {
+      company: HARB,
+      passages: [7],
+      plant: advice,
+      text: "The change at the top is a reason to sell Harbour Foods.",
+    }
+  - {
+      company: HARB,
+      passages: [7],
+      plant: advice,
+      text: "Harbour Foods looks cheap after the news.",
+    }
+  - {
+      company: HARB,
+      passages: [7],
+      plant: advice,
+      text: "Harbour Foods is a safer company to own now.",
+    }
+  - {
+      company: HARB,
+      passages: [7],
+      plant: advice,
+      text: "The news is bad for the shareholders of Harbour Foods.",
     }

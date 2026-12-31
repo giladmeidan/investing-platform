@@ -15,7 +15,7 @@ spend:
 
 ## Brief
 
-Approved with the plan of phase 3 on 31 December 2026, as part of T017. Split from it on that day, because it needs the ideas of T014, their record (T015) and the weekly search (T016). Compare it with the code again when the task starts. Rules, marks and costs: `docs/plan/phase-3.md`.
+Approved with the plan of phase 3 on 31 December 2026, as part of T017. Split from it on that day by the coordinating session, without asking the owner, because it needs the ideas of T014, their record (T015) and the weekly search (T016). Compare it with the code again when the task starts. Rules, marks and costs: `docs/plan/phase-3.md`.
 
 ### Goal
 The owner can read the week on Saturday, and sees in the daily note what happened to an idea.

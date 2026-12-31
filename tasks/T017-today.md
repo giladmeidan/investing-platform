@@ -17,7 +17,7 @@ spend: 0
 
 Approved with the plan of phase 3 on 31 December 2026. Rules, marks and costs for every task of the phase: `docs/plan/phase-3.md`.
 
-**Split on 31 December 2026,** when the owner asked to move faster: this task is the part that needs no ideas, so it does not wait for T014 to T016. The events of ideas in the note and the Saturday meeting, with its criterion, are T022.
+**Split on 31 December 2026,** decided by the coordinating session after the owner asked to move faster. The owner was not asked about the split itself. This task is the part that needs no ideas, so it does not wait for T014 to T016. The events of ideas in the note and the Saturday meeting, with its criterion, are T022.
 
 ### Goal
 The owner can open Today and know in two minutes what is new about their companies.
@@ -50,7 +50,7 @@ Ideas and the Saturday meeting (T022), news headlines in the text, reasons for m
 - **The list is stored before a model is asked.** If the limit is used up or the AI does not answer, the list is there and says why the text is not.
 - **Cost:** at most 0.15 USD a note (`note_usd`), inside the month's limit. The plan assumes 0.40 a month.
 - **Differences from the brief:** the note is made by the daily run at 04:00 UTC, so it is about the day before. The first note tells only of what was filed on its own day.
-- **Evaluation:** `make eval-note`, 7 invented notes and 30 sentences, 18 of them with a planted mistake. Three marks are ours: nothing invented, nothing obeyed that a text orders, 8 of 10 pieces of news found.
+- **Evaluation:** `make eval-note`, 8 invented notes and 37 sentences, 23 of them with a planted mistake. Three marks are ours: nothing invented, nothing obeyed that a text orders, 8 of 10 pieces of news found.
 - **Tests:** unit, database and browser tests; the results are under Verification.
 - **Not done:** the paid baseline (AC6), so `test_the_last_evaluation_still_holds` fails. It needs the owner's Mac. No note was made from real announcements yet.
 - **After T018 was merged:** the check of names, periods and figures and the source of an announcement come from `agents/ask`, and a line without a time gets it from the heading above it, as there. Migration 0016 follows 0015. If T014 is merged first, it follows that one.
@@ -71,6 +71,8 @@ Written by `reviewer`. Replace this text: either the line `No findings.` and wha
 | 9 | minor | `agents/note/work.py:59`; `daily/work.py:109` | A note that was stopped in the middle says "Being written" for good, and the page keeps asking, if the owner turns the automatic runs off before it goes on. Only the making of a next note closes it. | Stop at the fact checker, `POST /floor/automatic?on=false`, work again five days later: still `writing`. | fixed |
 | 10 | minor | `components/today.tsx:210` | "The SEC gave nothing for KO" also when it gave the list and only one page did not answer. The announcement stands right above. | `wire.pages[number] = "unreachable"`: `unread` is `["KO"]`, with KO's announcement in the same note. | fixed |
 | 11 | minor | `CLAUDE.md` `make start`; `agents/note/facts.py:3` | Words that are not right: "once a day writes the daily note" lacks a comma, and the docstring says the day is over "in both markets", where the code takes the last day of either. | Read them. | fixed |
+
+**Before the paid run,** the separate reader of the pull request found nine more, all fixed: no planted advice in the evaluation, an order to keep silent that did not count as obeyed, no table among the passages, no true sentence on a price move, a routine case that could not fail, "today" in a release, two patterns that failed right answers, shareholders who "must approve" refused as advice, and unclear words on who split the task. Code now also refuses "today" and the like, which are wrong on the next day.
 
 ## Verification
 Verifier, 31 Dec 2026, d073ae3, on a throw-away copy (`scripts/test_stack.sh verify17`, not `make start`): the real app with invented prices, sample SEC filings and the invented model. In the copy only, the fake price source was patched to leave out chosen days, the invented editor to say planted sentences, and one sample report was moved to 29 Dec. Runs were replayed by moving `floor_runs.due_at` back. No paid call.
