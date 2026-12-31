@@ -1049,3 +1049,39 @@ def test_plain_lines_that_name_the_risks_before_their_heading() -> None:
     item = b("Item 3. Key Information") + lines + b("D. Risk Factors") + words("Risk")
     found = parts("20-F", item, *FOREIGN[1:])
     assert found["risks"].passages[0].text.startswith("Risk 0.")
+
+
+def test_the_titles_of_two_columns_do_not_make_them_one() -> None:
+    table = rows(
+        "<td></td><td>2026</td><td>%</td><td>2025</td><td>%</td>",
+        "<td>Europe</td><td>36,794</td><td>49%</td><td>41,193</td><td>50%</td>",
+    )
+    assert blocks(table) == [
+        ("table", " | 2026 | % | 2025 | %\nEurope | 36,794 | 49% | 41,193 | 50%")
+    ]
+    table = rows(
+        "<td></td><td>$</td><td>%</td>",
+        "<td>Change</td><td>297</td><td>29</td>",
+    )
+    assert blocks(table) == [("table", " | $ | %\nChange | 297 | 29")]
+
+
+def test_a_gap_that_a_wider_figure_covers_does_not_part_a_sign_from_its_figure() -> None:
+    table = rows(
+        "<td></td><td colspan='3'>2026</td><td colspan='3'>2025</td>",
+        "<td>Sales</td><td>$</td><td></td><td>9</td><td>$</td><td></td><td>8</td>",
+        "<td>Costs</td><td></td><td colspan='2'>7</td><td></td><td colspan='2'>6</td>",
+        "<td>Rate</td><td></td><td></td><td>40</td><td></td><td></td><td>30</td>",
+    )
+    assert blocks(table) == [
+        ("table", " | 2026 | 2025\nSales | $9 | $8\nCosts | 7 | 6\nRate | 40 | 30")
+    ]
+
+
+def test_a_title_of_the_text_behind_the_name_of_an_item_is_kept() -> None:
+    line = p(
+        "Item 5. Operating and Financial Review and Prospects 3/ Net sales \u2013 Pill segment"
+    )
+    item = FOREIGN[2] + "<hr>" + line + words("Sales")
+    found = parts("20-F", *FOREIGN[:2], item, FOREIGN[3])
+    assert any("Net sales" in one.text for one in found["management"].passages)

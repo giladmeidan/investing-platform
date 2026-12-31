@@ -419,7 +419,7 @@ def after_title(block: Block, begins: int, titled: bool) -> str | None:
     if found := re.match(r"[^a-z]{8,}(?=[A-Z][a-z]|[A-Z] )", title):
         return title[found.end() :].strip()
     found = re.match(r"([^.\u2013\u2014]{4,150})(\.| [\u2013\u2014])\s*(?=[A-Z\u201c\"])", title)
-    if found and is_title(found[1]):
+    if found and is_title(found[1]) and not re.search(r"\d", found[1]):
         return title[found.end() :].strip()
     return None
 

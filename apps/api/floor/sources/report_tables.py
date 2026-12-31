@@ -93,8 +93,8 @@ def blocks_of(table: Table) -> list[Block]:
         or (len(rows) == 1 and sum(bool(VALUE.fullmatch(cell.text)) for cell in rows[0]) < 2)
     )
     has_long = any(cell.is_long for row in rows for cell in row)
-    filled = frozenset(cell.start for row in rows for cell in row)
-    columns = columns_of([glued(row, filled) for row in rows if not lays_out])
+    figures = figures_of(rows)
+    columns = columns_of([glued(row, figures) for row in rows if not lays_out])
     found: list[Block] = []
     real: list[Row] = []
     for row in [*rows, []]:
@@ -102,7 +102,7 @@ def blocks_of(table: Table) -> list[Block]:
             real.append(row)
             continue
         if real:
-            found.append(as_table(real, columns, filled))
+            found.append(as_table(real, columns, figures))
             real = []
         found += laid_out(row)
     return found
@@ -162,25 +162,44 @@ class Value:
     is_whole: bool = False  # made of several cells, which so are one column
 
 
-def glued(row: Row, filled: frozenset[int]) -> list[Value]:
-    """ "$" and "%" often have cells of their own, and so has the end of a bracket. `filled`: where
-    any line of the table has something. An empty place there is a missing value, and what stands
-    behind it belongs to another column."""
+SIGN = re.compile(r"\(?[$€£¥₪]\s*\(?|\(")
+UNIT = re.compile(r"[)%]+|\)?\s*(pts?|bps)\.?")
+YEAR = re.compile(r"(19|20)\d\d")
+FIGURE = re.compile(r"\d|^\W*[-\u2013\u2014]\W*$")
+
+
+def is_figure(text: str) -> bool:
+    return bool(FIGURE.search(text)) and not YEAR.fullmatch(text)
+
+
+def figures_of(rows: list[Row]) -> frozenset[tuple[int, int]]:
+    """Where any line of the table has a figure."""
+    return frozenset((one.start, one.end) for row in rows for one in row if is_figure(one.text))
+
+
+def glued(row: Row, figures: frozenset[tuple[int, int]]) -> list[Value]:
+    """ "$" and "%" often have cells of their own, and so has the end of a bracket. Where another
+    line has a figure between a sign and the next cell, this line's figure is missing, and what
+    comes next belongs to another column."""
     found: list[Value] = []
     opens = False
     for cell in row:
         text = cell.text
-        closes = re.fullmatch(r"[)%]+|\)?\s*(pts?|bps)\.?", text)
-        # In a line of titles, "%" is the title of a column.
-        is_title = not (found and re.search(r"\d|^\W*[-\u2013\u2014]\W*$", found[-1].text))
-        is_far = bool(found) and not filled.isdisjoint(range(found[-1].end, cell.start))
-        opens = opens and not re.match(r"\(?[$€£¥₪]", text)
-        if found and not is_far and (opens or (closes and not is_title)):
-            last = found[-1]
-            found[-1] = Value(last.start, cell.end, last.text + text, True)
+        last = found[-1] if found else None
+        if last and opens:
+            # Signs beside each other are titles.
+            belongs = not re.match(r"\(?[$€£¥₪]", text) and not UNIT.fullmatch(text)
+        else:
+            # In a line of titles, "%" is the title of a column.
+            belongs = bool(last and UNIT.fullmatch(text) and is_figure(last.text))
+        if last and belongs and cell.start > last.end:
+            belongs = not any(last.end <= start and end <= cell.start for start, end in figures)
+        if last and belongs:
+            whole = last.text + text
+            found[-1] = Value(last.start, cell.end, whole, last.is_whole or is_figure(whole))
         else:
             found.append(Value(cell.start, cell.end, text))
-        opens = bool(re.fullmatch(r"\(?[$€£¥₪]\s*\(?|\(", text))
+        opens = bool(SIGN.fullmatch(text))
     return found
 
 
@@ -202,11 +221,13 @@ def columns_of(rows: list[list[Value]]) -> list[tuple[int, int]]:
     return sorted(columns)
 
 
-def as_table(rows: list[Row], columns: list[tuple[int, int]], filled: frozenset[int]) -> Block:
+def as_table(
+    rows: list[Row], columns: list[tuple[int, int]], figures: frozenset[tuple[int, int]]
+) -> Block:
     lines = []
     for row in rows:
         places = [""] * len(columns)
-        for value in glued(row, filled):
+        for value in glued(row, figures):
             at = next(at for at, one in enumerate(columns) if value.start < one[1])
             places[at] = f"{places[at]} {value.text}".strip()
         while len(places) > 1 and not places[-1]:
