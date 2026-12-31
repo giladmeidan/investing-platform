@@ -18,7 +18,7 @@ from floor.agents.checks import TO_A_MACHINE
 from floor.agents.numbers import Place
 from floor.agents.shapes import Figure
 from floor.companies.models import Company, ReportPart, ReportPassage, ReportText
-from floor.companies.page import CompanyPage, Period, Value, page_of
+from floor.companies.page import CompanyPage, Period, Value, comparable, page_of
 from floor.companies.text_page import state_of
 from floor.companies.text_reading import Which, newest_reports
 from floor.core.settings import Settings
@@ -180,14 +180,16 @@ def figures_of(page: CompanyPage) -> dict[str, Figure]:
     """What a sentence can point at: the last years, and the newest quarter if it is later."""
     found: list[Figure] = []
     for period in page.years[:YEARS]:
-        found += figures_in(period, f"FY {period.label}", page.years)
+        found += figures_in(period, page.years)
+        before = year_before(period, page.years)
+        if before and not can_compare(period, before):
+            break  # the writer would compare them
     newest = page.quarters[0] if page.quarters else None
     if newest and newest.end and (not page.years or newest.end > (page.years[0].end or date.min)):
-        quarter = f"Q{newest.label[1]} FY {newest.label[-4:]}"
-        found += figures_in(newest, quarter, page.quarters)
+        found += figures_in(newest, page.quarters)
         before = year_before(newest, page.quarters)
-        if before:
-            found += figures_in(before, f"Q{before.label[1]} FY {before.label[-4:]}", [])
+        if before and can_compare(newest, before):
+            found += figures_in(before, [])
     return {f"F{at}": one for at, one in enumerate(found, start=1)}
 
 
@@ -196,9 +198,22 @@ def year_before(period: Period, periods: list[Period]) -> Period | None:
     return next((one for one in periods if one.label == label), None)
 
 
-def figures_in(period: Period, name: str, all_periods: list[Period]) -> list[Figure]:
+def can_compare(period: Period, before: Period) -> bool:
+    """Whether every measure was counted in the same way in both, as on the company's page."""
+    both = [(getattr(period, one), getattr(before, one)) for one in MEASURES]
+    return all(comparable(now, then) for now, then in both if now and then)
+
+
+def name_of(period: Period) -> str:
+    """ "FY 2025" or "Q1 FY 2026"."""
+    quarter = f"{period.label[:2]} " if period.label.startswith("Q") else ""
+    return f"{quarter}FY {period.label[-4:]}"
+
+
+def figures_in(period: Period, all_periods: list[Period]) -> list[Figure]:
     if period.end is None:
         return []
+    name = name_of(period)
     end = period.end.isoformat()
     found = []
     for measure in MEASURES:
@@ -220,7 +235,7 @@ def figures_in(period: Period, name: str, all_periods: list[Period]) -> list[Fig
             Figure(
                 measure="sales_growth",
                 shown=f"{percent(period.sales_growth.value, signed=True)} "
-                f"({name} against FY {before.label[-4:]})",
+                f"({name} against {name_of(before)})",
                 value=str(period.sales_growth.value),
                 end=end,
                 figures=[period.sales.id, before.sales.id],

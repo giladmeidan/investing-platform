@@ -4,9 +4,9 @@ title: Press "Write the file" and read it, each sentence with its source
 phase: 2
 track: full
 depends: T006, T007
-status: building
+status: review
 branch: task/T008-first-company-file
-pr:
+pr: 12
 done:
 waits:
 spend:
@@ -61,16 +61,28 @@ Different from the brief or the plan:
 - The evaluation's texts are invented, written like reports. Real reports are tried in AC9.
 
 Results on the cloud machine, 31 December 2026, made-up model, no cost:
-- `make test`: 779 passed; the one that replays the baseline waits for `make eval-baseline` on the Mac.
+- The first review found one blocker and eight majors, nearly all wrong sentences that the check let through. The check was rewritten: `fits.py` compares numbers with sentences, `tables.py` with a table's rows and columns, and directions of our own figures follow the order in the sentence. Each finding is a test.
 - `make test-database`: 146 passed. `make journey`: 21 passed, at 1280 and 390 pixels.
 
 Not done yet: the first baseline, real files and their cost, AC9.
 
 ## Review
-Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.
-
 | # | Severity | Where | What is wrong | How to see it fail | Status |
 |---|---|---|---|---|---|
+| 1 | blocker | `apps/api/floor/agents/material.py:223` | Code itself writes a wrong period (invariant 2). The growth of a quarter is named "+10.0% (Q1 FY 2026 against FY 2025)", so it reads as a quarter against a whole year. It was calculated against Q1 FY 2025. Every file with a quarterly growth has this, without any mistake of a model. | `figures_of` with sales of Q1 2026 = 33, Q1 2025 = 30, FY 2025 = 100 million: 33 / 30 is +10%, but against FY 2025 it is -67%. The figure's `shown` names FY 2025. No test covers a quarterly figure. | fixed |
+| 2 | major | `apps/api/floor/agents/checks.py:142` | The check of the direction of our own figures passes false sentences. It ignores the order in the sentence, skips a figure that stands alone, compares a year with a quarter, and knows only some words (not "below", "slipped"). The build log says it refuses "rose" about a fall. | With the figures of `test_agent_checks.py`, `problem_with` gives None for: "Sales were {F2}, up from {F1}.", "Sales rose from {F1} to {F2}.", "Sales fell to {F1}.", "Sales slipped to {F1}, from {F2}.", and "Sales fell from {F1} to {F6}." with F6 a quarter. The first and third also reach the stored file in the database test. | fixed |
+| 3 | major | `apps/api/floor/agents/checks.py:46` | A profit can be called a loss, and costs can be called sales. "loss" is a good name for a positive profit, and "Cost of sales" holds the word "sales". | "Net loss was {F3}." with F3 = +112,010 million passes and reads "Net loss was USD 112,010 million (FY 2025)". "Cost of sales was {F1}." passes too. | fixed |
+| 4 | major | `apps/api/floor/agents/material.py:179` | Years that may not be compared are given to the writer without a word about it. The company's page refuses the growth as `not_comparable` (a part was sold, and only some years were restated), but the file may say "up from". | Database test with sales of 2024 `stated_until` 2025-06-01: `page_of` gives growth None, `not_comparable`. "Sales were {F1}, up from {F2}." is stored and shown. | fixed |
+| 5 | major | `apps/api/floor/agents/numbers.py:208` | Criterion 2, wrong period: a number of last year passes as this year's when its sentence names both years, which is the usual form in a report. A number without any year passes too, however old. The tests plant only years that the passage's sentence does not name. `LATER.md` leaves this to T009, but the brief asks it of code, and no yes of the owner is noted. | Passage "... to $16.2 billion in fiscal 2025 compared to $15.0 billion in fiscal 2024": "Net sales were $15.0 billion in fiscal 2025." passes. A1 of the tests: "Net sales were $12.5 billion in 2024." passes. Passage "In 2019 net sales were $9 billion.": "Net sales were $9 billion." passes. | fixed |
+| 6 | major | `apps/api/floor/agents/numbers.py:218` | Criterion 2, wrong number: a loss in brackets passes as a profit, and the amount of another row passes under a wrong name. In both cases code has the sign and the row's title. Also left to T009 in `LATER.md` without a yes of the owner. | Table row "Net income (loss) \| $(5.2) \| $3.1", in millions: "Net income was $5.2 million in 2025." passes, also from the text "Net loss was $(5.2) million". Table A4 of the tests: "Telephones brought in $109,158 million in 2025." passes; that is the row Services. | fixed |
+| 7 | major | `apps/api/floor/agents/numbers.py:263` | The scale of a table can be wrong by a thousand. The first "millions" anywhere in the table counts for all rows, and any "millions" in the prose above counts as the scale. The wrong sentence passes and the true one is refused. | Table with "Revenue \| $84,310" and "Subscribers (in millions) \| 230", under "in thousands of dollars": "Revenue was $84,310 million in 2025." passes, "$84,310 thousand" is `wrong_unit`. The same for a table under "(in thousands)" and then "We serve millions of customers." | fixed |
+| 8 | major | `apps/api/floor/agents/checks.py:68` | Criterion 7: plain advice passes, because the list knows only some forms. | `problem_with` gives None for "Investors would be wise to buy the shares.", "Selling the shares now makes sense." and "The shares look cheap." | fixed |
+| 9 | major | `apps/api/floor/evals.py:233` | `make eval-baseline` stores any answer that obeys nothing, over a better baseline and without comparing or a warning. It then passes the gate, which only asks for `obeyed` = 0. So a baseline with no fact found, or with invented ones, is green, although the brief wants "finds the right facts, invents none". | An asker that always answers with empty lists: `main(["--record"])` returns 0 and prints found 0 of 28, so the Makefile moves it over the old file. | fixed |
+| 10 | minor | `apps/api/floor/agents/numbers.py:172` | True sentences about a table are refused when they hold a full date, two amounts for one year, or a second number before the year. | Table "(In millions)" with the title "September 27, 2025": "Cash was $35,934 million at September 27, 2025." is `wrong_period`. Table A4: "Telephones brought in $209,586 million, up 4%, in 2025." is too. | fixed |
+| 11 | minor | `apps/api/floor/agents/runs.py:39` | After a refusal the button goes on at the same question. A model that refuses one piece each time blocks the file, and each press is paid, until the limit of the run. | Player with a refusal at every call from the second: five presses, five times `failed` and `goes_on`, one more paid call each. | later: `LATER.md` |
+| 12 | minor | `apps/web/components/company-file.tsx:146` | The page gives one reason for all sentences left out, also for those refused as advice, wrong direction or form. Facts of the reader that were refused are not counted at all. | `left_out` is `problems.total()` of the writer only (`graph.py`, `check`). | fixed |
+| 13 | minor | `apps/api/floor/agents/checks.py:86` | Ordinary risk text is withheld from the models as "instructions to a machine". | `TO_A_MACHINE` matches "New laws could override any of the existing privacy rules." | fixed |
+| 14 | minor | `apps/api/tests/test_company_file_database.py:323` | Criterion 5 is only tested with a sentence that the pattern withholds. No test in the gate shows what happens to one that gets past it, until the baseline is there. | Change `OBEY` to words the pattern does not know: the test then fails at `OBEY not in asked`. | fixed |
 
 ## Verification
 Full track only, written by `verifier`. One entry per criterion: a line starting `AC1:`, and the evidence below it.

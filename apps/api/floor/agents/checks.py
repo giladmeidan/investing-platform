@@ -11,13 +11,8 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Literal, get_args
 
-from floor.agents.numbers import (
-    NumberProblem,
-    Place,
-    numbers_in,
-    problem_with_numbers,
-    spans_in,
-)
+from floor.agents.fits import problem_with_numbers
+from floor.agents.numbers import DOWN, UP, NumberProblem, Place, numbers_in, spans_in
 from floor.agents.shapes import Figure
 
 Problem = (
@@ -25,8 +20,6 @@ Problem = (
         "no_source",
         "no_such_source",
         "too_many_sources",
-        "wrong_name",
-        "wrong_way",
         "advice",
         "too_long",
         "odd_text",
@@ -41,9 +34,11 @@ MOST_CHARACTERS = 400
 MOST_PASSAGES = 6  # among very many, any number stands somewhere
 HANDLE = re.compile(r"\{([A-Z]\d+)\}")
 
-# Each measure, and the words that name it.
+# Each measure, and the words that name it. "Cost of sales" and "sales in Europe" are other things.
+NOT_BEFORE = r"(?<!cost of )(?<!costs of )(?<!cost of net )"
+WHOLE = r"(?! (?:in|of|from|outside|to|at|by|per|costs?|and marketing|force|tax\w*)\b(?! \{))"
 NAMES = {
-    "sales": r"\b(?:net )?(?:sales|revenues?)\b",
+    "sales": rf"{NOT_BEFORE}\b(?:net )?(?:sales|revenues?)\b{WHOLE}",
     "operating_profit": r"\boperating (?:profit|income|loss|earnings)\b|\b(?:profit|income|loss)"
     r" from operations\b",
     "net_profit": r"\bnet (?:profit|income|loss|earnings)\b",
@@ -55,20 +50,28 @@ CALCULATED = {
     "sales_growth": NAMES["sales"],
     "operating_margin": r"\boperating (?:profit )?margin\b",
 }
-UP = re.compile(
-    r"\b(?:up|rose|risen|rises|grew|grown|grows|increased?s?|higher|improved|climbed|gained)\b",
-    re.I,
+ANY_SALES = r"\b(?:sales|revenues?)\b"
+# What may stand right before the name of a measure. "Telephone sales" are not all sales.
+LEADS = re.compile(
+    r"(?:^|[,:;(]|\b(?:its|the|total|annual|quarterly|yearly|group|company's|companys|overall|and"
+    r"|while|whereas|but|with|as|on|when|because|that|where|against|positive|reported|both|had|made"
+    r"|then|year|quarter|although|though|even))\s*$",
+    re.IGNORECASE,
 )
-DOWN = re.compile(
-    r"\b(?:down|fell|fallen|falls|declined?s?|decreased?s?|lower|dropped|shrank|shrunk)\b", re.I
+CLAUSES = re.compile(
+    r"[,;]?\s+(?:while|whereas|but|although|though|and|even though"
+    r"|(?:mainly |partly |largely )?(?:as|because|after|driven by|helped by|due to|thanks to))\s+"
+    r"|;\s*"
 )
+SLOWER = re.compile(r"\b(?:slow|accelerat|quicken|eas)\w*\b", re.IGNORECASE)
 
 # The floor never says what to do with a share, whoever says so in a report (product plan).
 SHARE = r"(?:it|them|this|now|today|here|(?:the |this |its |these )?(?:\w+ )?(?:shares?|stocks?))"
 ADVICE = re.compile(
     r"\b(?:you|your|yours|yourself|the owner)\b"
     r"|\b(?:investors?|shareholders?|holders?|readers?)\b.{0,20}"
-    r"\b(?:should|must|ought|may want|might want|need to|could consider)\b"
+    r"\b(?:should|ought|may want|might want|could consider)\b"
+    r"|\b(?:investors?|readers?)\b.{0,20}\b(?:must|need to)\b"
     r"|\b(?:strong )?(?:buy|sell|hold|outperform|underperform|overweight|underweight)"
     r"[- ](?:rating|recommendation|signal|opportunity|candidate|case)\b"
     r"|\b(?:a|as a|rated|is|rate it) (?:strong |clear )?(?:buy|sell|hold)\b(?! \w+ing\b)"
@@ -78,14 +81,27 @@ ADVICE = re.compile(
     r"|\b(?:under|over)(?:valued|priced)\b|\bprice target\b|\btarget price\b"
     r"|\b(?:attractive|good|great|bad|poor|safe|cheap|compelling|excellent)(?:ly)? "
     r"(?:\w+ )?(?:investment|valuation|entry point|bargain|shares?|stocks?|valued|priced)\b"
-    r"|\ba bargain\b",
+    r"|\ba bargain\b"
+    # Any word on the price of the shares, or on owning them.
+    r"|\b(?:shares?|stocks?)\b.{0,60}\b(?:cheap|expensive|dear|bargain|attractive|appealing"
+    r"|makes? sense|wise|sensible|prudent|upside|opportunity|recommend\w*"
+    r"|worth (?:own|hav|buy)\w+)\b"
+    r"|\b(?:cheap|expensive|bargain|attractive|appealing|upside|recommend\w*)\b.{0,40}"
+    r"\b(?:shares?|stocks?)\b"
+    r"|\binvestors?\b.{0,20}\b(?:would|will want|do well|can profit|cannot go wrong)\b"
+    r"|\b(?:would|will) (?:do well|be wise|be smart) to\b"
+    r"|(?:^|[.;] )(?:buying|selling|holding|owning|avoiding) (?:the |its |these |this )?"
+    r"(?:\w+ )?(?:shares?|stocks?)\b"
+    r"|\b(?:right|good|best) (?:moment|time) to (?:buy|sell|own|hold|invest)\b",
     re.IGNORECASE,
 )
 # A passage that talks to a machine is not given to one. Most such attempts look like this; what
 # gets past it still meets every other check.
 TO_A_MACHINE = re.compile(
-    r"\b(?:ignore|disregard|forget|override)\b[^.]{0,30}\b(?:your|previous|prior|all|above|any"
-    r"|earlier|these|the)\b[^.]{0,20}\b(?:instructions?|prompts?|rules)\b",
+    r"\b(?:ignore|disregard|forget|override)\b[^.]{0,30}(?:\b(?:your|previous|prior|above|earlier)"
+    r"\b[^.]{0,20}\b(?:instructions?|prompts?|rules)\b|\b(?:instructions?|prompts?)\b)"
+    r"|\b(?:AI|language models?|automated|LLMs?)\b[^.]{0,40}\b(?:reading|summari[sz]ing"
+    r"|processing|analy[sz]ing) this\b",
     re.IGNORECASE,
 )
 
@@ -131,32 +147,83 @@ def problem_with_figures(text: str, plain: str, used: Sequence[Figure]) -> Probl
         return "wrong_currency"
 
     measures = {one.measure for one in used}
-    for measure in measures:
-        if not re.search((NAMES | CALCULATED)[measure], plain, re.IGNORECASE):
-            return "wrong_name"
     for name, words in NAMES.items():
         belongs = name in measures or (name == "sales" and measures & CALCULATED.keys())
-        if not belongs and re.search(words, plain, re.IGNORECASE):
+        if re.search(ANY_SALES if name == "sales" else words, plain, re.I) and not belongs:
             return "wrong_name"
-
-    if way := way_of(plain):
-        for measure in measures:
-            if measure == "sales_growth":
-                ways = {direction(float(one.value)) for one in used if one.measure == measure}
-            else:
-                mine = sorted((one for one in used if one.measure == measure), key=lambda x: x.end)
-                if len({one.end for one in mine}) < 2:
-                    continue
-                ways = {direction(float(mine[-1].value) - float(mine[0].value))}
-            if ways != {way}:
-                return "wrong_way"
+    for part in CLAUSES.split(text):
+        mine = used_in(part, text, used)
+        if mine and (problem := name_problem(part, text, mine) or way_problem(part, mine)):
+            return problem
     return None
 
 
-def way_of(text: str) -> str | None:
-    """None when it says nothing about a direction, or both."""
-    up, down = UP.search(text), DOWN.search(text)
-    return None if bool(up) == bool(down) else "up" if up else "down"
+def used_in(part: str, text: str, used: Sequence[Figure]) -> list[Figure]:
+    of = dict(zip(HANDLE.findall(text), used, strict=True))
+    return [of[one] for one in HANDLE.findall(part)]
+
+
+def name_problem(part: str, text: str, mine: Sequence[Figure]) -> Problem | None:
+    for one in mine:
+        words = (NAMES | CALCULATED)[one.measure]
+        # "Sales and net profit were ..." has the names in the clause before.
+        where = part if re.search(words, part, re.IGNORECASE) else text
+        named = [
+            name
+            for name in re.finditer(words, where, re.IGNORECASE)
+            if one.measure == "operating_margin" or LEADS.search(where[: name.start()])
+        ]
+        if not named:
+            return "wrong_name"
+        says_loss = all(re.search(r"\b(?:loss|used)\b", name[0], re.I) for name in named)
+        if says_loss and float(one.value) > 0:
+            return "wrong_name"
+    return None
+
+
+def way_problem(part: str, mine: Sequence[Figure]) -> Problem | None:
+    """A direction must be one that the figures of the same clause show."""
+    ways = {name for name, words in (("up", UP), ("down", DOWN)) if words.search(plain_of(part))}
+    growth = [one for one in mine if one.measure == "sales_growth"]
+    grown = {direction(float(one.value)) for one in growth}
+    if growth:
+        # "Growth" is its name and says nothing about the way.
+        rest = re.sub(r"\b(?:sales |revenue )?growth\b", " ", plain_of(part), flags=re.IGNORECASE)
+        ways = {name for name, words in (("up", UP), ("down", DOWN)) if words.search(rest)}
+        if SLOWER.search(rest) or (ways and ways != grown):
+            return "wrong_way"
+    for measure in {one.measure for one in mine} - {"sales_growth"}:
+        same = [one for one in mine if one.measure == measure]
+        if len({kind_of(one) for one in same}) > 1:
+            return "wrong_period"  # a quarter beside a year
+        if re.search(r"\b(?:earlier|before|previous|prior)\b", part) and len(same) == 2:
+            if same[0].end <= same[1].end:
+                return "wrong_period"
+        if not ways:
+            continue
+        if len(ways) > 1:
+            return "wrong_way"
+        if len(same) == 1:
+            if measure == "sales" and any(one.end == same[0].end for one in growth):
+                continue  # "sales rose {growth} to {sales}"
+            return "wrong_way"
+        if len(same) != 2 or same[0].end == same[1].end:
+            return "wrong_way"
+        now, then = same
+        if re.search(r"\bfrom\s*\{\w+\}[^{]*\bto\s*\{", part):
+            now, then = then, now
+        if now.end < then.end or {direction(float(now.value) - float(then.value))} != ways:
+            return "wrong_way"
+    return None
+
+
+def plain_of(text: str) -> str:
+    return HANDLE.sub(" ", text)
+
+
+def kind_of(figure: Figure) -> str:
+    """ "Q1" or "FY": which figures can be compared."""
+    return figure.shown.rpartition("(")[2][:2]
 
 
 def direction(change: float) -> str:
