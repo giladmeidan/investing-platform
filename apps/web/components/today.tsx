@@ -13,6 +13,7 @@ import {
   type Note,
   type NoteText,
   type TodayPage,
+  whoWrote,
   whyNoText,
 } from "../lib/today";
 import { Retry } from "./retry";
@@ -163,7 +164,7 @@ function Refused({ refused }: { refused: NoteText[] }) {
 }
 
 function News({ note }: { note: Note }) {
-  const { reports, announcements, unread } = note;
+  const { reports, announcements, unread, no_filings: noFilings } = note;
   return (
     <section aria-label="Reports and announcements" className={PART}>
       <h3 className="mb-3 font-semibold">Reports and announcements</h3>
@@ -207,8 +208,14 @@ function News({ note }: { note: Note }) {
       {unread.length > 0 && (
         <p role="status" className="mt-4 max-w-[80ch] text-sm">
           <strong className="font-semibold text-accent">Something may be missing.</strong>{" "}
-          The SEC gave nothing for {unread.join(", ")} in that run. What is found later
-          comes into the next note.
+          The SEC did not give the filings of {unread.join(", ")} in that run. What is
+          found later comes into the next note.
+        </p>
+      )}
+      {noFilings.length > 0 && (
+        <p className="mt-4 max-w-[80ch] text-sm text-dim">
+          Not looked at: {noFilings.join(", ")}. This app reads only what is filed with
+          the SEC.
         </p>
       )}
     </section>
@@ -337,7 +344,7 @@ function About({ page, note }: { page: TodayPage; note: Note }) {
               {note.prompts} of our questions, answered by {note.answered_by}.
             </>
           ) : (
-            "No AI was asked for it."
+            whoWrote(note)
           )}{" "}
           It cost {callCost(note.cost)}.
         </p>
@@ -345,6 +352,13 @@ function About({ page, note }: { page: TodayPage; note: Note }) {
           <p className="text-accent">
             The announcements were too long to read in full. The editor got the beginning
             of each.
+          </p>
+        )}
+        {note.left_out > 0 && (
+          <p>
+            {sentences(note.left_out)} of the editor{" "}
+            {note.left_out === 1 ? "was" : "were"} thrown away, because no company with
+            news could be found for it.
           </p>
         )}
         {note.withheld > 0 && (

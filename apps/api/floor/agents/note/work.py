@@ -9,6 +9,7 @@ stopped in the middle asks again, and all its calls share one limit (`note_usd`)
 from __future__ import annotations
 
 import logging
+from collections.abc import Collection
 from datetime import date, datetime
 from typing import Protocol
 
@@ -36,7 +37,7 @@ from floor.llm.problems import AiError
 
 log = logging.getLogger("floor.note")
 
-STOPPED = "stopped"  # the app stopped in the middle of it, and by now there is a newer day
+STOPPED = "stopped"  # the app stopped in the middle of it, and no run goes on with it
 
 
 class Asks(Protocol):
@@ -53,11 +54,19 @@ def editor(engine: Engine, settings: Settings) -> Asker | None:
     return asker(engine, settings.model_copy(update={"ai_one_run_usd": most}))
 
 
-def begin(session: Session, settings: Settings, before: date, now: datetime) -> DailyNote | NoNote:
-    """Stores the list. `writing`: something in it is for the editor."""
+def give_up(session: Session) -> None:
+    """No run goes on with a note that was stopped in the middle: a newer one took over, or the
+    owner turned the automatic runs off."""
     for old in session.scalars(select(DailyNote).where(DailyNote.state == "writing")):
         old.state, old.problem = "failed", STOPPED
-    note = make(session, settings, before, now)
+
+
+def begin(
+    session: Session, settings: Settings, before: date, now: datetime, read: Collection[int]
+) -> DailyNote | NoNote:
+    """Stores the list. `writing`: something in it is for the editor. `read`: see `make`."""
+    give_up(session)
+    note = make(session, settings, before, now, read)
     if isinstance(note, DailyNote) and note.events:
         material = material_for(session, note, list(store.shown(session)), settings)
         note.withheld, note.cut = material.withheld, material.cut
@@ -124,14 +133,15 @@ def keep(
     note = session.get_one(DailyNote, number)
     ids = {event.company.ticker: event.company_id for event in note.events}
     for at, one in enumerate(sentences, start=1):
+        if one.company not in ids:
+            note.left_out += 1  # code refused it already, and nobody can say whose it is
+            continue
         sources = [source_of(session, material, name) for name in one.passages]
         sources += [NoteSource(figure_id=figure) for figure in one.figures]
         for place, held in enumerate(sources, start=1):
             held.position = place
         if one.finding is None and not sources:
             raise ValueError("a sentence without a source")
-        if one.company not in ids:
-            continue  # of a company without news, so code refused it already
         note.sentences.append(
             NoteSentence(
                 position=at,

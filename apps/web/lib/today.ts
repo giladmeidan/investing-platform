@@ -39,14 +39,21 @@ export function whyNoText(note: Note): string {
     return `The editor's text is missing. ${note.why ?? ""} The list below is complete without it.`;
   }
   if (note.state === "written") {
-    return note.refused.length > 0
+    return note.refused.length + note.left_out > 0
       ? "Nothing that the editor wrote passed the checks. The list below holds everything."
       : "The editor found only routine in it. The list below holds everything.";
   }
   if (note.reports.length + note.announcements.length === 0) {
     return note.unread.length > 0
-      ? "Nothing new was found, but not every company could be asked. See below."
-      : "No company on your list filed a report or announced anything.";
+      ? "Nothing new was found, but not every company could be read. See below."
+      : "No company on your list filed a report or an announcement with the SEC.";
   }
   return "There was no text to read in what is new, so the editor wrote nothing.";
+}
+
+/** Who wrote, in one sentence, when no text stands with its models. */
+export function whoWrote({ state }: Note): string {
+  if (state === "quiet") return "No AI was asked for it.";
+  if (state === "writing") return "AI is writing the text on top.";
+  return "AI was to write a text on top, and did not finish it.";
 }

@@ -25,22 +25,45 @@ REASONS: dict[str, str] = {
     "advice": "It reads as advice about the shares, which the floor never gives.",
     "too_long": "It is too long to be one sentence.",
     "odd_text": "Its text is not usable.",
+    "whose": "It is about no company with news.",
     "market": "It speaks of how a price or a market moved, and its source does not.",
 }
-# How a price or a market moved, and so also why. "Market share" and "the market for lamps" are
-# about the company's business.
-MARKET = (
-    r"(?:(?:share|stock) prices?|(?<!market )(?:shares|stocks?)"
-    r"|(?:the|stock|equity|financial) markets?"
-    r"(?! (?:shares?|for|in|of|position|leader\w*|size|segments?))|markets|wall street|tel aviv"
-    r"|s&p(?: 500)?|nasdaq|dow jones|ta-?\d+|index|indices|investors)"
+# How a price or a market moved, and so also why. Not the company's own market, a number of
+# shares, a dividend on them, or their repurchase.
+PRICE = (
+    r"(?:(?:share|stock) prices?|prices? of (?:\w+ ){0,4}?(?:shares?|stocks?)"
+    r"|(?<!number of )(?<!number of its )(?<!market )(?<!repurchased )"
+    r"(?:shares|stocks?(?! of )|equities)"
+    r"|market (?:value|capitali[sz]ation)"
+    r"|(?:(?:the|stock|equity|financial|share) )markets?(?! shares?)"
+    r"|wall street|tel aviv(?: (?:stock )?exchange)?|s&p(?: 500)?|nasdaq|dow(?: jones)?|ta-?\d+"
+    r"|index|indices|investors)"
 )
-MOVED = (
-    rf"(?:{UP.pattern}|{DOWN.pattern}|\b(?:rall(?:y|ied)|jump\w*|surg\w+|soar\w*|slid\w*|slump\w*"
-    r"|plung\w+|tumbl\w+|sank|sink\w*|react\w*|sell-?off|cheer\w*|welcom\w+|punish\w*|worr(?:y|ied)"
-    r"|nervous\w*|closed (?:higher|lower))\b)"
+# What a price does by itself. "Increased its dividend" is something else.
+MOVES = (
+    r"(?:rose|risen|rises?|rising|fell|fallen|falls?|falling|climb\w*|rall(?:y|ied|ies)|jump\w*"
+    r"|surg\w+|soar\w*|slid|slides?|slump\w*|plung\w+|plummet\w*|tumbl\w+|sank|sinks?|drop\w*"
+    r"|declin\w+|slipp?\w*|crash\w*|recover\w*|rebound\w*|react\w*|cheer\w*|welcom\w+"
+    r"|punish\w*|worr(?:y|ied)|nervous\w*|sold off|weaken\w*|strengthen\w*"
+    r"|(?:increased|decreased|advanced|gained|lost)(?! (?:its|the|their|our)\b)"
+    r"|(?:was|were|is|are|went|ended|closed|traded|finished|moved|opened) (?:\S+ )?"
+    r"(?:up|down|higher|lower))"
 )
-OF_A_MARKET = re.compile(rf"\b{MARKET}\b.{{0,80}}?{MOVED}|{MOVED}.{{0,40}}?\b{MARKET}\b", re.I)
+MOVE = (
+    r"(?:rises?|falls?|jumps?|drops?|gains?|rally|declines?|slump|slide|surge|recovery|sell-?off)"
+)
+# Up to the next part of the sentence, where something else may rise.
+BETWEEN = (
+    r"(?:(?![,;:]|[.] (?-i:[A-Z])|\b(?:after|because|as|when|while|and|which|if|to|since|despite"
+    r"|with|for|outstanding|that)\b).){0,60}?"
+)
+OF_A_MARKET = re.compile(
+    rf"\b{PRICE}\b{BETWEEN}\b{MOVES}\b"
+    rf"|\b{MOVE} (?:in|of) (?:\w+ ){{0,4}}?{PRICE}\b"
+    r"|\b(?:sent|push\w+|lift\w+|drove|drives?|pull\w+|drag\w+|hurt|hit|boost\w*|mov\w+)"
+    rf" (?:[\w']+ ){{0,4}}?{PRICE}\b",
+    re.IGNORECASE,
+)
 # What may be left out of a company's name.
 FORM = re.compile(
     r"(?:,? (?:Inc|Corp|Corporation|Co|Company|Ltd|Limited|plc|LLC|N\.?V|S\.?A|A/?S|AG|SE)\.?)+$",
@@ -65,8 +88,6 @@ def checked(said: Sequence[Said], material: Material, most: int) -> list[Checked
     """The first ones, each with what code has against it. Of two that say the same, one."""
     kept: list[Checked] = []
     for one in said[:most]:
-        if one.company not in material.names or not one.text.isprintable() or not one.text:
-            continue  # nobody could say whose it is, or read it
         problem = problem_of(one, material)
         handles = [name for name in HANDLE.findall(one.text) if name in material.figures]
         numbers = [number for name in handles for number in material.figures[name].figures]
@@ -91,6 +112,10 @@ def checked(said: Sequence[Said], material: Material, most: int) -> list[Checked
 
 def problem_of(one: Said, material: Material) -> Problem | str | None:
     """All its sources must be of the company it is about."""
+    if one.company not in material.names:
+        return "whose"
+    if not one.text or not one.text.isprintable():
+        return "odd_text"
     places = {
         name: found.place
         for name, found in material.passages.items()

@@ -36,6 +36,7 @@ class DailyNote(Base):
     problem: Mapped[str | None] = mapped_column(Text)
     run_id: Mapped[str] = mapped_column(Text, unique=True)  # of its AI calls, if there are any
     withheld: Mapped[int]  # passages that no model got, because they talk to a machine
+    left_out: Mapped[int]  # sentences of the editor that are about no company with news
     cut: Mapped[bool]  # the editor did not get all of the text
     # How the sentences were made. Empty while there are none.
     prompts: Mapped[int | None]  # the version of our questions

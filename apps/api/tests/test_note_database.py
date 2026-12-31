@@ -346,6 +346,78 @@ def test_nothing_is_told_twice_and_a_late_filing_is_still_told(desk: Desk) -> No
             session.flush()
 
 
+def test_companies_that_were_never_asked_are_unread_too(desk: Desk) -> None:
+    """After a refusal the SEC is asked nothing more, and the old readings are not today's."""
+    with Session(desk.world.engine) as session, session.begin():
+        take_in(session, [COKE, BEZEQ, APPLE])
+    desk.run_on(WEDNESDAY)
+    note = desk.note()
+    assert (note["unread"], note["no_filings"]) == ([], ["BEZQ.TA"])
+    desk.market.all_on(WEDNESDAY, "121")
+    desk.world.wire.problem = "refused"
+    desk.run_on(THURSDAY)
+    assert sorted(desk.note()["unread"]) == ["AAPL", "KO"]
+
+
+def test_one_page_that_did_not_come_leaves_no_company_unread(desk: Desk) -> None:
+    filing = desk.announce(TUESDAY)
+    desk.world.wire.pages[filing.number] = "unreachable"
+    desk.run_on(WEDNESDAY)
+    note = desk.note()
+    assert (note["unread"], len(note["announcements"])) == ([], 1)
+
+
+def test_a_filing_from_a_long_time_without_the_sec_is_still_told(desk: Desk) -> None:
+    desk.run_on(WEDNESDAY)
+    filing = desk.announce(WEDNESDAY)
+    desk.world.wire.problem = "unreachable"
+    for day in (MONDAY + DAY * at for at in range(2, 13)):
+        desk.market.all_on(day, "121")
+        desk.run_on(day + DAY)
+        assert desk.note()["unread"] == ["KO"]
+    desk.world.wire.problem = None
+    desk.market.all_on(MONDAY + DAY * 13, "121")
+    desk.run_on(MONDAY + DAY * 14)
+    note = desk.note()
+    assert [one["announcement"]["number"] for one in note["announcements"]] == [filing.number]
+    assert note["unread"] == []
+
+
+def test_what_was_filed_after_the_day_waits_for_the_next_note(desk: Desk) -> None:
+    desk.run_on(WEDNESDAY)
+    desk.market.all_on(WEDNESDAY, "121")
+    desk.announce(THURSDAY)
+    desk.run_on(THURSDAY, hour=20)
+    assert desk.note()["announcements"] == []
+    desk.market.all_on(THURSDAY, "121")
+    desk.run_on(FRIDAY)
+    assert len(desk.note()["announcements"]) == 1
+
+
+def test_a_sentence_about_no_company_with_news_is_counted(desk: Desk) -> None:
+    desk.announce(TUESDAY)
+    desk.said = [
+        {"company": "BEZQ.TA", "text": "Bezeq opens a plant in Haifa.", "passages": ["P1"]},
+        {"company": "XYZ", "text": "A plant opens in Haifa.", "passages": ["P1"]},
+    ]
+    desk.run_on(WEDNESDAY)
+    note = desk.note()
+    assert (note["state"], note["sentences"], note["refused"]) == ("written", [], [])
+    assert note["left_out"] == 2 and len(desk.asked) == 1
+
+
+def test_a_stopped_note_ends_when_the_runs_are_turned_off(desk: Desk) -> None:
+    desk.announce(TUESDAY)
+    desk.said = [{"company": "KO", "text": OPENS, "passages": ["P1"]}]
+    desk.stop_at = 2
+    with pytest.raises(Stopped):
+        desk.run_on(WEDNESDAY)
+    assert desk.client.post("/floor/automatic?on=false").status_code == 200
+    desk.world.floor.work()
+    note = desk.note()
+    assert (note["state"], note["why"]) == ("failed", "The app stopped in the middle of it.")
+
+
 def test_neither_the_first_note_nor_a_new_company_brings_old_filings(desk: Desk) -> None:
     desk.announce(MONDAY - DAY * 30)
     desk.announce(MONDAY)
@@ -463,6 +535,7 @@ def test_the_database_refuses_a_second_note_for_a_day(desk: Desk, engine: Engine
                 state="quiet",
                 run_id="other",
                 withheld=0,
+                left_out=0,
                 cut=False,
             )
         )

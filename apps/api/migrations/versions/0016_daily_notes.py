@@ -31,6 +31,7 @@ def upgrade() -> None:
         words("problem", null=True),
         sa.Column("run_id", sa.Text, nullable=False, unique=True),
         sa.Column("withheld", sa.Integer, nullable=False),
+        sa.Column("left_out", sa.Integer, nullable=False),
         sa.Column("cut", sa.Boolean, nullable=False),
         sa.Column("prompts", sa.Integer),
         words("answered_by", null=True),

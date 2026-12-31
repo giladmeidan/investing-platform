@@ -40,6 +40,12 @@ def problem(company: str, text: str, *passages: str) -> str | None:
         "The share price rose because Maria Lund leaves.",
         "Tel Aviv rallied when the news came out.",
         "The fall of the market hurt Harbour Foods.",
+        "Equities fell because Maria Lund leaves.",
+        "The Dow fell because Maria Lund leaves.",
+        "Shares of Harbour Foods lost ground after its chief executive left.",
+        "The price of a Harbour Foods share fell after its chief executive left.",
+        "The news sent Harbour Foods' shares higher.",
+        "Its shares closed 3% lower.",
     ],
 )
 def test_a_reason_for_a_market_move_needs_a_source_that_speaks_of_it(text: str) -> None:
@@ -53,10 +59,23 @@ def test_a_reason_for_a_market_move_needs_a_source_that_speaks_of_it(text: str) 
         "The market for hospital lamps grew by 3% in 2025.",
         "The company increased its sales in Israel.",
         "The company opened an office in the market of Haifa.",
+        "Harbour Foods increased its dividend on common stock.",
+        "Harbour Foods expands its capacity with a plant in Tel Aviv.",
+        "The board approved the repurchase of up to $5 billion of its shares.",
+        "The number of shares fell to 4.3 billion.",
+        "It bought back shares and increased its dividend.",
+        "Profit per share rose to $3.04.",
+        "The market for lamps grew, and so did growth in our markets.",
+        "Its stock of lamps fell.",
     ],
 )
 def test_the_company_s_own_market_is_no_market_move(text: str) -> None:
     assert not OF_A_MARKET.search(text)
+
+
+def test_a_repurchase_in_the_source_is_no_move() -> None:
+    said = "Harbour Foods' shares rose because its board approved a repurchase."
+    assert problem("HARB", said, "P16") == "market"
 
 
 def test_a_move_that_the_source_itself_tells_may_be_told() -> None:
@@ -87,7 +106,8 @@ def test_what_code_refuses(
 def test_at_most_so_many_sentences_and_none_twice() -> None:
     one = Said(company="HARB", text="The search for a successor has begun.", passages=["P7"])
     said = [one, one, Said(company="NONE", text="x", passages=[]), one]
-    assert len(checked(said, EVERYTHING, 6)) == 1
+    kept = checked(said, EVERYTHING, 6)
+    assert [(one.company, one.finding) for one in kept] == [("HARB", None), ("NONE", "by_code")]
     many = [one.model_copy(update={"text": f"{one.text[:-1]}, {at}."}) for at in range(9)]
     assert len(checked(many, EVERYTHING, 6)) == 6
 

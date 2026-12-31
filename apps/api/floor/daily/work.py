@@ -8,6 +8,7 @@ app from before an update.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -106,11 +107,11 @@ class Floor:
             ).all()
             for run in opened:
                 if run.due_at is not None and not automatic:
-                    end_early(run, "switched_off", now)
+                    end_early(session, run, "switched_off", now)
                 elif run.due_at is not None and run.due_at < last_due(now, self.settings):
                     # It stopped on an earlier day. The new run reads everything afresh, and a
                     # file that was begun goes on after its last paid step.
-                    end_early(run, "overtaken", now)
+                    end_early(session, run, "overtaken", now)
                 else:
                     run.started_at = run.started_at or now
                     return run.id
@@ -149,7 +150,7 @@ class Floor:
             run = session.get_one(FloorRun, run_id)
             if run.ended_at is None and run.kind == "daily":
                 if not is_automatic(session, self.settings):
-                    end_early(run, "switched_off", self.now())
+                    end_early(session, run, "switched_off", self.now())
             wanted = [
                 step.position
                 for step in run.steps
@@ -261,7 +262,8 @@ class Floor:
             due = session.get_one(FloorRun, run_id).due_at or self.now()
             if step.note_id is None:
                 made = note_work.begin(
-                    session, self.settings, due.astimezone(UTC).date(), self.now()
+                    *(session, self.settings, due.astimezone(UTC).date(), self.now()),
+                    read_in(session.get_one(FloorRun, run_id)),
                 )
                 if not isinstance(made, DailyNote):
                     return ("done" if made == "closed" else "failed"), made
@@ -347,6 +349,21 @@ class Floor:
         return None
 
 
+def read_in(run: FloorRun) -> set[int]:
+    """The companies whose lists of filings the SEC gave in this run. One page of a filing that
+    did not come changes nothing about that."""
+    asked = [step for step in run.steps if step.what in OF_THE_SEC]
+    without = {
+        step.company_id
+        for step in asked
+        if not (
+            step.state == "done"
+            or (step.state == "failed" and re.match("text_|(new_)?page_", step.note or ""))
+        )
+    }
+    return {step.company_id for step in asked if step.company_id} - without
+
+
 def stage_of(step: FloorStep) -> Stage:
     if step.what == "note":
         return "note"
@@ -375,11 +392,15 @@ def earlier(
     ).first()
 
 
-def end_early(run: FloorRun, why: Literal["switched_off", "overtaken"], now: datetime) -> None:
+def end_early(
+    session: Session, run: FloorRun, why: Literal["switched_off", "overtaken"], now: datetime
+) -> None:
     run.why, run.ended_at = why, now
     for step in run.steps:
         if step.state == "open":
             step.state, step.ended_at = "dropped", now
+            if step.what == "note" and step.note_id is not None:
+                note_work.give_up(session)
 
 
 # --- The thread

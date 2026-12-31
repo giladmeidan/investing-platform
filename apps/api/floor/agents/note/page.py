@@ -96,7 +96,9 @@ class ShownNote(BaseModel):
     unpriced: list[str]  # tickers without a price that can be trusted
     reports: list[NewReport]
     announcements: list[NewAnnouncement]
-    unread: list[str]  # tickers the SEC gave nothing for, so something may be missing
+    unread: list[str]  # tickers whose filings could not be read, so something may be missing
+    no_filings: list[str]  # tickers that file nothing the app can read
+    left_out: int  # sentences of the editor that are about no company with news
     withheld: int
     cut: bool
     cost: Decimal
@@ -174,6 +176,10 @@ def shown(session: Session, note: DailyNote, settings: Settings) -> ShownNote:
             announced(one, one.announcement, settings) for one in note.events if one.announcement
         ],
         unread=note.unread,
+        no_filings=[
+            line.symbol for line in note.lines if line.company and line.company.reports == "none"
+        ],
+        left_out=note.left_out,
         withheld=note.withheld,
         cut=note.cut,
         cost=cost_of_run(session, note.run_id),

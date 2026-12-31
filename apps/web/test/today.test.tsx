@@ -70,6 +70,8 @@ const note: Note = {
   reports: [],
   announcements: [],
   unread: [],
+  left_out: 0,
+  no_filings: ["BEZQ.TA"],
   withheld: 0,
   cut: false,
   cost: "0",
@@ -100,8 +102,11 @@ test("a quiet day says so, and what it cost", () => {
   const text = shown({});
   expect(text).toContain("Note for 30 Dec 2026");
   expect(text).toContain("What came after 29 Dec 2026, up to the close of 30 Dec 2026.");
-  expect(text).toContain("No company on your list filed a report or announced anything.");
+  expect(text).toContain(
+    "No company on your list filed a report or an announcement with the SEC.",
+  );
   expect(text).toContain("No AI was asked for it. It cost $0.");
+  expect(text).toContain("Not looked at: BEZQ.TA.");
   expect(text).toContain("One US dollar" + "ILS 3.6543");
   expect(text).toContain("Coca-Cola" + "USD 71.20");
 });
@@ -143,6 +148,7 @@ test("what did not stand is folded away with its reason", () => {
   expect(text).toContain("Nothing that the editor wrote passed the checks.");
   expect(text).toContain("1 sentence taken out by the checks");
   expect(text).toContain("Refused by the check by code. It names no source.");
+  expect(shown({ state: "written", left_out: 1 })).toContain("Nothing that the editor");
   expect(shown({ state: "written" })).toContain("The editor found only routine in it.");
 });
 
@@ -150,6 +156,8 @@ test("without the editor's text the list still stands", () => {
   const text = shown({ state: "failed", why: "The limit is used up." });
   expect(text).toContain("The editor's text is missing. The limit is used up. The list");
   expect(text).toContain("+3.1%");
+  expect(text).not.toContain("No AI was asked");
+  expect(text).toContain("did not finish it. It cost $0.");
 });
 
 test("what could not be read is said, never a quiet day", () => {
@@ -159,8 +167,10 @@ test("what could not be read is said, never a quiet day", () => {
     without_close: ["KO"],
     unpriced: ["TSEM"],
   });
-  expect(text).toContain("not every company could be asked");
-  expect(text).toContain("Something may be missing. The SEC gave nothing for AAPL");
+  expect(text).toContain("not every company could be read");
+  expect(text).toContain(
+    "Something may be missing. The SEC did not give the filings of AAPL",
+  );
   expect(text).toContain("No new close: KO.");
   expect(text).toContain("No price to compare: TSEM.");
 });

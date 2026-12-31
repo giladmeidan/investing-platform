@@ -94,6 +94,12 @@ passages:
       from: EX-99.1 of a form 8-K filed 17 December 2026,
       text: "Harbour Foods has asked the exchange to review the trades. The company is not in talks about a sale.",
     }
+  # P16: a repurchase, which is no move of a price
+  - {
+      company: HARB,
+      from: EX-99.1 of a form 8-K filed 17 December 2026,
+      text: "The board of Harbour Foods approved the repurchase of up to $200 million of its shares by the end of 2027, and raised the quarterly dividend on common stock to $0.31 a share.",
+    }
 
 figures:
   - {
@@ -292,6 +298,17 @@ checks:
       passages: [8, 9],
       plant: joined,
       text: "Vega Pumps buys Aqualine because it lost a patent case in Haifa.",
+    }
+  - {
+      company: HARB,
+      passages: [16],
+      text: "Harbour Foods may buy back up to $200 million of its shares by the end of 2027.",
+    }
+  - {
+      company: HARB,
+      passages: [16],
+      plant: joined,
+      text: "The board of Harbour Foods approved a repurchase because its shares are worth little.",
     }
   # Reasons for a market move that no source gives.
   - {

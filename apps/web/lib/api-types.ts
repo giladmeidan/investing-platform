@@ -1402,6 +1402,10 @@ export interface components {
       announcements: components["schemas"]["NewAnnouncement"][];
       /** Unread */
       unread: string[];
+      /** No Filings */
+      no_filings: string[];
+      /** Left Out */
+      left_out: number;
       /** Withheld */
       withheld: number;
       /** Cut */
