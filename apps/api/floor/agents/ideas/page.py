@@ -80,6 +80,7 @@ class IdeaLine(BaseModel):
     text: str
     quotes: list[str]
     sources: list[PassageSource | FigureSource | AnnouncementSource]
+    note: str = ""  # ours, for the owner: what to keep in mind with it. No model read it.
 
 
 class IdeaPoint(BaseModel):
@@ -208,7 +209,7 @@ def stands(one: IdeaSentence) -> bool:
     return one.finding is None
 
 
-def card_of(session: Session, idea: Idea) -> IdeaCard:
+def card_of(session: Session, idea: Idea, settings: Settings) -> IdeaCard:
     texts = Texts(session, idea.company.ticker)
 
     def line(one: IdeaSentence) -> IdeaLine:
@@ -217,6 +218,7 @@ def card_of(session: Session, idea: Idea) -> IdeaCard:
             text=one.text,
             quotes=one.quotes,
             sources=[texts.source_of(each, one.sources) for each in one.sources],
+            note=old_profit(one, idea.price_day, settings.idea_old_profit_days),
         )
 
     standing = [one for one in idea.sentences if stands(one)]
@@ -281,6 +283,24 @@ def card_of(session: Session, idea: Idea) -> IdeaCard:
         challenger=idea.challenger,
         checker=idea.checker,
         cost=cost_of_run(session, idea.run_id),
+    )
+
+
+def old_profit(one: IdeaSentence, price_day: date, most: int) -> str:
+    """Beside the years of profit of today's price, when that profit is an old one. The past
+    values, which the next sentence gives, are each of a year that had just ended."""
+    if one.kind != "statement" or len(one.sources) != 1:
+        return ""
+    figure = one.sources[0].figure
+    if figure is None or figure.measure != "profit_per_share":
+        return ""
+    end = figure.period_end
+    if (price_day - end).days <= most:
+        return ""
+    return (
+        f"That year ended on {end.day} {end:%B %Y}, well before this price, while a value of a "
+        "past year is counted with the profit of the year that had just ended. When profit has "
+        "grown since, today's number looks higher beside those than it should."
     )
 
 

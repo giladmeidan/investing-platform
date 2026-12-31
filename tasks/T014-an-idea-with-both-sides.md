@@ -111,6 +111,7 @@ Real looks at example companies in the test copy (31 Dec, 1.21 USD so far with o
 
 - The estimate was 0.15 to 0.30. A look with a revision costs more, because a real company's material is 20,000 tokens a call, not 12,000 to 15,000.
 - The two that stopped found a fault: the room for passages counted neither the marks around them nor that tables take twice the tokens. Now it does, and the file and the announcements share the room in turns. No question changed.
+- A separate reader compared three cards with their passages: every figure is right, 10 sentences or lines could mislead, 3 of them worth a change before the merge. The card now says when today's years of profit rest on an old profit, shows the period of each report, and says when the view of a point was taken out. The others are in `LATER.md` or need nothing.
 
 Not done: AC9 needs a fourth company and the reading of the cards by somebody else.
 

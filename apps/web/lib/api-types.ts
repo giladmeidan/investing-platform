@@ -1001,6 +1001,11 @@ export interface components {
         | components["schemas"]["FigureSource"]
         | components["schemas"]["AnnouncementSource"]
       )[];
+      /**
+       * Note
+       * @default
+       */
+      note: string;
     };
     /**
      * IdeaPanel

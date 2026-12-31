@@ -141,6 +141,9 @@ class Settings(BaseSettings):
     idea_price_past_days: int = Field(default=1826, gt=0)
     # A report is there so many days after its period at the latest.
     idea_report_days: int = Field(default=120, gt=0)
+    # Today's price is divided by the profit of the last full year, and each past price by that of
+    # its own year. When the last one ended longer ago than this, a card says so.
+    idea_old_profit_days: int = Field(default=120, gt=0)
 
     # The most that one question to the floor may cost, below the limit of any run.
     ask_one_question_usd: Decimal = Field(default=Decimal("0.15"), ge=0)

@@ -300,6 +300,8 @@ def test_an_idea_from_the_button_to_the_card(ready: TestClient, floor: Floor) ->
     assert (shown["case"][0]["holds"], shown["case"][0]["answer"]) == (
         *("holds", "Answer a of the challenger."),
     )
+    # The owner sees how old a report is.
+    assert shown["case"][0]["facts"][0]["sources"][0]["period_end"] == "2025-12-31"
     [opens] = shown["movers"][0]["facts"]
     assert (opens["sources"][0]["kind"], opens["sources"][0]["form"]) == ("announcement", "8-K")
     assert opens["sources"][0]["url"].startswith("https://www.sec.gov/EX-99.1.htm#a")

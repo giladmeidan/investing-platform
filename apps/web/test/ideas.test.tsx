@@ -31,12 +31,14 @@ const fact: IdeaLine = {
       url: "https://www.sec.gov/a.htm#p2",
     },
   ],
+  note: "",
 };
 const price: IdeaLine = {
   kind: "statement",
   text: "One share cost USD 150.00.",
   quotes: [],
   sources: [],
+  note: "",
 };
 const point = { facts: [fact], view: "That could help.", holds: null, answer: "" };
 const idea: IdeaCard["idea"] = {
@@ -198,4 +200,22 @@ test("how far a look is", () => {
   expect(progress(run)).toBe("Checking the facts, 3 of 9");
   expect(progress({ ...run, doing: "challenging", steps: null })).toContain("against");
   expect(progress({ ...run, doing: null })).toBe("Starting");
+});
+
+test("a view that was taken out is not praised in silence", () => {
+  const without = { ...point, view: "", holds: "holds" as const, answer: "It is fair." };
+  const gone = "What it made of that did not pass the check and was taken out.";
+  const judged = "The challenger had judged the point with it.";
+  const shown = words(<Card card={{ ...card, case: [without], against: [] }} />);
+  expect(shown).toContain(`${gone} ${judged} The challenger: Holds up. It is fair.`);
+  // The case against is judged by nobody.
+  const other = words(<Card card={{ ...card, case: [], against: [without] }} />);
+  expect(other).toContain(gone);
+  expect(other).not.toContain(judged);
+});
+
+test("a note of ours stands beside its sentence", () => {
+  const noted = { ...price, note: "That year ended long before this price." };
+  const shown = words(<Card card={{ ...card, case: [{ ...point, facts: [noted] }] }} />);
+  expect(shown).toContain("Source: our prices That year ended long before this price.");
 });

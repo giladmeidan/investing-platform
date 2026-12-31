@@ -28,11 +28,15 @@ def ideas(session: Annotated[Session, Depends(get_session)]) -> list[IdeaRow]:
 
 
 @router.get("/ideas/{number}", responses=ERRORS)
-def idea_card(number: int, session: Annotated[Session, Depends(get_session)]) -> IdeaCard:
+def idea_card(
+    number: int,
+    session: Annotated[Session, Depends(get_session)],
+    settings: Annotated[Settings, Depends(get_settings)],
+) -> IdeaCard:
     idea = session.get(Idea, number)
     if idea is None:
         raise HTTPException(404, "There is no such idea.")
-    return card_of(session, idea)
+    return card_of(session, idea, settings)
 
 
 @router.get("/companies/{ticker}/idea", responses=ERRORS)

@@ -330,6 +330,7 @@ function Line({ line }: { line: IdeaLine }) {
       ) : (
         <Sources sources={line.sources} quotes={line.quotes} />
       )}
+      {line.note && <p className="mt-1 text-sm text-accent">{line.note}</p>}
     </div>
   );
 }
@@ -351,10 +352,17 @@ function Points({ points, challenged }: { points: IdeaPoint[]; challenged?: bool
               <Line key={fact.text} line={fact} />
             ))}
           </div>
-          {point.view && (
+          {point.view ? (
             <p className="mt-2 max-w-[72ch] leading-relaxed text-ink/90">
               <span className="text-sm text-dim">What it makes of that: </span>
               <bdi>{point.view}</bdi>
+            </p>
+          ) : (
+            <p className="mt-2 max-w-[72ch] text-sm text-accent">
+              What it made of that did not pass the check and was taken out.
+              {challenged &&
+                point.holds &&
+                " The challenger had judged the point with it."}
             </p>
           )}
           {challenged && <Answer point={point} />}

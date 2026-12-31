@@ -22,6 +22,8 @@ from floor.agents.ideas.checking import (
     views_to_judge,
 )
 from floor.agents.ideas.material import Held, given_to_all, names_of
+from floor.agents.ideas.models import IdeaSentence, IdeaSource
+from floor.agents.ideas.page import old_profit
 from floor.agents.ideas.prompts import material_lines
 from floor.agents.ideas.prompts import test_words as words_of
 from floor.agents.ideas.shapes import (
@@ -45,6 +47,7 @@ from floor.agents.ideas.wrong_if import Rules, known_price, made
 from floor.agents.material import Given
 from floor.agents.numbers import Place
 from floor.agents.shapes import Figure, Sentence
+from floor.companies.models import Figure as StoredFigure
 
 TODAY = date(2026, 6, 10)
 RULES = Rules(92, 1096, 7, 2, 50, Decimal("0.5"), 120)
@@ -443,3 +446,18 @@ def test_the_marks_and_the_tables_count_for_the_room() -> None:
     whole = material_lines(plan, news, shown, held.given, names_of(plan))
     # A table counts twice, so less than the room is really sent.
     assert 5_000 < sum(map(len, whole)) - sum(map(len, without)) <= 10_000
+
+
+def test_the_card_says_when_the_years_of_profit_use_an_old_profit() -> None:
+    def said(price_day: date, *ends: date, kind: str = "statement") -> str:
+        figures = [StoredFigure(measure="profit_per_share", period_end=end) for end in ends]
+        sources = [IdeaSource(figure=one) for one in figures]
+        return old_profit(IdeaSentence(kind=kind, sources=sources), price_day, 120)
+
+    ended = date(2025, 12, 31)
+    assert said(date(2026, 12, 30), ended).startswith("That year ended on 31 December 2025, well")
+    assert said(date(2026, 4, 30), ended) == ""  # 120 days: no newer report is due
+    assert said(date(2026, 5, 1), ended) != ""
+    assert said(date(2026, 12, 30), ended, date(2024, 12, 31)) == ""  # the past, year by year
+    assert said(date(2026, 12, 30)) == ""  # the price alone
+    assert said(date(2026, 12, 30), ended, kind="fact") == ""
