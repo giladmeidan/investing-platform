@@ -1,0 +1,50 @@
+# Retro of phase 2
+
+31 December 2026, written before the owner's demo. Tasks T006 to T011, pull requests 9 to 16. AI cost of building it: 1.18 USD, on evaluations and real files.
+
+## Exit criteria
+
+| # | Criterion | State before the demo |
+|---|---|---|
+| 1 | Every company that files with the SEC has a file, the others say why not | **Not shown yet.** Three companies were written in a separate copy (T008, T009). The owner's own files are written in the demo |
+| 2 | Every sentence opens its passage or figure | T008, T009. The owner sees it in the demo |
+| 3 | No file is called checked unless it was, and the marks are met | T009: 13 of 13 wrong numbers, 51 of 52 other planted mistakes, 1 of 33 true sentences lost |
+| 4 | No call can pass the limits, and the spending is shown | T006, and the security pass: 40 calls at once, 9 sent, 31 stopped, inside the limit. The ledger was never compared with the Console |
+| 5 | A new report is picked up without the owner, also after sleep, and nothing new costs nothing | T010, on a test copy with invented reports. **Not shown yet** with a real sleep |
+
+The security pass found no blocker or major, and four minor points.
+
+## What went well
+
+- The limit came first, so no later task could spend past it.
+- A file costs 6 to 9 cents, against 16 in the plan.
+- Real reports and real files found what invented samples did not. Both the reading rules and the questions got better from them.
+
+## What slipped through
+
+Each task had a separate reader, and in each one that reader found something after the review and its fixes.
+
+| Task | Found by the separate reader | Why the review before it missed it |
+|---|---|---|
+| T006 | A way around the spending limit that its test did not see | The test looked for the ways we had thought of |
+| T007 | Six major faults, such as a "$" that took the next year's figure | The review used built pages, the reader more real ones |
+| T008 | Five majors in the check by code, such as "a third" without a source | The list of words was checked, not what is missing from it |
+| T009 | An old year called the latest | The second try was a path of its own, checked with less |
+| T010 | A clock once ahead makes the app pay for one file every day | The review had found the same fault for runs. The fix covered runs, not files |
+| T011 | A half year restated alone a year later still passed | The fix covered the cases in the findings |
+
+**Half fixes again.** Phase 1 made the rule "try a fix on another case of the same fault". T010 and T011 still fixed the case and not the whole fault. What helps is to ask where else the same assumption stands: for T010, every place that takes the newest time as the last.
+
+**Two tasks beside each other took the same migration number.** `workflow.md` already says never two with a database change at once. It cost one more round, and no data.
+
+## What changes
+
+| Change | Where | State |
+|---|---|---|
+| Files that hold a limit or a protection outside the known folders are Guarded too | `scripts/land_check.py`, with a test | Made with this retro |
+| A fix names every other place with the same assumption, and what was done there | `docs/process/workflow.md` | Made with this retro |
+| Two tasks with a database change are not built side by side, as the rule already says | The coordinator of the threads | A reminder, no new rule |
+
+## For phase 3
+
+An idea is an argument, not a list of facts, so the weakness of the fact checker matters more there: a true sentence that leaves out what speaks against it. The challenger's planted cases should hold some of these.

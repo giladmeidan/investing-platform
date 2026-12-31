@@ -35,3 +35,5 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **A choice of hour on the screen.** Now `FLOOR_DAILY_HOUR_UTC` in `.env`. When the owner changes it more than once.
 - **Web search for the agents.** At the end of phase 3, when we know what the ideas miss. It costs 1 cent a search plus tokens, brings in text of unknown quality, and ADR-006 allows no such tool today.
 - **Sales of shares by a company's own managers (form 4).** Free at the SEC. When the challenger should have known of one.
+- **A limit on the length of a passage that code checks.** One passage of 20,000 characters full of numbers takes 11 seconds, one of 50,000 a minute, and the writing of all files waits meanwhile (`agents/numbers.py`, the security pass of phase 2). Ordinary text is fast. When a file takes much longer than 3 minutes, or with the next change to that file.
+- **`meteorjson`,** a package that LangGraph's own packages ask for: a fork with one release, and its upkeep ends on 31 May 2027. When LangGraph drops it, and by that day at the latest.

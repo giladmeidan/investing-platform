@@ -30,7 +30,7 @@ T011 fills two gaps in the figures: the cash flow of second and third quarters, 
 
 ## Next
 
-The end of phase 2: the security pass over all that was merged in it, the owner's demo, and the retro.
+The end of phase 2: the owner's demo (`docs/demo-phase-2.md`). The security pass is done, without a blocker or major. The retro is in `docs/plan/retro-phase-2.md`, and its criteria 1 and 5 are filled in after the demo.
 
 Then phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other, once T010 and T011 are merged. Rules, marks and costs: `docs/plan/phase-3.md`.
 
