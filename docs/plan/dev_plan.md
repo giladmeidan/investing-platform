@@ -43,10 +43,29 @@ Approved 30 December 2026. The rules, the checked facts and the cost estimate ar
 4. No call can pass the limits: 7 USD a month for running, 3 for testing, 0.50 for one run. Floor activity shows what was spent.
 5. A new report is picked up without the owner, also after the Mac slept. Nothing new costs nothing.
 
-## Phase 3: Ideas and daily use (sketch)
+## Phase 3: Ideas and daily use
 
-T011 idea cards with the challenger · T012 feedback and the record · T013 Today · T014 the Saturday meeting · T015 Ask the floor
+Approved 31 December 2026. The rules, the checked facts, the marks and the cost estimate are in [phase-3.md](phase-3.md). It starts when T010 and T011, the missing company figures, are merged.
+
+| Task | What the owner can try | Track |
+|---|---|---|
+| T012 Announcements | Read what a company announced since its last report, without AI | Full |
+| T013 The price against the profit | See how many years of profit the price is, beside the company's last five years, without AI | Full |
+| T014 An idea with both sides | Press "Look for an idea" on a company, and get a card or "no idea here" | Full |
+| T015 The record and feedback | See how each idea did against its market, rejected ones too, and say if it was useful | Full |
+| T016 The floor brings ideas | Find on Saturday what the floor looked at and chose without being asked | Full |
+| T017 Today | Read the daily note and the Saturday meeting | Full |
+| T018 Ask the floor | Ask a question and get an answer with sources, or that the floor cannot see it | Full |
+
+**Exit criteria**
+1. An idea card shows the case for, the case against, what would prove it wrong, its time frame, and the price that day. Every fact on it opens its source.
+2. No idea is shown without the challenger's answer and a finished fact check. Rejected ideas stay visible.
+3. The price, date and text at logging can never change, in the database too. Each idea's result is shown beside its market's index.
+4. The floor looks for ideas once a week by itself, and "no idea this week" is a normal result.
+5. Today shows a note on trading days and the Saturday meeting. A day without news costs nothing.
+6. Ask answers from what the app holds, with sources, or says that it cannot see it.
+7. All of it fits in the limits: 7 USD a month for running, 3 for testing, 0.50 for one run.
 
 ## Phase 4: Ready to show (sketch)
 
-T016 the full 30 evaluation cases against agreed marks · T017 demo mode with sample data, no key and no cost · T018 the diagram, decision notes and walk-through
+T019 the full 30 evaluation cases against agreed marks · T020 demo mode with sample data, no key and no cost · T021 the diagram, decision notes and walk-through

@@ -31,3 +31,5 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **What the fact checker sees and still lets stand:** a sentence that leaves out a limit, a one-off or the bad half of its own passage. Its question names this since version 5, and the last real file still had four such sentences (T009, AC6). When a file misleads the owner, or the questions change for another reason: ask it first what the passage says against the sentence.
 - **A button that stops the files the owner asked for.** The switch stops the daily run only. When the owner presses "Write the files" and regrets it.
 - **A choice of hour on the screen.** Now `FLOOR_DAILY_HOUR_UTC` in `.env`. When the owner changes it more than once.
+- **Web search for the agents.** At the end of phase 3, when we know what the ideas miss. It costs 1 cent a search plus tokens, brings in text of unknown quality, and ADR-006 allows no such tool today.
+- **Sales of shares by a company's own managers (form 4).** Free at the SEC. When the challenger should have known of one.

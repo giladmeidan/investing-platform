@@ -30,6 +30,8 @@ The owner approved phase 2, the first agents, on 30 December 2026: T006 to T010,
 
 The end of phase 2: the security pass over all that was merged in it, the owner's demo, and the retro.
 
+Then phase 3, ideas with a challenger, approved on 31 December 2026: T012 to T018, one after the other, once T010 and T011 are merged. Rules, marks and costs: `docs/plan/phase-3.md`.
+
 ## Waiting on the owner
 
 Nothing.
