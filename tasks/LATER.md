@@ -40,3 +40,8 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Reading stored announcements again after better reading rules.** They are read once (T012), unlike reports. When a fault in the rules is found that matters for ones already stored.
 - **Attachments of an announcement other than exhibits 99,** such as contracts. The page says that they are only in the original. When an idea needs one.
 - **Poor titles of some announcements** (T012): a headline over two headings of which only the second is taken ("FOR THE THIRD QUARTER OF 2026"), a chapter's name in place of the headline, a stray dash at the end. When the owner stumbles over one, or an agent uses titles.
+- **Profit per share under another name** (T013): "from continuing operations" where a company has no other operations, and one for each kind of shares. When a company on the owner's list has none because of it.
+- **Prices around a spin-off** (T013). The years before one have no years of profit, although the price of that time could be worked back. When it hides the years of a company that an idea is about.
+- **Two kinds of shares with an uneven part of the profit** (T013). The check on the number of shares does not notice when a small second kind earns much more a share. When such a company is on the list.
+- **What an ADR stands for, from the text of the report** (T013). Some first pages say only "American Depositary Shares", so there is no number. When a company on the list needs it.
+- **"Subordinate Voting Shares"** (T013) are not known as a plain share, so such a company, often a Canadian one, has no years of profit. When one is on the list.

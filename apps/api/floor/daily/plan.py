@@ -60,7 +60,7 @@ def make_daily(session: Session, settings: Settings, now: datetime) -> FloorRun:
     due, last = last_due(now, settings), last_daily(session, now)
     companies = store.shown(session)
     with_reports = [one for one in companies if one.reports != "none"]
-    steps = [FloorStep(what="dollar")]
+    steps = [FloorStep(what="dollar"), FloorStep(what="indexes")]
     for company in companies:
         for what in ("reports", "announcements", "prices", "news"):
             if what not in OF_THE_SEC or company in with_reports:

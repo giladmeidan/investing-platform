@@ -44,7 +44,7 @@ from floor.prepare import migrate
 from floor.sources.company_reports import Reading, ReportText, SourceError
 from floor.sources.news import NewsError, Story
 from floor.sources.news_readers import news_reader
-from floor.sources.prices import History, PriceError, PriceProblem
+from floor.sources.prices import History, Index, PriceError, PriceProblem
 from floor.sources.yahoo import prices as prices_of
 from tests.llm_answers import claude
 from tests.test_announcements_database import Wire, filing
@@ -120,6 +120,11 @@ class Market:
 
     def dollar(self) -> History:
         return self.short(self._prices.dollar())
+
+    def index(self, name: Index) -> History:
+        if problem := self.problems.get(name):
+            raise PriceError(problem, "played")
+        return self.short(self._prices.index(name))
 
     @staticmethod
     def short(history: History) -> History:

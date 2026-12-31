@@ -11,6 +11,7 @@ import { Reports } from "../../../components/reports";
 import { Retry } from "../../../components/retry";
 import { Reading, Screen } from "../../../components/screen";
 import { Time } from "../../../components/time";
+import { Valuation } from "../../../components/valuation";
 import {
   type Currency,
   readAnnouncements,
@@ -19,6 +20,7 @@ import {
   readNews,
   readPrices,
   readTexts,
+  readValuation,
   refreshCompany,
   type Span,
 } from "../../../lib/api";
@@ -56,14 +58,16 @@ export default async function Page(props: Props) {
   const ticker = await tickerOf(props);
   const asked = await props.searchParams;
   const { span, currency } = choiceOf(asked);
-  const [company, prices, news, texts, file, announcements] = await Promise.all([
-    readCompany(ticker),
-    readPrices(ticker, span, currency),
-    readNews(ticker),
-    readTexts(ticker),
-    readFile(ticker),
-    readAnnouncements(ticker),
-  ]);
+  const [company, prices, valuation, news, texts, file, announcements] =
+    await Promise.all([
+      readCompany(ticker),
+      readPrices(ticker, span, currency),
+      readValuation(ticker),
+      readNews(ticker),
+      readTexts(ticker),
+      readFile(ticker),
+      readAnnouncements(ticker),
+    ]);
   if (!company.ok) {
     if (company.problem === "not_found") notFound();
     return (
@@ -134,6 +138,14 @@ export default async function Page(props: Props) {
         </Reading>
       ) : (
         <>
+          {valuation.ok ? (
+            <Valuation valuation={valuation.data} />
+          ) : (
+            <Note>
+              The price against the profit cannot be shown right now. Open the page again
+              in a moment.
+            </Note>
+          )}
           {texts.ok ? (
             <Reports ticker={ticker} texts={texts.data} />
           ) : (

@@ -10,7 +10,7 @@ import logging
 from datetime import UTC, datetime
 from typing import Literal
 
-from sqlalchemy import select
+from sqlalchemy import delete, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import DataError, IntegrityError
 from sqlalchemy.orm import Session
@@ -18,8 +18,10 @@ from sqlalchemy.orm import Session
 from floor.companies.models import (
     Company,
     Report,
+    ReportCover,
     ReportPart,
     ReportPassage,
+    ReportSecurity,
     ReportText,
     ReportTextTry,
 )
@@ -92,6 +94,12 @@ def read_one(
 
 
 def is_stored(session: Session, report_id: int) -> bool:
+    """Its passages, and what its first page says of the shares, which T013 added."""
+    cover = session.get(ReportCover, report_id)
+    return has_text(session, report_id) and cover is not None and cover.rules == RULES
+
+
+def has_text(session: Session, report_id: int) -> bool:
     return (
         session.scalars(
             select(ReportText.id).where(
@@ -106,7 +114,29 @@ def save(session: Session, report_id: int, text: source_types.ReportText) -> Non
     # Holds the report's row: of two readings at once, the second finds the first one's text.
     session.scalars(select(Report.id).where(Report.id == report_id).with_for_update()).one()
     note(session, report_id, None)
-    if is_stored(session, report_id):
+    cover = session.get(ReportCover, report_id)
+    if cover is not None and cover.rules != text.rules:
+        session.execute(delete(ReportSecurity).where(ReportSecurity.report_id == report_id))
+        session.execute(delete(ReportCover).where(ReportCover.report_id == report_id))
+        session.expunge(cover)
+        cover = None
+    if cover is None:
+        securities = [
+            ReportSecurity(position=position, symbol=one.symbol, title=one.title)
+            for position, one in enumerate(text.cover.securities, start=1)
+        ]
+        session.add(
+            ReportCover(
+                report_id=report_id,
+                shares=text.cover.shares,
+                depositary=text.cover.depositary,
+                rules=text.rules,
+                read_at=datetime.now(UTC),
+                securities=securities,
+            )
+        )
+        session.flush()
+    if has_text(session, report_id):
         return
     row = ReportText(
         report_id=report_id,

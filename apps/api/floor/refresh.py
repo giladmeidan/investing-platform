@@ -111,7 +111,8 @@ def refresh_prices(ask: Ask, companies: list[Any]) -> bool:
         (f"{one['ticker']} prices", f"/companies/{quote(one['ticker'], safe='')}/prices")
         for one in companies
     ]
-    for name, path in [("Dollar in shekels", "/dollar"), *paths]:
+    common = [("Dollar in shekels", "/dollar"), ("S&P 500 and TA-125", "/indexes")]
+    for name, path in [*common, *paths]:
         problem = ask("POST", f"{path}/refresh")["problem"]
         stay = "" if problem is None else "; the last ones stay"
         print(f"{name}: {SAID_OF_PRICES[problem]}{stay}")

@@ -373,6 +373,39 @@ for (const width of [1280, 390]) {
 }
 
 for (const width of [1280, 390]) {
+  test(`see how many years of profit the price is, ${width} wide`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 800 });
+    await page.goto("/companies/AAPL");
+    await page.getByRole("button", { name: "Refresh" }).click();
+    const main = page.getByRole("main");
+    const part = main.getByRole("region", { name: "Price against profit", exact: true });
+    await expect(part.getByText("years of profit", { exact: true })).toBeVisible();
+    await expect(part.getByText("Lowest of the last 5 years")).toBeVisible();
+    // Real profits of a sample, against invented prices.
+    await expect(part.getByRole("rowheader")).toHaveText([
+      /^Today/,
+      ...[2026, 2025, 2024, 2023, 2022].map((year) => new RegExp(`^End of ${year}`)),
+    ]);
+    const now = part.getByRole("row", { name: /^Today/ });
+    await expect(now.getByRole("link", { name: "USD 8.98" })).toHaveAttribute(
+      "href",
+      /^https:\/\/www\.sec\.gov\/Archives\/edgar\/data\/320193\/000032019326000026\//,
+    );
+    const [price, years] = await Promise.all(
+      [0, 2].map((cell) => now.getByRole("cell").nth(cell).innerText()),
+    );
+    expect(Number(years)).toBeCloseTo(
+      Number(/USD ([\d.]+)/.exec(price ?? "")?.[1]) / 8.98,
+      1,
+    );
+    const wider = await page.evaluate(
+      () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+    );
+    expect(wider, "the page is wider than the window").toBe(false);
+  });
+}
+
+for (const width of [1280, 390]) {
   test(`read a company's news and open an article, ${width} wide`, async ({ page }) => {
     const dialogs: string[] = [];
     page.on("dialog", (dialog) => {

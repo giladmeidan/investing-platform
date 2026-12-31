@@ -185,6 +185,10 @@ class Floor:
         with Session(self.engine) as session:
             step = session.get_one(FloorStep, (run_id, position))
             company = step.company
+            if step.what == "indexes":
+                return of_reading(
+                    price_reading.refresh_indexes(session, self.prices, self.settings)
+                )
             if company is None:
                 source = self.prices
                 read = source.dollar

@@ -495,6 +495,48 @@ def test_a_later_report_that_moves_an_amount_without_proof_leaves_it_missing() -
     assert shown(read(rows), "other_income") == {"2023": -5_000_000}
 
 
+# --- The profit per share
+
+
+def per_share(
+    *rows: Any, name: str = "EarningsPerShareDiluted", shares: Any = ()
+) -> dict[str, str]:
+    facts = {name: {"units": {"USD/shares": list(rows), "EUR/shares": [year(2023, 9)]}}}
+    if shares:
+        facts["WeightedAverageNumberOfDilutedSharesOutstanding"] = {"units": {"shares": shares}}
+    profits = {"NetIncomeLoss": {"units": {"USD": [year(n, 500 * M) for n in (2022, 2023)]}}}
+    found = read({}, more={"us-gaap": profits | facts})
+    return {
+        f"{one.label}{'' if one.current else ' before'}": str(one.value)
+        for one in found.figures
+        if one.measure == "profit_per_share"
+    }
+
+
+def test_the_profit_per_share_keeps_each_value_that_a_report_gave() -> None:
+    rows = (year(2022, 9.8), year(2022, 0.98, 2024), year(2023, 1.25))
+    assert per_share(*rows) == {"2023": "1.25", "2022": "0.98", "2022 before": "9.8"}
+    assert per_share(*rows, name="EarningsPerShareBasicAndDiluted") == per_share(*rows)
+    # Without diluted there is none: the profit that a company would show without its options.
+    assert per_share(*rows, name="EarningsPerShareBasic") == {}
+    assert per_share(row("2023-10-01", "2023-12-31", 0.4, "2024-02-20")) == {}
+
+
+def test_a_profit_per_share_that_its_own_report_contradicts_is_missing() -> None:
+    """Seen: a thousand times too large. And beside a right one, shares counted in thousands."""
+    assert per_share(year(2023, 5000), shares=[year(2023, 100 * M)]) == {}
+    assert per_share(year(2023, 5), shares=[year(2023, 100 * M)]) == {"2023": "5"}
+    assert per_share(year(2023, 5), shares=[year(2023, 100_000)]) == {"2023": "5"}
+    assert per_share(year(2023, 4), year(2023, 5)) == {}  # two values in one report
+
+
+def test_the_profit_per_share_never_decides_which_years_there_are() -> None:
+    more = {"EarningsPerShareDiluted": {"units": {"USD/shares": [year(2024, 2)]}}}
+    profits = {"NetIncomeLoss": {"units": {"USD": [year(2023, 500)]}}}
+    reading = read({}, more={"us-gaap": profits | more})
+    assert {figure.label for figure in reading.figures} == {"2023"}
+
+
 # --- Short cuts of the SEC's real answers
 
 
@@ -512,8 +554,8 @@ def test_real_answers(sec_id: int, labels: list[str], sales: float, profit: floa
     for figure in reading.figures:
         if figure.span == "year" and figure.current:
             by_measure.setdefault(figure.measure, []).append(figure)
-    # No report of these lacks an operating profit, so nothing else is kept.
-    assert len(by_measure) == 4
+    # No report of these lacks an operating profit, so no parts of one are kept.
+    assert len(by_measure) == 5
     for figures in by_measure.values():
         assert [figure.label for figure in figures][:5] == labels
         assert all(figure.report.form in ("10-K", "20-F") for figure in figures)
