@@ -50,6 +50,11 @@ GIVEN = {
         "buyers, each of which made up between 3% to 8%, and the other 51% of sales was derived "
         "from small buyers. In 2024, 15% was generated from QXR and 28% from six more buyers."
     ),
+    "A94": Place(
+        "For the year ended December 31, 2025, sales came from many places, of which 45% were in "
+        "Spain, 14% in Chile and 8% in Norway, as compared to 45%, 17% and 9%, respectively, for "
+        "the year ended December 31, 2024."
+    ),
     "A91": Place("In 2025 sales were $5 million at Lamp and $4 million at Acme."),
     "A92": Place("Its debt was $5 million in 2025 and $4 million in June 2025."),
     "A1": Place(
@@ -355,6 +360,8 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("In 2025, QXR generated 12% of sales, and six more buyers together generated 28%.",
          ["A93"], "wrong_period"),
         ("Sales were $5 million in 2025, from USD 4 million at Acme.", ["A91"], "wrong_period"),
+        # The 17% is of 2024. Nobody can place it on either side, which makes no match.
+        ("In 2025, sales grew from new buyers, with 17% in Chile.", ["A94"], "wrong_period"),
         ("Sales were $5 million in 2025, up from Acme's $4 million.", ["A91"], "wrong_period"),
         ("Sales were $5 million in 2025, up from Acme, with $4 million.", ["A91"], "wrong_period"),
         ("Its debt was $5 million in 2025, from June's $4 million.", ["A92"], "wrong_period"),
