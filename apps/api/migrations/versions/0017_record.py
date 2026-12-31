@@ -50,6 +50,8 @@ def upgrade() -> None:
         words("label", null=True),
         words("source", null=True),
         words("url", null=True),
+        amount("times", null=True),
+        sa.Column("tests", sa.ARRAY(sa.Text), nullable=False),
         words("reason", null=True),
         sa.CheckConstraint(
             "how IN ('wrong_if', 'time_up', 'you_saw', 'you')", name="idea_ends_how"

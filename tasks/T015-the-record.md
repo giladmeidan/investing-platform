@@ -49,7 +49,8 @@ Choices:
 - A result needs today's reading of the logged day to fit the logged price within 0.5%, splits worked in. So a split that the source names before its prices show it gives no number, and ends nothing.
 - "The same days": the index at the logged day and at the day of the share's close, or the last day before each with one. As long as the index is not read up to there, only the share's change is shown.
 - Time is up only when a close of that day or later is there, so a holiday is told from a missing price. With a "wrong if" on a figure, the reports must have been read after the last day too.
-- A report counts when it was filed in time and is about a later period than the newest one at the logging.
+- A report counts when it was filed in time and is about a later period than the newest one at the logging. Only what a period's own, first report said counts (`record/reports.py`), for growth and margin with all figures as that report left them. A period that only a report of 300 days later or more gives counts for nothing.
+- How the tests stood is stored with the end, so the words beside them never change after it.
 - The result of an ended idea is stored once, because Yahoo's prices go back six years only.
 - The page works an end out by itself. Before the daily run stored it, it says so.
 - "You check": a reminder on the day of the event, and 14 days before the time is up. It stays until answered, also after the time was up. "One happened" ends the idea.
@@ -80,6 +81,17 @@ One reviewer, on a47c9c8, 31 Dec 2026.
 
 The session that built it checked each fix with a test of that case. Also fixed from the verifier's list: "now" beside a level became "when written", a word for ideas whose time is up but whose last price is missing, and the count in the header.
 
+The separate reader, on d1d89b6 with real prices and reports, 31 Dec 2026: 54 of 54 ideas right on the whole way, and four findings.
+
+| # | Severity | What is wrong | Status |
+|---|---|---|---|
+| 8 | major | A restated older period replaced what its own report said, and could end an idea as proved wrong, for good (BD's sales of 2025). A late look found another day, and the words beside a test could change after the end. | fixed |
+| 9 | minor | After a split the price that decided read as the source's own price of that day. | fixed |
+| 10 | minor | 4.479 below 4.48 was shown as 4.48. | fixed |
+| 11 | minor | A single look long after the end can miss a quarter. Now all 12 quarters that are stored count, not only the 8 shown. | `LATER.md` |
+
+Each fix has a test with invented figures. The reader checks them again with the real ones.
+
 ## Verification
 
 `verifier`, 31 Dec 2026, on a47c9c8, before the fixes above: a throw-away copy, invented prices and model, own numbers worked out by hand first. After the fixes: the tests of the record, the daily run and the ideas, and the browser journey.
@@ -108,4 +120,4 @@ AC7: met. With the log level DEBUG, notes and a reason sent through the page, an
 Not tried: real prices and real reports. The reader has to do that (`testing.md`).
 
 ## Outcome
-The Ideas screen shows how each idea did beside its index, ends it on the right day, and takes the owner's feedback. No AI, no cost. Nothing was put in `LATER.md`. Learned: a price belongs to the shares of the day it was read, not of its own day.
+The Ideas screen shows how each idea did beside its index, ends it on the right day, and takes the owner's feedback. No AI, no cost. Two rare cases are in `LATER.md`. Learned: a price belongs to the shares of the day it was read, not of its own day.

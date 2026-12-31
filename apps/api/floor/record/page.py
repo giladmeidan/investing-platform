@@ -5,6 +5,7 @@ from __future__ import annotations
 from collections import Counter
 from collections.abc import Sequence
 from datetime import date, datetime, timedelta
+from decimal import Decimal
 from typing import Literal
 
 from pydantic import BaseModel
@@ -14,7 +15,7 @@ from sqlalchemy.orm import Session
 from floor.agents.ideas.models import Idea
 from floor.agents.ideas.page import IdeaRow, row_of, stands
 from floor.agents.ideas.shapes import Measure
-from floor.agents.ideas.wrong_if import shown_value
+from floor.agents.ideas.wrong_if import PARTS, shown_value
 from floor.calculations.figures import growth
 from floor.calculations.prices import Dated
 from floor.companies.price_page import is_old
@@ -145,14 +146,9 @@ def record_of(
     checks = checks_of(session, idea)
     return IdeaRecord(
         row=record_row_of(stored, idea, said, today, now),
-        tests=[
-            "met"
-            if end and test.position == end.test
-            else tested(stored, idea, test, today).state
-            if end is None or test.by <= end.day
-            else None
-            for test in idea.tests
-        ],
+        tests=end.tests  # type: ignore[arg-type]  # written by `look.py`
+        if end
+        else [tested(stored, idea, test, today).state for test in idea.tests],
         checked_at=checks[0].made_at if checks else None,
         happened=checks[0].happened if checks else None,
         feedback=said,
@@ -183,19 +179,37 @@ def shown_end(idea: Idea, end: IdeaEnd, noted: bool, checks: Sequence[IdeaCheck]
     decided = ""
     if end.value is not None and end.label is not None:
         measure: Measure = "closing_price"
-        if end.test is not None:
-            test = next(one for one in idea.tests if one.position == end.test)
+        test = next((one for one in idea.tests if one.position == end.test), None)
+        if test:
             measure = test.measure  # type: ignore[assignment]
-        decided = shown_value(measure, end.value, end.currency)
+        limit = test.value if test else None
+        decided = exactly(measure, end.value, end.currency, limit)
         if measure == "closing_price":
             closed = date.fromisoformat(end.label)
             decided = f"closing price {decided} on {closed.day} {closed:%B %Y}, {end.source}"
+            if end.times is not None and end.times != 1:
+                # The source's own number is another one: it counts in the shares of its reading.
+                logged = f"{idea.price_day.day} {idea.price_day:%B %Y}"
+                since = f"one of them became {float(end.times):.6g}"
+                decided += f" (counted in the shares of {logged}: {since})"
         else:
             words = measure.replace("_", " ")
             decided = f"{words} {decided} in {end.label}, by its report on form {end.source}"
     return End(
         how=how, day=end.day, decided=decided, url=end.url, reason=end.reason or "", noted=noted
     )
+
+
+def exactly(measure: Measure, value: Decimal, currency: str | None, limit: Decimal | None) -> str:
+    """As it is shown elsewhere, with more digits where those decided."""
+    shown = shown_value(measure, value, currency)
+    if limit is None or shown != shown_value(measure, limit, currency):
+        return shown
+    if measure in PARTS or currency is None:
+        part = f"{(value * 100).normalize():f}%"
+        return part.replace("-", "\u2212")
+    # Some shares have tenths of an agora.
+    return f"{currency} {value.normalize():,f}".replace("-", "\u2212")
 
 
 def result_of(stored: Stored, idea: Idea, end: IdeaEnd | None, today: date) -> Result:

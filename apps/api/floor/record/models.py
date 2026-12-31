@@ -11,6 +11,7 @@ from datetime import date, datetime
 from decimal import Decimal
 
 from sqlalchemy import (
+    ARRAY,
     CheckConstraint,
     DateTime,
     ForeignKey,
@@ -52,6 +53,10 @@ class IdeaEnd(Base):
     label: Mapped[str | None] = mapped_column(Text)  # its day or its period
     source: Mapped[str | None] = mapped_column(Text)
     url: Mapped[str | None] = mapped_column(Text)  # of the report
+    # With a close: one share of the logged day was so many when this was found.
+    times: Mapped[Decimal | None] = mapped_column(Numeric)
+    # How each test stood, in their order. Empty: the idea ended before the day of that test.
+    tests: Mapped[list[str | None]] = mapped_column(ARRAY(Text))
     reason: Mapped[str | None] = mapped_column(Text)  # the owner's words
 
 

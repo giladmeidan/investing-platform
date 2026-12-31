@@ -142,7 +142,7 @@ def ended_by_owner(
     known = Stored(session, settings)
     look_at(known, idea, now)  # it may have ended by itself on an earlier day
     end = IdeaEnd(idea_id=idea.id, how=how, day=now.date(), found_at=now, reason=reason)
-    if not put_end(session, end):
+    if not put_end(known, idea, end, now.date()):
         return "It had ended before, and that stays its end. Load the page again to see it."
     look_at(known, idea, now)  # its result, if that is known already
     return None

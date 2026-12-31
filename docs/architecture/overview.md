@@ -63,6 +63,7 @@ A small system on one computer. Two apps and one database, not microservices.
 - The logged price is never touched. Later prices are brought back into the shares of the logged day (`calculations/record.py`). When today's reading of that day does not fit the logged price, there is no number.
 - The change of the price stands beside that of the S&P 500 or the TA-125 in the same days. Dividends are in neither.
 - An idea ends once: a test of its "wrong if" was met, its time was up, the owner saw what only they can check, or they ended it. `record/look.py` goes over all closes and reports since the logging, so it finds the right day also after days without a run.
+- A test on a figure counts what a period's own, first report said (`record/reports.py`). Later reports restate old periods, and that proves nothing.
 - Nothing ends without a known price. An idea whose time is up waits for the close of its last day, and for a reading of the reports when one of them could still prove it wrong.
 - Its result is stored once the share and the index are known up to the end. Like the ideas, these rows never change (migration 0017). Feedback is a new row each time, and the newest counts.
 - Of the owner's words only the reasons from the list may guide the search for ideas, as counts (`reasons_of`). The free note goes nowhere.

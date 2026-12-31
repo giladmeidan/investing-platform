@@ -20,17 +20,16 @@ from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.orm import Session
 
-from floor.agents.ideas.material import known_in
 from floor.agents.ideas.models import Idea, IdeaTest
-from floor.agents.ideas.wrong_if import PARTS
 from floor.calculations.prices import Dated
 from floor.calculations.record import Followed, WhyNot, first_below, follow, up_to
 from floor.calculations.valuation import Split, is_plain
-from floor.companies.models import Company, ReportReading
-from floor.companies.page import CompanyPage, order, page_of
+from floor.companies.models import Company, Figure, Report, ReportReading
+from floor.companies.page import order
 from floor.companies.price_reading import INDEX, current, splits_of
 from floor.core.settings import Settings
 from floor.record.models import IdeaEnd, IdeaResult
+from floor.record.reports import SaidFirst, said_first
 from floor.sources.prices import Index
 
 log = logging.getLogger("floor.record")
@@ -52,6 +51,7 @@ class Decided:
     label: str
     source: str
     url: str | None = None
+    times: Decimal | None = None  # of a price: one share of the logged day is so many now
 
 
 @dataclass(frozen=True)
@@ -83,7 +83,8 @@ class Stored:
         self.session, self.settings = session, settings
         self._closes: dict[str, list[Dated]] = {}
         self._splits: dict[str, list[Split]] = {}
-        self._pages: dict[int, CompanyPage] = {}
+        self._figures: dict[int, list[Figure]] = {}
+        self._said: dict[tuple[int, str, str], list[SaidFirst]] = {}
 
     def closes(self, symbol: str) -> list[Dated]:
         if symbol not in self._closes:
@@ -99,10 +100,27 @@ class Stored:
             ]
         return self._splits[symbol]
 
-    def page(self, company: Company) -> CompanyPage:
-        if company.id not in self._pages:
-            self._pages[company.id] = page_of(self.session, company, self.settings)
-        return self._pages[company.id]
+    def figures(self, company: Company) -> list[Figure]:
+        """Also the ones that a later report replaced."""
+        if company.id not in self._figures:
+            self._figures[company.id] = list(
+                self.session.scalars(
+                    select(Figure)
+                    .join(Figure.report)
+                    .where(Figure.company_id == company.id, Report.sec_id == company.sec_id)
+                )
+            )
+        return self._figures[company.id]
+
+    def said(self, company: Company, test: IdeaTest) -> list[SaidFirst]:
+        key = (company.id, test.measure, test.span)
+        if key not in self._said:
+            self._said[key] = said_first(
+                self.figures(company),
+                test.measure,  # type: ignore[arg-type]  # these two: checked by the database
+                test.span,  # type: ignore[arg-type]
+            )
+        return self._said[key]
 
     def followed(self, idea: Idea) -> Followed | WhyNot:
         return follow(
@@ -143,40 +161,51 @@ def price_of(idea: Idea, followed: Followed, close: Dated) -> Decided:
         currency=idea.price_currency,
         label=close.day.isoformat(),
         source=idea.price_source,
+        times=followed.times,
     )
 
 
 def tested_by_report(stored: Stored, idea: Idea, test: IdeaTest, today: date) -> Tested:
-    """Counts what a report said about a later period than the newest one when the idea was
-    made, if it was filed in time."""
-    page = stored.page(idea.company)
-    periods = page.years if test.span == "year" else page.quarters
-    known = known_in(test.measure, test.span, periods)  # type: ignore[arg-type]  # by the database
+    """Counts what a report said about its own period, if that is later than the newest one when
+    the idea was made, and if it was filed in time."""
     in_time = [
-        (one.filed_on, one)
-        for one in (known.values if known and known.currency == test.currency else [])
-        if one.filed_on and order(one.label) > order(test.from_label) and one.filed_on <= test.by
+        one
+        for one in stored.said(idea.company, test)
+        if one.currency == test.currency
+        and order(one.label) > order(test.from_label)
+        and one.report.filed_on <= test.by
     ]
-    own = "sales" if test.measure in PARTS else test.measure
-    links = {one.label: getattr(one, own) for one in periods}
-    for filed_on, one in sorted(in_time, key=lambda pair: (pair[0], order(pair[1].label))):
+    for one in in_time:
         if one.value < test.value:
-            report = links[one.label].report
             return Tested(
                 "met",
                 Decided(
                     # Filed earlier, but not read yet when the idea was made.
-                    day=max(filed_on, idea.made_at.date()),
+                    day=max(one.report.filed_on, idea.made_at.date()),
                     value=one.value,
                     currency=test.currency,
                     label=one.label,
-                    source=report.form,
-                    url=report.url,
+                    source=one.report.form,
+                    url=one.report.url,
                 ),
             )
     if today <= test.by:
         return Tested("waiting")
     return Tested("held" if in_time else "unknown")
+
+
+def states_of(stored: Stored, idea: Idea, end: IdeaEnd, today: date) -> list[TestState | None]:
+    """Of each test, when the idea ends. Empty: it ended before the day of that test."""
+
+    def state_of(test: IdeaTest) -> TestState | None:
+        if test.position == end.test:
+            return "met"
+        if test.by > end.day:
+            return None
+        state = tested(stored, idea, test, today).state
+        return None if state == "waiting" else state
+
+    return [state_of(test) for test in idea.tests]
 
 
 # --- Its end
@@ -202,6 +231,7 @@ def end_of(stored: Stored, idea: Idea, today: date, now: datetime) -> IdeaEnd | 
             label=by.label,
             source=by.source,
             url=by.url,
+            times=by.times,
         )
     followed = stored.followed(idea)
     if idea.ends_on is None or not isinstance(followed, Followed):
@@ -219,6 +249,7 @@ def end_of(stored: Stored, idea: Idea, today: date, now: datetime) -> IdeaEnd | 
         currency=price.currency,
         label=price.label,
         source=price.source,
+        times=price.times,
     )
 
 
@@ -312,19 +343,20 @@ def look_at(stored: Stored, idea: Idea, now: datetime) -> bool:
         end = end_of(stored, idea, now.date(), now)
         if end is None:
             return False
-        is_new = put_end(session, end)
+        is_new = put_end(stored, idea, end, now.date())
         end = session.get_one(IdeaEnd, idea.id)
     if session.get(IdeaResult, idea.id) is None:
         keep_result(stored, idea, end, now)
     return is_new
 
 
-def put_end(session: Session, end: IdeaEnd) -> bool:
+def put_end(stored: Stored, idea: Idea, end: IdeaEnd, today: date) -> bool:
     """False: the owner or the daily run was faster."""
+    end.tests = [*states_of(stored, idea, end, today)]
     names = [column.key for column in IdeaEnd.__table__.columns]
     row = insert(IdeaEnd).values({name: getattr(end, name) for name in names})
     put = row.on_conflict_do_nothing().returning(IdeaEnd.idea_id)
-    return session.scalar(put) is not None
+    return stored.session.scalar(put) is not None
 
 
 @dataclass

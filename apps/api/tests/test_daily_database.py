@@ -1044,7 +1044,9 @@ def test_a_company_off_the_list_is_read_as_long_as_it_has_an_open_idea(
     ]
     assert said(run, "AAPL", "prices") == ("done", "updated")
     with Session(world.engine) as session, session.begin():
-        session.add(IdeaEnd(idea_id=idea, how="you_saw", day=START.date(), found_at=START))
+        session.add(
+            IdeaEnd(idea_id=idea, how="you_saw", day=START.date(), found_at=START, tests=[])
+        )
         session.flush()
         kept = {"index_from": 1, "index_to": 1, "index_name": "S&P 500", "made_at": START}
         days = {"day": START.date(), "index_from_day": START.date(), "index_to_day": START.date()}

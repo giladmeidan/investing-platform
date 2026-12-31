@@ -25,6 +25,7 @@ from floor.core.settings import Settings, get_settings
 from floor.prepare import migrate
 from floor.record.look import Looks, look_at_all
 from floor.record.routes import get_now
+from floor.sources.company_reports import Figure
 from floor.sources.prices import Currency
 from tests.test_figures_database import Fake as Sec
 from tests.test_figures_database import figure
@@ -112,6 +113,13 @@ class World:
             session.flush()
             return idea.id
 
+    def read(self, *figures: Figure) -> None:
+        sec = Sec()
+        sec.answer = read_of(*figures)
+        with Session(self.engine) as session:
+            company = session.scalars(select(Company).where(Company.ticker == "AAPL")).one()
+            assert reading.refresh(session, company, sec) is None
+
     def look(self) -> Looks:
         return look_at_all(self.engine, self.settings, lambda: self.now)
 
@@ -128,7 +136,7 @@ def below(value: str, by: date = date(2026, 8, 31)) -> dict[str, Any]:
     }
 
 
-def sales_below(value: int, by: date = date(2026, 8, 31)) -> dict[str, Any]:
+def sales_below(value: float, by: date = date(2026, 8, 31)) -> dict[str, Any]:
     return below(str(value), by) | {
         **{"measure": "sales", "span": "year", "from_label": "2025"},
         "from_value": Decimal(150),
@@ -221,6 +229,19 @@ def test_a_split_changes_neither_the_logged_price_nor_the_result(
     assert world.look().ended == 1
     [end] = world.rows("idea_ends")
     assert (end["how"], end["day"], end["value"]) == ("wrong_if", june(30), Decimal(79))
+    assert of(client, idea)["row"]["end"]["decided"] == (
+        "closing price USD 79.00 on 30 June 2026, Fake"
+        " (counted in the shares of 10 June 2026: one of them became 10)"
+    )
+
+
+def test_a_price_shows_the_digits_that_decided(client: TestClient, world: World) -> None:
+    idea = world.log("BEZQ.TA", price="5", tests=[below("4.48") | {"currency": "ILS"}])
+    world.prices("BEZQ.TA", (LOGGED, "5"), (june(29), "4.48"), (june(30), "4.479"))
+    world.look()
+    assert of(client, idea)["row"]["end"]["decided"].startswith(
+        "closing price ILS 4.479 on 30 June"
+    )
 
 
 # --- 3. The right day
@@ -284,6 +305,99 @@ def test_a_report_that_came_too_late_says_nothing(client: TestClient, world: Wor
         assert reading.refresh(session, company, sec) is None
     assert world.look() == Looks()
     assert of(client, idea)["tests"] == ["unknown"]
+
+
+def later_reports(*more: Figure) -> list[Figure]:
+    """2025 was known when the idea was logged. The report on 2026 came in February 2027."""
+    return [figure(2025, 150), *more]
+
+
+def restated(year: int, value: int, **more: Any) -> Figure:
+    """What the report on the next year said about this one."""
+    return figure(year, value, filed=year + 2, **more)
+
+
+def replaced(year: int, value: int, **more: Any) -> Figure:
+    return figure(year, value, current=False, stated_until=date(year + 1, 2, 20), **more)
+
+
+FAR = date(2029, 6, 11)
+AFTER = datetime(2028, 3, 1, 9, tzinfo=UTC)
+
+
+def test_a_restated_year_counts_as_its_own_report_said(client: TestClient, world: World) -> None:
+    """A part was sold, and the report on 2027 says less about 2026 than its own did."""
+    fine = world.log(tests=[sales_below(120, by=FAR)], ends_on=FAR)
+    world.prices("AAPL", (LOGGED, "100"), (date(2028, 2, 29), "95"))
+    world.now = AFTER
+    world.read(*later_reports(replaced(2026, 160), restated(2026, 110), figure(2027, 125)))
+    assert world.look() == Looks()
+    assert of(client, fine)["tests"] == ["waiting"]
+    # The year after that is judged by its own report, too.
+    low = world.log(tests=[sales_below(130, by=FAR)], ends_on=FAR)
+    assert world.look() == Looks(ended=1)
+    end = of(client, low)["row"]["end"]
+    assert (end["day"], end["decided"][:17]) == ("2028-02-20", "sales USD 125 in ")
+
+
+def test_a_year_that_was_too_low_stays_so_when_it_is_restated(
+    client: TestClient, world: World
+) -> None:
+    idea = world.log(tests=[sales_below(120, by=FAR), below("50", by=FAR)], ends_on=FAR)
+    world.prices("AAPL", (LOGGED, "100"), (date(2028, 2, 29), "95"))
+    world.now = AFTER
+    figures = later_reports(replaced(2026, 110), restated(2026, 160), figure(2027, 170))
+    world.read(*figures)
+    assert world.look() == Looks(ended=1)
+    shown = of(client, idea)
+    end = shown["row"]["end"]
+    assert (end["day"], end["decided"]) == (
+        "2027-02-20",
+        "sales USD 110 in 2026, by its report on form 10-K",
+    )
+    # What stands beside its tests is kept with the end, whatever is read later.
+    assert shown["tests"] == ["met", None]
+    world.read(*later_reports(figure(2026, 999), figure(2027, 999)))
+    assert of(client, idea)["tests"] == ["met", None]
+
+
+@pytest.mark.parametrize("measure", ["sales_growth", "operating_margin"])
+def test_growth_and_margin_take_both_figures_from_one_report(
+    client: TestClient, world: World, measure: str
+) -> None:
+    """In the report on 2026: growth 165 against a restated 150, and a margin of 33 in 165, so 10%
+    and 20%. The report on 2027 restates 2026 to 100 with 5, far below both tests."""
+    value = Decimal("0.09" if measure == "sales_growth" else "0.19")
+    test = sales_below(0, by=FAR) | {"measure": measure, "currency": None, "value": value}
+    above, under = (
+        world.log(tests=[test | {"value": value + more}], ends_on=FAR)
+        for more in (Decimal(0), Decimal("0.02"))
+    )
+    world.prices("AAPL", (LOGGED, "100"), (date(2028, 2, 29), "95"))
+    world.now = AFTER
+    world.read(
+        *(replaced(2025, 200), figure(2025, 150, filed=2027)),
+        *(replaced(2026, 165), restated(2026, 100), figure(2027, 200)),
+        replaced(2026, 33, measure="operating_profit"),
+        restated(2026, 5, measure="operating_profit"),
+        figure(2027, 60, measure="operating_profit"),
+    )
+    assert world.look() == Looks(ended=1)
+    assert of(client, above)["row"]["end"] is None
+    end = of(client, under)["row"]["end"]
+    shown = "10.0% in 2026" if measure == "sales_growth" else "20.0% in 2026"
+    assert end["day"] == "2027-02-20" and shown in end["decided"]
+
+
+def test_a_year_that_only_a_later_report_gives_says_nothing(
+    client: TestClient, world: World
+) -> None:
+    idea = world.log(tests=[sales_below(120, by=FAR)], ends_on=FAR)
+    world.prices("AAPL", (LOGGED, "100"), (date(2028, 2, 29), "95"))
+    world.now = AFTER
+    world.read(*later_reports(restated(2026, 110)))
+    assert world.look() == Looks()
+    assert of(client, idea)["tests"] == ["waiting"]
 
 
 # --- 4. Missing and old prices
