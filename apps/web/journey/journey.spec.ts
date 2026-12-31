@@ -579,6 +579,7 @@ test("without the database the screens say so, and recover by themselves", async
   compose("stop --timeout 5 db");
   try {
     await expect(banner).toBeVisible({ timeout: 15_000 });
+    await page.reload();
     await expect(page.getByText("The daily note cannot be read")).toBeVisible();
     await page.getByRole("link", { name: "Companies" }).click();
     await expect(page.getByText("The company list cannot be read")).toBeVisible();
