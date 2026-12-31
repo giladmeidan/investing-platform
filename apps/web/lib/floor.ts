@@ -27,11 +27,14 @@ export const WHAT: Record<Step["what"], string> = {
   announcements: "Announcements",
   prices: "Prices",
   news: "News",
+  record: "Ideas",
   file: "Company file",
+  scout: "The floor's search for ideas",
+  idea: "Look for an idea",
 };
 
-/** The steps of one company together, in the order of the run. The dollar rate and
- * the indexes have no company. */
+/** The steps of one company together, in the order of the run. The dollar rate, the
+ * indexes and the ideas have no company. */
 export function byCompany(steps: Step[]): { ticker: string | null; steps: Step[] }[] {
   const rows = new Map<string | null, Step[]>();
   for (const step of steps)
@@ -42,10 +45,12 @@ export function byCompany(steps: Step[]): { ticker: string | null; steps: Step[]
 /** What a run brought: "New reports: KO. Files written: KO. 1 step failed." */
 export function broughtBy(run: Run): string {
   const { new_reports: reports, announced, written, failed, put_off: putOff } = run;
+  const looked = run.looked_for;
   const parts = [
     ...(reports.length > 0 ? [`New reports: ${reports.join(", ")}.`] : []),
     ...(announced.length > 0 ? [`New announcements: ${announced.join(", ")}.`] : []),
     ...(written.length > 0 ? [`Files written: ${written.join(", ")}.`] : []),
+    ...(looked.length > 0 ? [`An idea looked for: ${looked.join(", ")}.`] : []),
     ...(failed > 0 ? [failed === 1 ? "1 step failed." : `${failed} steps failed.`] : []),
     ...(putOff > 0 ? [putOff === 1 ? "1 file waits." : `${putOff} files wait.`] : []),
   ];

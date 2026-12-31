@@ -46,7 +46,7 @@ const shown = (activity: Partial<Data>) =>
         runs_in_all: 0,
         ...activity,
       }}
-      files={[{ run_id: "r2", ticker: "KO" }]}
+      files={[{ run_id: "r2", ticker: "KO", kind: "file" }]}
     />,
   ).replace(/<[^>]+>/g, "");
 

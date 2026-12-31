@@ -11,7 +11,7 @@ import logging
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
-from datetime import UTC, datetime
+from datetime import UTC, date, datetime
 from threading import Event, Thread
 from typing import Literal
 
@@ -21,10 +21,14 @@ from sqlalchemy.exc import InterfaceError, OperationalError
 from sqlalchemy.orm import Session
 
 from floor.agents import runs
+from floor.agents.ideas import runs as idea_runs
+from floor.agents.ideas.models import Idea, IdeaRun
 from floor.agents.material import texts_of
 from floor.agents.models import FileRun
 from floor.agents.routes import get_asker
 from floor.agents.saved import connect
+from floor.agents.scout import work as scout
+from floor.agents.scout.news import PRICE
 from floor.companies import announcement_reading, news_reading, price_reading, reading, text_reading
 from floor.companies.models import Company
 from floor.companies.routes import get_announcements, get_company_reports, get_news, get_prices
@@ -33,8 +37,11 @@ from floor.core.database import get_engine
 from floor.core.settings import Settings, get_settings
 from floor.daily.models import FloorRun, FloorStep
 from floor.daily.plan import (
+    FOR_IDEAS,
     OF_THE_SEC,
+    add_ideas,
     failed_lately,
+    failed_scouts,
     is_automatic,
     is_due,
     last_due,
@@ -44,6 +51,9 @@ from floor.daily.plan import (
     was_asked_for,
 )
 from floor.llm.ask import Asker, off_because
+from floor.llm.problems import AiError
+from floor.record import look as record
+from floor.record.page import reasons_now
 from floor.sources.announcements import Announcements
 from floor.sources.company_reports import CompanyReports
 from floor.sources.news import News
@@ -61,6 +71,7 @@ NOT_NOW = (
     *("too_many", "unreachable"),
 )
 
+Stage = Literal["read", "record", "file", "scout", "idea"]  # in this order
 End = Literal["done", "failed", "put_off", "dropped"]
 Ended = tuple[End, str | None]
 DROPPED: Ended = ("dropped", None)
@@ -119,8 +130,14 @@ class Floor:
 
     def go_through(self, run_id: int) -> None:
         self.read_all(run_id)
-        while (step := self.next_step(run_id, files=True)) is not None:
+        while (step := self.next_step(run_id, "record")) is not None:
+            self.do(run_id, step, self.record)
+        while (step := self.next_step(run_id, "file")) is not None:
             self.do(run_id, step, self.file)
+        while (step := self.next_step(run_id, "scout")) is not None:
+            self.do(run_id, step, self.scout)
+        while (step := self.next_step(run_id, "idea")) is not None:
+            self.do(run_id, step, self.idea)
         with Session(self.engine) as session, session.begin():
             run = session.get_one(FloorRun, run_id)
             run.ended_at = run.ended_at or self.now()
@@ -130,14 +147,14 @@ class Floor:
         be connected yet."""
         for last in [False] * (self.settings.daily_rounds - 1) + [True]:
             after, left = 0, False
-            while (step := self.next_step(run_id, files=False, after=after)) is not None:
+            while (step := self.next_step(run_id, "read", after)) is not None:
                 after = step
                 left = not self.do(run_id, step, self.read, last=last) or left
             if not left:
                 return
             self.wait(self.settings.daily_pause_seconds)
 
-    def next_step(self, run_id: int, files: bool, after: int = 0) -> int | None:
+    def next_step(self, run_id: int, stage: Stage, after: int = 0) -> int | None:
         """None: nothing is left, or the owner turned the automatic runs off."""
         with Session(self.engine) as session, session.begin():
             run = session.get_one(FloorRun, run_id)
@@ -147,7 +164,7 @@ class Floor:
             wanted = [
                 step.position
                 for step in run.steps
-                if step.state == "open" and (step.what == "file") == files and step.position > after
+                if step.state == "open" and stage_of(step) == stage and step.position > after
             ]
             return wanted[0] if wanted else None
 
@@ -157,11 +174,11 @@ class Floor:
         """False: nobody answered, and the step stays open for another round."""
         with Session(self.engine) as session, session.begin():
             step = session.get_one(FloorStep, (run_id, position))
-            if step.company is not None and step.company.hidden_at is not None:
+            if step.company is not None and not self.is_read(session, step, step.company):
                 step.state, step.ended_at = "dropped", self.now()  # no longer on the list
                 return True
-            # What a file cost is counted from its first start, also when the app stopped since.
-            if step.what != "file" or step.started_at is None:
+            # What these cost is counted from the first start, also when the app stopped since.
+            if step.what not in ("file", "scout", "idea") or step.started_at is None:
                 step.started_at = self.now()
         try:
             state, note = how(run_id, position)
@@ -178,6 +195,13 @@ class Floor:
             fields = {"run": run_id, "step": position, "what": step.what, "note": note}
         log.info("a step ended", extra={"fields": fields})
         return True
+
+    @staticmethod
+    def is_read(session: Session, step: FloorStep, company: Company) -> bool:
+        """Off the list only what an open idea needs is read."""
+        return company.hidden_at is None or (
+            step.what in FOR_IDEAS and company in record.still_followed(session)
+        )
 
     # --- Reading, which is free
 
@@ -246,6 +270,14 @@ class Floor:
             what = "" if outcome.of_list else "page_"
             return "failed", f"{'new_' if is_new and what else ''}{what}{outcome.problem}"
         return "done", "new_announcement" if is_new else "nothing_new"
+
+    # --- The record of the ideas, which is free: has one of them ended?
+
+    def record(self, run_id: int, position: int) -> Ended:
+        looked = record.look_at_all(self.engine, self.settings, self.now)
+        if looked.failed:
+            return "failed", "fault"
+        return "done", "ideas_ended" if looked.ended else "ideas_checked"
 
     # --- Writing a file, which costs money
 
@@ -318,6 +350,133 @@ class Floor:
         if already := earlier(session, run_id, ("file",), NOT_NOW):
             return "put_off", already
         return None
+
+    # --- The floor's own ideas, which cost money
+
+    def scout(self, run_id: int, position: int) -> Ended:
+        """Is something worth working out? Then the run gets a step for each choice."""
+        with Session(self.engine) as session:
+            week = scout.week_of(day_of(session.get_one(FloorRun, run_id), self.now()))
+        if self.now() >= scout.end_of(week, self.settings):  # this computer slept in between
+            return "done", "scout_week_over"
+        ended = self.choose(run_id, position, week)
+        with Session(self.engine) as session, session.begin():
+            add_ideas(session, session.get_one(FloorRun, run_id), self.settings, week)
+        return ended
+
+    def choose(self, run_id: int, position: int, week: date) -> Ended:
+        with Session(self.engine) as session:
+            if failed_scouts(session, week) >= self.settings.scout_tries:
+                return "done", "scout_gave_up"
+            if already := earlier(session, run_id, ("file",), NOT_NOW):
+                return "put_off", already
+            open_ideas = record.open_ideas(session)
+            reasons = {str(name): count for name, count in reasons_now(session).items()}
+            unread = not_read_in(session, run_id)
+
+        def begins(ai_run_id: str) -> None:
+            with Session(self.engine) as session, session.begin():
+                session.get_one(FloorStep, (run_id, position)).ai_run_id = ai_run_id
+
+        try:
+            said = scout.look(
+                *(self.engine, self.settings, self.asker, self.now(), week),
+                *(open_ideas, reasons, unread, begins),
+            )
+        except AiError as error:
+            return "put_off" if error.problem in NOT_NOW else "failed", error.problem
+        return ("put_off", said) if said == "floor_limit" else ("done", f"scout_{said}")
+
+    def idea(self, run_id: int, position: int) -> Ended:
+        waited = 0.0
+        while True:
+            with Session(self.engine) as session:
+                if ended := self.without_an_idea(session, run_id, position):
+                    return ended
+                company_id = session.get_one(FloorStep, (run_id, position)).company_id
+            ask = self.asker()
+            if ask is None or company_id is None:  # both were looked at above
+                return "put_off", "no_key"
+
+            def go(work: Callable[[], None], number: int = company_id) -> None:
+                with Session(self.engine) as session, session.begin():
+                    begun = idea_runs.last_run(session, number)
+                    session.get_one(FloorStep, (run_id, position)).ai_run_id = (
+                        begun.id if begun else None
+                    )
+                work()
+
+            today = self.now().date()
+            busy = idea_runs.start(self.engine, self.settings, ask, company_id, today, go)
+            if busy is None:
+                with Session(self.engine) as session:
+                    step = session.get_one(FloorStep, (run_id, position))
+                    return of_idea(session, session.get_one(IdeaRun, step.ai_run_id))
+            # The owner pressed a button. What comes of it may even leave nothing to do.
+            if waited >= self.settings.daily_wait_minutes * 60:
+                return "put_off", "busy"
+            waited += self.settings.daily_check_seconds
+            self.wait(self.settings.daily_check_seconds)
+
+    def without_an_idea(self, session: Session, run_id: int, position: int) -> Ended | None:
+        """How the step ends when no model is to be asked. None: the idea is to be worked out."""
+        step = session.get_one(FloorStep, (run_id, position))
+        run, company, now = session.get_one(FloorRun, run_id), step.company, self.now()
+        begun = session.get(IdeaRun, step.ai_run_id) if step.ai_run_id else None
+        if begun and begun.ended_at:  # the app stopped before the end was noted here
+            return of_idea(session, begun)
+        if company is None or not is_automatic(session, self.settings):
+            return DROPPED
+        week = scout.week_of(day_of(run, now))
+        if now >= scout.end_of(week, self.settings):
+            return "done", "week_over"
+        chosen = [
+            look.made_at
+            for look, one in scout.picks_of(session, week)
+            if one.company_id == company.id
+        ]
+        last = idea_runs.last_idea(session, company.id)
+        if not chosen or (last and last.made_at > max(chosen)):
+            return "done", "looked_meanwhile"  # the owner's button was faster
+        if problem := off_because(self.settings):
+            return "put_off", problem
+        if already := earlier(session, run_id, ("file", "scout", "idea"), NOT_NOW):
+            return "put_off", already
+        if not scout.has_room(session, self.settings, now):
+            return "put_off", "floor_limit"
+        if idea_runs.why_not(session, company, self.settings, now.date()):
+            return "put_off", "not_ready"
+        return None
+
+
+def stage_of(step: FloorStep) -> Stage:
+    own: dict[str, Stage] = {"record": "record", "file": "file", "scout": "scout", "idea": "idea"}
+    return own.get(step.what, "read")
+
+
+def of_idea(session: Session, run: IdeaRun) -> Ended:
+    if run.state == "done":
+        idea = session.scalars(select(Idea).where(Idea.run_id == run.id)).one()
+        return "done", f"idea_{idea.outcome}"
+    problem = run.problem or "fault"
+    if problem in idea_runs.FINAL:  # it was worked out to its end, and a new try costs the same
+        return "done", "no_card"
+    return "put_off" if problem in NOT_NOW else "failed", problem
+
+
+def day_of(run: FloorRun, now: datetime) -> date:
+    """The day that a run is for. One that was missed is made up on another."""
+    return (run.due_at or now).astimezone(UTC).date()
+
+
+def not_read_in(session: Session, run_id: int) -> dict[int, list[str]]:
+    """What this run could not read, for each company."""
+    names = {"reports": "reports", "announcements": "announcements", "prices": PRICE}
+    found: dict[int, list[str]] = {}
+    for step in session.get_one(FloorRun, run_id).steps:
+        if step.company_id and step.what in names and step.state in ("failed", "put_off"):
+            found.setdefault(step.company_id, []).append(names[step.what])
+    return found
 
 
 def of_reading(problem: str | None) -> Ended:

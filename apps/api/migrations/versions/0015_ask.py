@@ -4,7 +4,7 @@ import sqlalchemy as sa
 from alembic import op
 
 revision = "0015"
-down_revision = "0013"  # 0014 belongs to T014, which is not merged yet
+down_revision = "0013"
 
 
 def moment(name: str, null: bool = False) -> sa.Column[object]:

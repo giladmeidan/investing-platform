@@ -1,6 +1,7 @@
 import { Activity } from "../../components/activity";
 import { Floor } from "../../components/floor";
 import { Retry } from "../../components/retry";
+import { Scout } from "../../components/scout";
 import { Reading, Screen } from "../../components/screen";
 import { read } from "../../lib/api";
 import { statusEveryMs } from "../../lib/settings";
@@ -11,9 +12,13 @@ type Props = { searchParams: Promise<Record<string, string | string[] | undefine
 
 export default async function Page({ searchParams }: Props) {
   const { pressed } = await searchParams;
-  const [floor, activity] = await Promise.all([read("/floor"), read("/activity")]);
-  if (!floor.ok || !activity.ok) {
-    const failed = floor.ok ? activity : floor;
+  const [floor, scout, activity] = await Promise.all([
+    read("/floor"),
+    read("/scout"),
+    read("/activity"),
+  ]);
+  if (!floor.ok || !scout.ok || !activity.ok) {
+    const failed = [floor, scout, activity].find((one) => !one.ok) ?? floor;
     return (
       <Screen title="Floor activity">
         <Reading>
@@ -34,6 +39,7 @@ export default async function Page({ searchParams }: Props) {
         floor={floor.data}
         pressed={pressed === "failed" || pressed === "changed" ? pressed : undefined}
       />
+      <Scout scout={scout.data} automatic={floor.data.automatic} />
       <Activity activity={activity.data} files={floor.data.files} />
     </Screen>
   );

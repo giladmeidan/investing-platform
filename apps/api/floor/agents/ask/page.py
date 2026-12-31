@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import date, datetime
+from datetime import datetime
 from decimal import Decimal
 from typing import Literal
 
@@ -13,7 +13,7 @@ from sqlalchemy.orm import Session
 from floor.agents.ask.models import AskQuestion, AskSentence, Doing
 from floor.agents.ask.shapes import Side
 from floor.agents.ask.work import Outcome, is_running
-from floor.agents.file_page import FigureSource, PassageSource, figure_source
+from floor.agents.file_page import AnnouncementSource, FigureSource, PassageSource, figure_source
 from floor.agents.material import LETTERS
 from floor.agents.runs import WORDS
 from floor.agents.shapes import Finding
@@ -23,21 +23,7 @@ from floor.core.settings import Settings
 from floor.llm.ask import off_because
 from floor.llm.ledger import cost_of_run
 from floor.llm.problems import SAID
-from floor.sources.company_reports import PassageKind
 from floor.sources.report_parts import family_of
-
-
-class AnnouncementSource(BaseModel):
-    kind: Literal["announcement"] = "announcement"
-    name: str  # its number at the SEC and the passage: unique in an answer
-    ticker: str
-    number: str  # opens it in the app
-    form: str
-    filed_on: date
-    passage: int
-    passage_kind: PassageKind
-    text: str
-    url: str  # opens the original at or just before the passage
 
 
 class AnswerSentence(BaseModel):

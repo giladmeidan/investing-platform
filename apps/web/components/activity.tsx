@@ -11,6 +11,11 @@ type FileOf = components["schemas"]["CallsOf"];
 
 const PURPOSE: Record<Budget["purpose"], string> = { run: "Running", test: "Testing" };
 
+const WORK: Record<FileOf["kind"], string> = {
+  file: "Company file of",
+  idea: "Look for an idea on",
+};
+
 const STATE: Record<Call["state"], string> = {
   open: "Waiting for the answer",
   answered: "Answered",
@@ -99,7 +104,7 @@ function Full({ budget, next }: { budget: Budget; next: string }) {
 
 function Calls({ activity, files }: { activity: Data; files: FileOf[] }) {
   const { runs, runs_in_all: all } = activity;
-  const tickers = new Map(files.map((file) => [file.run_id, file.ticker]));
+  const about = new Map(files.map((file) => [file.run_id, file]));
   return (
     <section aria-label="AI calls">
       <h2 className={TITLE}>
@@ -114,20 +119,22 @@ function Calls({ activity, files }: { activity: Data; files: FileOf[] }) {
         <p className="px-4 pb-5 text-sm text-dim sm:px-6">No call was made yet.</p>
       ) : (
         runs.map((run) => (
-          <CallsOfRun key={run.run_id} run={run} ticker={tickers.get(run.run_id)} />
+          <CallsOfRun key={run.run_id} run={run} about={about.get(run.run_id)} />
         ))
       )}
     </section>
   );
 }
 
-function CallsOfRun({ run, ticker }: { run: RunCalls; ticker: string | undefined }) {
+function CallsOfRun({ run, about }: { run: RunCalls; about: FileOf | undefined }) {
   const agents = [...new Set(run.calls.map((call) => call.agent))].join(", ");
   const bad = run.calls.filter((call) => call.why).length;
   return (
     <details className="border-t border-line text-sm">
       <summary className="cursor-pointer px-4 py-2 hover:bg-raised sm:px-6">
-        {ticker ? `Company file of ${ticker}` : `${PURPOSE[run.purpose]}: ${agents}`}
+        {about
+          ? `${WORK[about.kind]} ${about.ticker}`
+          : `${PURPOSE[run.purpose]}: ${agents}`}
         <span className="ml-3 text-xs text-dim">
           <Time at={run.first_at} />,{" "}
           {run.calls.length === 1 ? "1 call" : `${run.calls.length} calls`},{" "}
@@ -136,13 +143,15 @@ function CallsOfRun({ run, ticker }: { run: RunCalls; ticker: string | undefined
           {bad > 0 && <span className="text-bad">, {bad} without a usable answer</span>}
         </span>
       </summary>
-      {ticker && (
+      {about && (
         <p className="px-4 pb-2 text-xs sm:px-6">
           <Link
-            href={`/companies/${encodeURIComponent(ticker)}/file`}
+            href={`/companies/${encodeURIComponent(about.ticker)}${about.kind === "file" ? "/file" : "#idea"}`}
             className="underline decoration-faint underline-offset-4 hover:decoration-accent"
           >
-            Open the file of {ticker}
+            {about.kind === "file"
+              ? `Open the file of ${about.ticker}`
+              : `Open ${about.ticker}, with what came of it`}
           </Link>
         </p>
       )}

@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, time, timedelta
 from decimal import Decimal
 from typing import Literal
 
@@ -13,12 +13,15 @@ from sqlalchemy.orm import Session
 
 from floor.agents.material import texts_of
 from floor.agents.models import CompanyFile, FileText
+from floor.agents.scout.work import picks_of
 from floor.companies import store
 from floor.companies.models import Company, ReportPart, ReportText
 from floor.core.settings import Settings
 from floor.daily.models import FloorRun, FloorStep, FloorSwitch
+from floor.record.look import still_followed
 
 DAY = timedelta(days=1)
+FOR_IDEAS = ("reports", "prices")  # all that is read of a company that is off the list
 OF_THE_SEC = ("reports", "announcements")  # steps that ask it
 
 
@@ -65,7 +68,16 @@ def make_daily(session: Session, settings: Settings, now: datetime) -> FloorRun:
         for what in ("reports", "announcements", "prices", "news"):
             if what not in OF_THE_SEC or company in with_reports:
                 steps.append(FloorStep(what=what, company_id=company.id))
+    for company in still_followed(session):
+        for what in FOR_IDEAS:
+            if what != "reports" or company.reports != "none":
+                steps.append(FloorStep(what=what, company_id=company.id))
+    # The ideas are looked at after all that is read, and before the files, which can take long.
+    steps.append(FloorStep(what="record"))
     steps += [FloorStep(what="file", company_id=one.id) for one in with_reports]
+    # Last, because a new report needs its file first. It adds a step for each idea to work out.
+    if settings.scout_ideas:
+        steps.append(FloorStep(what="scout"))
     # Less than a day lies between them after a change of the hour.
     missed = 0 if last is None else max((due - last) // DAY - 1, 0)
     return add(session, FloorRun(kind="daily", due_at=due, missed=missed, made_at=now), steps)
@@ -161,6 +173,48 @@ def failed_lately(
         FloorStep.ended_at <= now,  # not one from a clock that was ahead
     )
     return session.scalars(found).first() is not None
+
+
+def add_ideas(session: Session, run: FloorRun, settings: Settings, week: date) -> None:
+    """A step for each choice of this week that was not worked out yet. Also one of an earlier day
+    whose run stopped or was put off. One of an earlier week is given up."""
+    there = {step.company_id for step in run.steps if step.what == "idea"}
+    position = max(step.position for step in run.steps)
+    for look, one in picks_of(session, week):
+        ended = select(FloorStep.state).where(
+            FloorStep.what == "idea",
+            FloorStep.company_id == one.company_id,
+            FloorStep.ended_at >= look.made_at,
+        )
+        states = list(session.scalars(ended))
+        if (
+            one.company_id in there
+            or "done" in states
+            or states.count("failed") >= settings.scout_tries
+        ):
+            continue
+        position += 1
+        run.steps.append(
+            FloorStep(what="idea", company_id=one.company_id, position=position, state="open")
+        )
+    session.flush()
+
+
+def failed_scouts(session: Session, week: date) -> int:
+    """How often the scout's question failed in this week."""
+    begin = datetime.combine(week, time(), UTC)
+    count = (
+        select(func.count())
+        .select_from(FloorStep)
+        .join(FloorRun, FloorRun.id == FloorStep.run_id)
+        .where(
+            FloorStep.what == "scout",
+            FloorStep.state == "failed",
+            FloorRun.due_at >= begin,
+            FloorRun.due_at < begin + 7 * DAY,
+        )
+    )
+    return session.scalar(count) or 0
 
 
 def was_asked_for(session: Session, company_id: int) -> bool:

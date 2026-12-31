@@ -211,6 +211,99 @@ for (const width of [1280, 390]) {
 }
 
 for (const width of [1280, 390]) {
+  // Its company file is there since the test above.
+  test(`look for an idea and read both sides, ${width} wide`, async ({ page }) => {
+    test.setTimeout(90_000);
+    await page.setViewportSize({ width, height: 800 });
+    const fits = async () => {
+      const wider = await page.evaluate(
+        () => document.documentElement.scrollWidth > document.documentElement.clientWidth,
+      );
+      expect(wider, "the page is wider than the window").toBe(false);
+    };
+    await page.goto("/companies/KO");
+    const main = page.getByRole("main");
+    const panel = main.getByRole("region", { name: "Ideas", exact: true });
+    await expect(panel.getByText(/^No new idea now\./)).toBeVisible();
+    await expect(panel.getByRole("button")).toHaveCount(0);
+
+    await page.goto("/companies/AAPL");
+    await panel.getByRole("button", { name: "Look for an idea" }).click();
+    // The invented model answers at once. The page shows the end by itself.
+    const idea = panel.getByRole("link", { name: "What it sells keeps its customers" });
+    await expect(idea).toHaveCount(width === 1280 ? 1 : 2, { timeout: 60_000 });
+    await expect(panel.getByText("Looking for an idea.")).toBeHidden();
+    await fits();
+    await idea.first().click();
+    await heading(page, "Apple: idea");
+
+    // The invented challenger had doubts at first, so the analyst revised it once.
+    await expect(main.getByText("Stands", { exact: true })).toBeVisible();
+    await expect(main.getByText(/revised the case once/)).toBeVisible();
+    const pro = main.getByRole("region", { name: "The case for" });
+    const contra = main.getByRole("region", { name: "The case against" });
+    for (const side of [pro, contra]) {
+      await side
+        .getByText(/^Sources?:/)
+        .first()
+        .click();
+      await expect(side.getByText(/passage \d+\./).first()).toBeVisible();
+    }
+    await expect(pro.getByText("Holds up.").first()).toBeVisible();
+    await expect(contra.getByText("The challenger:")).toHaveCount(0);
+    await expect(
+      main.getByText(/^The closing price is below USD [\d,.]+ by \d{1,2} \w+ \d{4} /),
+    ).toBeVisible();
+    // The invented analyst plants a sentence that only the fact checker can refuse.
+    await main.getByText(/taken out after the check$/).click();
+    await expect(main.getByText("Everybody likes the company.").first()).toBeVisible();
+    await expect(pro.getByText("Everybody likes the company.")).toHaveCount(0);
+    await fits();
+
+    // What the owner thinks of it, twice: the first answer is kept.
+    const said = main.getByRole("region", { name: "What you think of it" });
+    await said.getByRole("radio", { name: "Useful", exact: true }).check();
+    await said.getByRole("textbox").fill("An invented note");
+    await said.getByRole("button", { name: "Store" }).click();
+    await expect(said.getByText(/^Stored on /)).toBeVisible();
+    await said.getByRole("radio", { name: "Not useful" }).check();
+    await said.getByRole("combobox").selectOption("The case was weak");
+    await said.getByRole("button", { name: "Store" }).click();
+    await said.getByText("What you said before").click();
+    await expect(said.getByRole("listitem")).toHaveText(/: Useful\s*An invented note$/);
+    await expect(said.getByRole("radio", { name: "Not useful" })).toBeChecked();
+    const since = main.getByRole("region", { name: "Since it was logged" });
+    await expect(since.getByText("It is open.")).toBeVisible();
+    await expect(main.getByText(/Not so far\./).first()).toBeVisible();
+    await fits();
+
+    if (width === 1280) {
+      await main.getByText("End this idea yourself").click();
+      const ending = main.getByRole("region", { name: "End it yourself" });
+      await ending.getByRole("textbox").fill("An invented reason");
+      await ending.getByRole("button", { name: "End the idea" }).click();
+      await expect(since.getByText(/^You ended it on /)).toBeVisible();
+      await expect(since.getByText("An invented reason")).toBeVisible();
+      await expect(ending).toHaveCount(0);
+    }
+
+    await main.getByRole("link", { name: "All ideas" }).click();
+    await heading(page, "Ideas");
+    const list = (name: string) =>
+      main.getByRole("region", { name, exact: true }).getByRole("listitem");
+    await expect(list("Ended")).toHaveCount(1);
+    await expect(list("Open")).toHaveCount(width === 1280 ? 0 : 1);
+    await expect(main.getByText(/^Too early to judge: 1 ended/)).toBeVisible();
+    await fits();
+
+    await page.goto("/activity");
+    const calls = main.getByRole("region", { name: "AI calls" });
+    await calls.getByText("Look for an idea on AAPL").first().click();
+    await expect(calls.getByText(/challenger/).first()).toBeVisible();
+  });
+}
+
+for (const width of [1280, 390]) {
   test(`read what a company announced, and open the original, ${width} wide`, async ({
     page,
   }) => {
@@ -586,6 +679,15 @@ test("turn on the automatic runs, have the files written, and turn them off", as
   await expect(daily.getByRole("row", { name: /^KO/ })).toContainText(
     "Company file: none yet, and a first one is written only when you ask for it",
   );
+  // The floor's own search looked too. Without a file there is nothing to work out, and no call.
+  await expect(daily.getByRole("row", { name: /^All/ })).toContainText(
+    "The floor's search for ideas: something is new, but at no company that can be worked out",
+  );
+  const search = main.getByRole("region", { name: "Ideas the floor looks for" });
+  await expect(search.getByText("0 of 2 chosen this week.")).toBeVisible();
+  await expect(search.getByText("Coca-Cola")).toBeVisible();
+  await expect(search.getByText(/An idea is open already: AAPL\./)).toBeVisible();
+  await expect(search.getByText(/^It has no company file yet/).first()).toBeVisible();
   await fits();
 
   const files = main.getByRole("region", { name: "Files to write" });
@@ -625,11 +727,18 @@ test("without the database the screens say so, and recover by themselves", async
     .getByRole("alert")
     .filter({ hasText: "The database is not answering." });
 
-  await page.goto("/today");
+  // There is an idea since the test above. What was typed about it must not get lost.
+  await page.goto("/ideas");
+  await page.getByRole("region", { name: "Open" }).getByRole("link").first().click();
+  const said = page.getByRole("region", { name: "What you think of it" });
+  await said.getByRole("textbox").fill("Typed while the database was away");
   await expect(page.getByText("Database connected")).toBeVisible();
   compose("stop --timeout 5 db");
   try {
     await expect(banner).toBeVisible({ timeout: 15_000 });
+    await said.getByRole("button", { name: "Store" }).click();
+    await expect(said.getByRole("alert")).toContainText("It was not stored.");
+    await expect(said.getByRole("textbox")).toHaveValue(/^Typed while/);
     await page.getByRole("link", { name: "Companies" }).click();
     await expect(page.getByText("The company list cannot be read")).toBeVisible();
   } finally {

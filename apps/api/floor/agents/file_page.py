@@ -50,6 +50,19 @@ class PassageSource(BaseModel):
     url: str  # opens the original at or just before it
 
 
+class AnnouncementSource(BaseModel):
+    kind: Literal["announcement"] = "announcement"
+    name: str  # its number at the SEC and the passage: unique in an answer
+    ticker: str
+    number: str  # opens it in the app
+    form: str
+    filed_on: date
+    passage: int
+    passage_kind: PassageKind
+    text: str
+    url: str  # opens the original at or just before the passage
+
+
 class FigureSource(BaseModel):
     kind: Literal["figure"] = "figure"
     name: str  # such as "Sales, 2025"

@@ -116,6 +116,65 @@ class Settings(BaseSettings):
     # tokens. Over 100,000 tokens a question would cost five times as much.
     file_piece_characters: int = Field(default=120_000, ge=1000, le=250_000)
 
+    # Ideas (T014). A short one ends after so many days, a long one after so many.
+    idea_short_days: int = Field(default=92, gt=0)
+    idea_long_days: int = Field(default=1096, gt=0)
+    # A rejected one is not looked at again for so many days, unless something new was published.
+    idea_rest_days: int = Field(default=30, ge=0)
+    # A sentence for which the fact checker gives no answer that can be used does not stand. With
+    # more such sentences than this, in percent, nobody checked the card, and there is none.
+    idea_most_unanswered: int = Field(default=20, ge=0, le=100)
+    # So many of the newest announcements since the last report are read. One with more characters
+    # than this is made into facts first.
+    idea_announcements: int = Field(default=12, ge=0, le=21)
+    idea_news_characters: int = Field(default=6_000, gt=0)
+    # The analyst and the challenger read so many characters of passages, about 10,000 tokens.
+    idea_characters: int = Field(default=40_000, gt=0)
+    # A "wrong if" has so many days at least, and lies at most so many percent below the newest
+    # value, and at most so many widths of the company's own past below that past.
+    idea_test_least_days: int = Field(default=7, gt=0)
+    idea_test_least_fall: int = Field(default=2, gt=0)
+    idea_test_most_fall: int = Field(default=50, gt=0, le=100)
+    idea_test_reach: Decimal = Field(default=Decimal("0.5"), ge=0)
+    idea_price_past_days: int = Field(default=1826, gt=0)
+    # A report is there so many days after its period at the latest.
+    idea_report_days: int = Field(default=120, gt=0)
+
+    # The record of ideas (T015). The source's price of the logged day may differ by this part.
+    record_price_close: Decimal = Field(default=Decimal("0.005"), ge=0, lt=1)
+    # With fewer ended ideas than this it is too early to judge.
+    record_least_ended: int = Field(default=20, gt=0)
+    # So many days before an idea's time is up, the owner is asked for what only they can check.
+    record_remind_days: int = Field(default=14, ge=0)
+    # The owner's note, or the reason for ending an idea, may be so long.
+    record_note_characters: int = Field(default=1000, gt=0)
+
+    # The floor's own search for ideas (T016). So many a week at most, of a week that begins on
+    # Saturday. None: it does not search. More is the owner's decision (standing-answers.md).
+    scout_ideas: int = Field(default=2, ge=0, le=2)
+    # It stops when the month has cost so much, one more idea at its highest cost included. The
+    # rest of the month's limit stays for files, notes and the owner's own questions.
+    scout_month_usd: Decimal = Field(default=Decimal(5), ge=0)
+    # An idea that stopped for a reason that may pass is tried on so many days.
+    scout_tries: int = Field(default=2, gt=0)
+    # The first look goes back so many days. What was filed so many days before a look and read
+    # only after it is still new.
+    scout_first_days: int = Field(default=7, gt=0)
+    scout_late_days: int = Field(default=5, ge=0)
+    # A price moved beyond its usual size when this part of the moves over as many days in the
+    # year before were smaller. With fewer such moves to compare with, nothing is said.
+    scout_usual_part: Decimal = Field(default=Decimal("0.95"), gt=0, le=1)
+    scout_least_moves: int = Field(default=60, gt=0)
+    # When the last full year ended longer ago than this, the years of profit say so.
+    scout_old_profit_days: int = Field(default=120, gt=0)
+    # From this hour on, a day's close is known in New York and in Tel Aviv.
+    scout_close_hour_utc: int = Field(default=22, ge=0, le=23)
+    # Of each company so many new announcements, each with so many characters of its beginning.
+    scout_news: int = Field(default=5, gt=0)
+    scout_characters: int = Field(default=800, ge=0)
+    # The Floor activity screen shows so many of the last looks.
+    scout_looks_shown: int = Field(default=5, gt=0)
+
     # The most that one question to the floor may cost, below the limit of any run.
     ask_one_question_usd: Decimal = Field(default=Decimal("0.15"), ge=0)
     # A question of the owner has at most so many characters, and an answer so many sentences.

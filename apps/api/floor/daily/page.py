@@ -11,6 +11,8 @@ from pydantic import BaseModel
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from floor.agents.ideas import runs as idea_runs
+from floor.agents.ideas.models import IdeaRun
 from floor.agents.models import FileRun
 from floor.agents.runs import WORDS as OF_FILES
 from floor.companies.models import Company
@@ -24,7 +26,18 @@ from floor.llm.ledger import limits_of, spent_in_month
 from floor.llm.models import AiCall
 from floor.llm.problems import SAID
 
-What = Literal["dollar", "indexes", "reports", "announcements", "prices", "news", "file"]
+What = Literal[
+    "dollar",
+    "indexes",
+    "reports",
+    "announcements",
+    "prices",
+    "news",
+    "record",
+    "file",
+    "scout",
+    "idea",
+]
 StepState = Literal["open", "done", "failed", "put_off", "dropped"]
 
 GOOD = {
@@ -38,7 +51,26 @@ GOOD = {
     "no_file": "none yet, and a first one is written only when you ask for it",
     "no_text": "none, because no report's text could be read yet",
     "no_parts": "not written, because no main part was found in the new report",
+    "ideas_checked": "looked at, and none ended",
+    "ideas_ended": "looked at, and at least one ended; the Ideas screen says which",
     "failed_today": "it failed not long ago; the next daily run tries it again",
+    # The floor's own search for ideas.
+    "scout_chosen": "looked at every company with news, and chose",
+    "scout_none": "looked at every company with news, and found none worth working out",
+    "scout_quiet": "nothing new at any company, so no AI was asked",
+    "scout_unread": "nothing new at the companies that could be read, so no AI was asked",
+    "scout_nobody": "something is new, but at no company that can be worked out now",
+    "scout_nothing_large": "no results or other large announcement was read since the last look",
+    "scout_used_up": "this week's ideas are chosen already",
+    "scout_week_over": "not done, because its week was over; the next run looks again",
+    "week_over": "not worked out, because its week was over",
+    "scout_gave_up": "not tried again this week, because it failed before",
+    "idea_stands": "worked out, and it stands",
+    "idea_doubts": "worked out, with doubts",
+    "idea_rejected": "worked out, and the challenger rejected it",
+    "idea_none": "worked out, and there is no honest reason to buy now",
+    "no_card": "worked out, but no card came of it; the company's page says why",
+    "looked_meanwhile": "not worked out, because you had the floor look meanwhile",
     "gave_up": "not tried again for these reports; the button on the company's page still works",
 }
 FAULT = "something unexpected happened in the app; the logs of the API say what"
@@ -59,8 +91,19 @@ OF_YAHOO = {
 }
 
 
+OF_IDEAS = {
+    **idea_runs.WORDS,
+    "busy": "waited too long for another idea; the next run goes on with it",
+    "floor_limit": "waits, because the month has reached the limit of the floor's own search",
+    "not_ready": "waits; the company's page says what is missing",
+}
+
+
+WORKED_OUT = ("idea_stands", "idea_doubts", "idea_rejected", "idea_none", "no_card")
+
+
 class ShownStep(BaseModel):
-    ticker: str | None  # empty: the dollar rate or the indexes
+    ticker: str | None  # empty: the dollar rate, the indexes or the ideas
     what: What
     state: StepState
     said: str  # how it ended, in words; empty while it is open
@@ -83,6 +126,7 @@ class ShownRun(BaseModel):
     new_reports: list[str]  # the tickers of the companies
     announced: list[str]
     written: list[str]
+    looked_for: list[str]  # an idea was looked for by the floor itself
     failed: int  # steps
     put_off: int  # files
     steps: list[ShownStep]
@@ -110,6 +154,7 @@ class Waits(BaseModel):
 class CallsOf(BaseModel):
     run_id: str
     ticker: str
+    kind: Literal["file", "idea"]
 
 
 class FloorPage(BaseModel):
@@ -120,7 +165,7 @@ class FloorPage(BaseModel):
     offer: Offer
     waits: Waits | None
     runs: list[ShownRun]  # the last ones, newest first
-    files: list[CallsOf]  # which company's file the last AI calls were for
+    files: list[CallsOf]  # what the last AI calls were for
 
 
 def floor_page_of(session: Session, settings: Settings, now: datetime) -> FloorPage:
@@ -165,6 +210,11 @@ def run_of(session: Session, run: FloorRun, working: bool) -> ShownRun:
         new_reports=tickers_of(run, "reports", "new_"),
         announced=tickers_of(run, "announcements", "new_"),
         written=tickers_of(run, "file", "written"),
+        looked_for=[
+            step.company.ticker
+            for step in run.steps
+            if step.company and step.what == "idea" and (step.note or "") in WORKED_OUT
+        ],
         failed=sum(step.state == "failed" for step in steps),
         put_off=sum(step.state == "put_off" and step.what == "file" for step in steps),
         steps=steps,
@@ -201,6 +251,8 @@ def said_of(step: FloorStep) -> str:
     if step.what == "file":
         busy = "waited too long for another file; the next run writes it"
         return busy if step.note == "busy" else OF_FILES[step.note]
+    if step.what in ("scout", "idea"):
+        return OF_IDEAS[step.note]
     if step.what in ("reports", "announcements"):
         text = step.note.startswith("text_")
         new, page = step.note.startswith("new_"), "page_" in step.note
@@ -217,10 +269,11 @@ def said_of(step: FloorStep) -> str:
 def cost_of(session: Session, step: FloorStep) -> Decimal:
     """A file that goes on on another day has one run of the analyst and two steps here. Each
     call counts in the step that made it."""
-    if step.file_run_id is None or step.started_at is None:
+    run_id = step.file_run_id or step.ai_run_id
+    if run_id is None or step.started_at is None:
         return Decimal(0)
     calls = select(func.coalesce(func.sum(AiCall.cost), 0)).where(
-        AiCall.run_id == step.file_run_id, AiCall.asked_at >= step.started_at
+        AiCall.run_id == run_id, AiCall.asked_at >= step.started_at
     )
     if step.ended_at:
         calls = calls.where(AiCall.asked_at <= step.ended_at)
@@ -305,12 +358,19 @@ def next_month(moment: datetime) -> datetime:
 
 
 def files_of(session: Session, settings: Settings) -> list[CallsOf]:
-    rows = session.execute(
-        select(FileRun.id, Company.ticker)
-        .join(Company, Company.id == FileRun.company_id)
-        .join(AiCall, AiCall.run_id == FileRun.id)
-        .group_by(FileRun.id, Company.ticker)
-        .order_by(func.max(AiCall.asked_at).desc())
-        .limit(settings.ai_runs_shown)
+    found: list[CallsOf] = []
+    kinds: tuple[tuple[Literal["file", "idea"], type[FileRun] | type[IdeaRun]], ...] = (
+        ("file", FileRun),
+        ("idea", IdeaRun),
     )
-    return [CallsOf(run_id=run_id, ticker=ticker) for run_id, ticker in rows]
+    for kind, runs in kinds:
+        rows = session.execute(
+            select(runs.id, Company.ticker)
+            .join(Company, Company.id == runs.company_id)
+            .join(AiCall, AiCall.run_id == runs.id)
+            .group_by(runs.id, Company.ticker)
+            .order_by(func.max(AiCall.asked_at).desc())
+            .limit(settings.ai_runs_shown)
+        )
+        found += [CallsOf(run_id=run_id, ticker=ticker, kind=kind) for run_id, ticker in rows]
+    return found

@@ -26,6 +26,7 @@ const run: Run = {
   new_reports: [],
   announced: [],
   written: [],
+  looked_for: [],
   failed: 0,
   put_off: 0,
   steps: [step],
