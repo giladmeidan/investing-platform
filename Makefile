@@ -9,11 +9,12 @@ RECORDING := apps/api/tests/recordings/ai-check.json
 BASELINE := apps/api/evals/baseline.json
 ASK_BASELINE := apps/api/evals/ask_baseline.json
 IDEAS = apps/api/evals/ideas-$(PART).json
+SCOUT = apps/api/evals/scout-$(PART).json
 MISSED = apps/api/evals/ideas-$(PART).missed.json
 
 .DEFAULT_GOAL := help
 .PHONY: help setup start stop refresh ai-check ai-record eval eval-baseline verify format format-check lint types test tasks private secrets board
-.PHONY: api-types api-types-check test-database build journey eval-ask eval-ask-baseline eval-ideas eval-ideas-baseline eval-ideas-again
+.PHONY: api-types api-types-check test-database build journey eval-ask eval-ask-baseline eval-ideas eval-ideas-baseline eval-ideas-again eval-scout eval-scout-baseline
 
 help: ## Show this list
 	@grep -E '^[a-z-]+:.*## ' $(MAKEFILE_LIST) | sed -E 's/^([a-z-]+):.*## /  \1: /'
@@ -61,6 +62,13 @@ eval-ask: ## Try invented questions to the floor on the real models; costs up to
 eval-ask-baseline: ## The same, kept as the baseline that the tests replay
 	@docker compose exec -T api python -m floor.agents.ask.evals --record > $(ASK_BASELINE).new \
 		&& mv $(ASK_BASELINE).new $(ASK_BASELINE) || { rm -f $(ASK_BASELINE).new; exit 1; }
+
+eval-scout: ## Try invented weeks on the scout, one PART at a time: obvious, quiet
+	@docker compose exec -T api python -m floor.agents.scout.evals $(PART)
+
+eval-scout-baseline: ## The same, kept as the baseline of that PART, or beside it when a mark is missed
+	@docker compose exec -T api python -m floor.agents.scout.evals --record $(PART) > $(SCOUT).new \
+		&& mv $(SCOUT).new $(SCOUT) || { test -s $(SCOUT).new && mv $(SCOUT).new $(SCOUT:.json=.missed.json) || rm -f $(SCOUT).new; exit 1; }
 
 verify: ## Run every check, stop at the first failure
 	@bash scripts/verify.sh
