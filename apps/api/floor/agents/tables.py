@@ -19,6 +19,7 @@ from floor.agents.numbers import (
     Place,
     Said,
     numbers_in,
+    said_in,
     sign_problem,
     spans_in,
     years_alone,
@@ -52,6 +53,10 @@ SAME = {
 }
 
 
+# Words for what is measured, which many rows can share.
+MEASURES = {"sale", "earn", "loss", "cost", "gros", "margin", "operating", "percentage"}
+
+
 def name_words(text: str) -> set[str]:
     """What a title or a sentence names, each word in one form."""
     text = re.sub(r"\((loss|losses)\)", r"\1", text.lower())  # "income (loss)" can be either
@@ -82,6 +87,17 @@ class Table:
     def at(self, position: int) -> tuple[int, int]:
         start = self.text.rfind("\n", 0, position) + 1
         return self.text.count("\n", 0, position), self.text.count(" | ", start, position)
+
+    def in_percent(self, row: int, column: int) -> bool:
+        """Often only the first and the last value of a column have the sign."""
+        cells = {
+            at: cells[column]
+            for at, cells in enumerate(self.grid)
+            if self.values[at] and len(cells) > column and numbers_in(cells[column])
+        }
+        ends = "%" in cells[min(cells)] and "%" in cells[max(cells)] if cells else False
+        plain = not any(one.currency for cell in cells.values() for one in numbers_in(cell))
+        return ends and plain and row in cells
 
     def section(self, row: int) -> str:
         """The nearest title above a row that has no values, such as "Gross margin:"."""
@@ -117,7 +133,12 @@ class Table:
             if CHANGE.search(title) and not right:
                 years = {year for found in named.values() for year in found}
                 return max(years) if len(years) == 2 or len(left) == 1 else "?"
-            return named[left[-1]][0] if left and len(set(named[left[-1]])) == 1 else "?"
+            if not left:
+                return "?"
+            # One title can stand over several columns, also "2025 versus 2024".
+            title = cells[left[-1]]
+            one = len(set(named[left[-1]])) == 1
+            return max(named[left[-1]]) if one or CHANGE.search(title) else "?"
         return None
 
     def months(self, row: int, column: int) -> str | None:
@@ -194,7 +215,9 @@ def money_problem(
     if number.unit != held.unit:
         # Often only the title has the sign.
         titles = " ".join([title, *heads])
-        has_sign = number.unit == "percent" and re.search(r"%|per ?cent", titles, re.I)
+        has_sign = number.unit == "percent" and (
+            re.search(r"%|per ?cent", titles, re.I) or table.in_percent(row, column)
+        )
         if held.unit or not has_sign:
             return "wrong_unit"
     if number.unit is None:
@@ -240,8 +263,12 @@ def name_problem(
     rows = {at: row_name(table, at, column) for at, one in enumerate(table.values) if one}
     if row not in rows:
         return None  # a number in a title
-    near, whole = name_words(said.near), name_words(sentence)
     others = [name for at, name in rows.items() if at != row]
+    # "42% United States, 13% Japan": there the names come after the numbers.
+    first = next(one for one in said_in(sentence) if not one.number.is_year)
+    names_follow = not any(match(name_words(first.before), one)[0] for one in rows.values())
+    near = name_words(said.after if names_follow else said.near)
+    whole = name_words(sentence)
     # The words right before a number name it. When they name no row, the whole sentence does.
     words = near if any(match(near, one)[0] for one in [rows[row], *others]) else whole
     mine = match(words, rows[row])
@@ -265,11 +292,13 @@ def row_name(table: Table, row: int, column: int) -> Name:
     return own, telling(name_words(table.section(row)))
 
 
-def match(words: set[str], name: Name) -> tuple[int, int]:
+def match(words: set[str], name: Name) -> tuple[int, int, int]:
     """How well words fit a name: so many are the same, and so few of the name are missing."""
     own, section = name
     same = telling(own & words)
     if not same:
-        return 0, 0
+        return 0, 0, 0
     also = len(own & words) - len(same)
-    return len(same) + also + len(section & words - own), -len(own - words)
+    known = len(same) + also + len(section & words - own)
+    # "iPhone net sales" names the row "iPhone", and not "Total net sales".
+    return 1 + len(same - MEASURES), known, -len(own - words)

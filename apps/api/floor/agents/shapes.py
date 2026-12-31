@@ -15,10 +15,20 @@ SECTIONS: tuple[Section, ...] = get_args(Section)
 Line = Annotated[str, AfterValidator(lambda text: " ".join(text.split()))]
 
 
+# A writer sometimes puts two names in one string: "A12 A14".
+Names = Annotated[
+    list[str], AfterValidator(lambda names: [one for name in names for one in split(name)])
+]
+
+
+def split(names: str) -> list[str]:
+    return re.findall(r"[^\s,;]+", names)
+
+
 class Fact(BaseModel):
     about: Section
     text: Line
-    passages: list[str]  # such as "A12": passage 12 of the annual report
+    passages: Names  # such as "A12": passage 12 of the annual report
 
 
 class Facts(BaseModel):
@@ -39,7 +49,7 @@ class Facts(BaseModel):
 
 class Sentence(BaseModel):
     text: Line  # {F1} stands for a figure of ours
-    passages: list[str]
+    passages: Names
 
 
 class Written(BaseModel):

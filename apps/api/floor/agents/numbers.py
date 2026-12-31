@@ -77,6 +77,9 @@ BASE = re.compile(
     r"(?: (?:that|those|the|in|of|for|fiscal|full|year|prior|level))*\s*$",
     re.IGNORECASE,
 )
+REASON = re.compile(r"\b(?:because|due|since|which|where|driven|resulting|caused|began)\b", re.I)
+# "Fab 5": the number is a name.
+NAMED = re.compile(r"\b[A-Z][A-Za-z]+ $")
 COMPARED = re.compile(r"\b(?:compared|versus|vs|against|from)\b", re.IGNORECASE)
 RANGE = re.compile(r"\s*(?:through|to|until|[-\u2013])\s*", re.IGNORECASE)
 UP = re.compile(
@@ -86,14 +89,15 @@ UP = re.compile(
     re.IGNORECASE,
 )
 DOWN = re.compile(
-    r"\b(?:down|fell|fallen|falls?|falling|declin\w+|decreas\w+|lower\w*|dropp?\w*|shr[aiu]nk\w*"
-    r"|slip\w*|below|less than|reduc\w+|slid|contract(?:ed|ion)|weakened|slow(?:ed|er|s)"
+    r"\b(?:down(?! to \d)|fell|fallen|falls?|falling|declin\w+|decreas\w+|lower\w*|dropp?\w*"
+    r"|shr[aiu]nk\w*|slip\w*|below|less than|reduc\w+|slid|contract(?:ed|ion)|weakened"
+    r"|slow(?:ed|er|s)"
     r"|halv\w+|plung\w+|eased)\b",
     re.IGNORECASE,
 )
 MOVED = re.compile(
     rf"(?:{UP.pattern}|{DOWN.pattern})"
-    r"(?: (?:by|of|about|approximately|nearly|over))*[\s$€£₪]*(?:\w+ )?$",
+    r"(?: (?:by|of|about|approximately|nearly|over))*[\s$€£₪]*(?:(?!to\b)\w+ )?$",
     re.IGNORECASE,
 )
 OR = re.compile(r"\W*(?:\w+illion|percent)?\W*or\W*")
@@ -128,6 +132,10 @@ class Number:
     def is_year(self) -> bool:
         bare = not (self.currency or self.scale or self.unit)
         return bare and YEAR.fullmatch(self.digits) is not None
+
+    @property
+    def kind(self) -> tuple[str | None, str | None]:
+        return self.currency, self.unit
 
     @property
     def is_amount(self) -> bool:
@@ -213,7 +221,8 @@ class Said:
     number: Number
     years: frozenset[str]  # that it can be of; empty: none is named
     span: str | None  # "third quarter", when that is clear
-    before: str
+    before: str  # all of the sentence before it
+    after: str  # up to the next number
     near: str  # the words between the number before it and this one, and those right after it
 
     @property
@@ -244,10 +253,16 @@ def said_in(text: str) -> list[Said]:
             frozenset(years_of(one, numbers, text)),
             span_of(one, numbers, text),
             text[: one.start],
+            words_after(at, numbers, text),
             words_near(at, numbers, text),
         )
         for at, one in enumerate(numbers)
     ]
+
+
+def words_after(at: int, numbers: Sequence[Number], text: str) -> str:
+    after = [one.start for one in numbers[at + 1 :] if not one.is_year]
+    return text[numbers[at].end : after[0] if after else len(text)]
 
 
 def words_near(at: int, numbers: Sequence[Number], text: str) -> str:
@@ -261,18 +276,32 @@ def words_near(at: int, numbers: Sequence[Number], text: str) -> str:
     return f"{text[before[-1] if before else 0 : number.start]} {after[0] if after else ''}"
 
 
+def in_turn(number: Number, numbers: Sequence[Number], turn: int) -> set[str]:
+    """ "In 2025 and 2024 they were $6 and $5, respectively": each kind of number in its order."""
+    names = list(dict.fromkeys(one.digits for one in numbers if one.is_year and one.start < turn))
+    if len(names) < 2:
+        return set(UNCLEAR)
+    if number.start > turn:  # "... respectively, an increase of 20%"
+        return {names[0]}
+    peers = [
+        one for one in numbers if one.start < turn and not one.is_year and one.kind == number.kind
+    ]
+    if len(peers) % len(names):
+        return set(UNCLEAR)
+    return {names[peers.index(number) % len(names)]}
+
+
 def years_of(number: Number, numbers: Sequence[Number], text: str) -> set[str]:
     """The year a reader takes a number to be of: "5 in 2025, from 4 in 2024"."""
     at = numbers.index(number)
     years = [one for one in numbers if one.is_year]
     if number.is_year or not years:
         return set()
-    if re.search(r"\brespectively\b", text, re.IGNORECASE):
-        names = list(dict.fromkeys(one.digits for one in years))
-        peers = [one for one in numbers if not one.is_year and one.is_amount == number.is_amount]
-        in_turn = len(peers) % len(names) == 0 and len(names) > 1
-        return {names[peers.index(number) % len(names)]} if in_turn else set(UNCLEAR)
+    if turn := re.search(r"\brespectively\b", text, re.IGNORECASE):
+        return in_turn(number, numbers, turn.start())
     before, after = numbers[:at], numbers[at + 1 :]
+    if after and OR.fullmatch(text[number.end : after[0].start]):
+        after = after[1:]  # "$5 million, or 2% of sales, in 2025": two words for one amount
     next_one = next((one.start for one in after), len(text))
     if YEAR_BEFORE.search(text[number.end : next_one]):
         return {str(int(main_year(numbers, text) or 1) - 1)}
@@ -291,7 +320,11 @@ def years_of(number: Number, numbers: Sequence[Number], text: str) -> set[str]:
                 return set(UNCLEAR)
         # "$5 in 2025, compared to $4 in 2024, an increase of 25%" is of 2025.
         since = text[last.end : number.start]
-        moved = UP.search(since) or DOWN.search(since)
+        behind = [one.digits for one in after if one.is_year]
+        if COMPARED.search(since):  # "$5 in 2025, compared with $4, or 2% of sales, in 2024"
+            return {behind[0]} if behind else set(UNCLEAR)
+        around = since + re.split(r"[.;]\s", text[number.end : number.end + 40])[0]
+        moved = UP.search(around) or DOWN.search(around)
         if moved and COMPARED.search(text[: last.start]) and (about := main_year(numbers, text)):
             return {about}
         return {last.digits}
@@ -310,7 +343,11 @@ def span_of(number: Number, numbers: Sequence[Number], text: str) -> str | None:
     """The part of a year that stands nearest: up to the next amount, or before it."""
     names = spans_in(text)
     if len(names) < 2:
-        return next(iter(names), None)
+        # Behind such words it is the time of a reason: "... because a shop opened in the third
+        # quarter".
+        first = SPAN.search(text, number.end) if not SPAN.search(text[: number.start]) else None
+        aside = first and REASON.search(text[number.end : first.start()])
+        return None if aside else next(iter(names), None)
     after = [one.start for one in numbers if one.start > number.start and not one.is_year]
     behind = spans_in(text[number.end : after[0] if after else len(text)])
     if len(behind) == 1:

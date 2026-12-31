@@ -12,7 +12,7 @@ from floor.agents.material import MEASURES, Given, Piece, Plan, TextUsed
 from floor.agents.shapes import Fact, Facts, Written
 from floor.llm.model import Question
 
-VERSION = 1
+VERSION = 2
 READER, WRITER = "claude-haiku-5-5", "claude-sonnet-5-6"
 # Thinking counts too. What is not used is not paid for, but it is set aside before the call.
 READER_TOKENS, WRITER_TOKENS = 16_000, 16_000
@@ -42,7 +42,10 @@ Take the facts that matter most for these four questions, at most 25 from this p
 
 Rules for each fact:
 - One statement in one plain sentence of your own, at most 300 characters. It must be clear \
-without the report: name the thing and the period.
+without the report: name the thing, and the period if the passage gives one. Never add a date, a \
+year or the name of the report that is not in the passages.
+- At most one amount and the one it is compared with in a fact, each with its own period. Several \
+things measured make several facts.
 - `passages` holds the ids of the passages it comes from, usually one, at most three. Everything \
 in the fact must stand in them.
 - Copy each number exactly as the passage has it, with the same digits, currency and scale. \

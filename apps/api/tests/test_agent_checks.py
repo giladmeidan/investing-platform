@@ -6,7 +6,7 @@ import pytest
 
 from floor.agents.checks import filled, problem_with
 from floor.agents.numbers import Place, numbers_in, spans_in
-from floor.agents.shapes import Figure
+from floor.agents.shapes import Figure, Sentence
 
 TABLE = Place(
     " | 2025 | Change | 2024\nTelephones | $209,586 | 4% | $201,183\n"
@@ -76,6 +76,34 @@ GIVEN = {
         "that creates an additional tax of approximately $3.3 billion for that period. In 2020 a "
         "court agreed."
     ),
+    "A17": Place(
+        " | 2026 | Change | 2025\nPhones | $254,098 | 21% | $209,586\nServices | 123,301 | 13% | "
+        "109,158\nTotal net sales | $478,834 | 15% | $416,161",
+        is_table=True,
+        before="(dollars in millions)",
+    ),
+    "A18": Place(
+        " | 2025 | 2024\nUnited States | 42% | 45%\nJapan | 13 | 15\nAsia excluding Japan | 39 | 30"
+        "\nEurope | 6 | 10\nTotal | 100% | 100%",
+        is_table=True,
+    ),
+    "A19": Place(
+        " | Percent Change 2025 versus 2024 |  | \n | Volume | Price | Total\n"
+        "Consolidated | 1 % | 4 % | 2 %",
+        is_table=True,
+    ),
+    "A20": Place(
+        "Income taxes for 2025 and 2024 were $2,861 million, or 17.9%, and $2,437 million, or "
+        "18.6%, respectively. Cash flow in 2025 and 2024 was $7,408 million and $6,805 million, "
+        "respectively, an increase of $603 million, or 9%."
+    ),
+    "A21": Place(
+        "Revenue in 2025 was $1,566 million, as compared to $1,436 million in 2024, reflecting a "
+        "$130 million, or 9%, increase. Costs rose by $105 million in 2025, mainly due to a plant "
+        "that opened in the fourth quarter. Research was $86 million in 2025 and $79 million, or "
+        "5% of revenue, in 2024."
+    ),
+    "A22": Place("In 2026 it takes over Fab 7 and gives up Fab 5. It makes chips down to 28 nm."),
     "A12": Place("In 2019 net sales were $9 billion."),
 }
 
@@ -127,6 +155,22 @@ def problem(text: str, *passages: str) -> str | None:
          ["A10"]),
         ("Net sales were $16.2 billion in 2025, up from $15.0 billion a year earlier.", ["A10"]),
         ("New shops cost $3 million in 2025.", ["A13"]),
+        ("Phones net sales were $254,098 million in 2026, a 21% change from $209,586 million in "
+         "2025.", ["A17"]),
+        ("Revenue by place in 2025 was 42% United States, 13% Japan, 39% Asia excluding Japan and "
+         "6% Europe.", ["A18"]),
+        ("Consolidated revenue changed in 2025 by 1% for volume and 4% for price.", ["A19"]),
+        ("Income taxes were $2,861 million, a rate of 17.9%, in 2025.", ["A20"]),
+        ("Cash flow was $7,408 million in 2025, compared with $6,805 million in 2024, an increase "
+         "of $603 million, or 9%.", ["A20"]),
+        ("Revenue rose by $130 million, or 9%, in 2025.", ["A21"]),
+        ("Costs rose by $105 million in 2025.", ["A21"]),
+        ("Research cost $86 million in 2025, compared with $79 million, or 5% of revenue, in 2024.",
+         ["A21"]),
+        ("It takes over Fab 7 and gives up Fab 5 by 2026.", ["A22"]),
+        ("It makes chips down to 28 nm.", ["A22"]),
+        ("Net sales increased to $16.2 billion in fiscal 2025.", ["A10"]),
+        ("Net sales were $16.2 billion in fiscal 2025.", ["A10"]),
         ("The company sued a supplier, and the two are in talks.", ["A13"]),
         ("Selling expenses rose 10% in the three months ended October 2, 2026.", ["Q14"]),
         ("Operating cash flow was $12,471 million for the nine months ended October 2, 2026, "
@@ -203,6 +247,13 @@ def test_a_true_sentence_stays(text: str, passages: list[str]) -> None:
         ("Net sales were $15.0 billion in fiscal 2025.", ["A10"], "wrong_period"),
         ("Costs were $5 billion in 2025.", ["A10"], "wrong_period"),
         ("New shops cost $3 million in 2024.", ["A13"], "wrong_period"),
+        ("Income taxes were a rate of 18.6% in 2025.", ["A20"], "wrong_period"),
+        ("Cash flow rose 9% in 2024.", ["A20"], "wrong_period"),
+        ("Research cost $79 million in 2025.", ["A21"], "wrong_period"),
+        ("Phones net sales were $123,301 million in 2026.", ["A17"], "wrong_name"),
+        ("Total net sales were $254,098 million in 2026.", ["A17"], "wrong_name"),
+        ("Revenue by place in 2025 was 42% Japan and 13% United States.", ["A18"], "wrong_name"),
+        ("It gives up Fab 6.", ["A22"], "wrong_number"),
         ("Selling expenses rose 10% in the three months ended September 26, 2025.", ["Q14"],
          "wrong_period"),
         ("Selling expenses were $3,618 million in the three months ended October 2, 2026.",
@@ -313,3 +364,8 @@ def test_a_number_is_read_with_its_currency_and_scale(text: str, found: tuple[st
 def test_the_next_numbers_sign_is_not_this_ones() -> None:
     assert [one.currency for one in numbers_in("in 2025 $5 and 2024 $4")] == [None, "$", None, "$"]
     assert spans_in("Q3 and the nine months") == {"third quarter", "nine months"}
+
+
+def test_two_passages_in_one_string_are_two() -> None:
+    one = Sentence.model_validate({"text": "It sells lamps.", "passages": ["A12 A14", "Q3,A1"]})
+    assert one.passages == ["A12", "A14", "Q3", "A1"]

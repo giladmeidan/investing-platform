@@ -11,6 +11,7 @@ import re
 from collections.abc import Sequence
 
 from floor.agents.numbers import (
+    NAMED,
     ORDER,
     SPAN,
     THE_TWO,
@@ -47,6 +48,9 @@ def problem_with_numbers(sentence: str, places: Sequence[Place]) -> NumberProble
             continue
         if number.digits in digits and not number.is_amount and digits[number.digits] in words:
             continue  # "5 countries" for "five countries"
+        if not number.is_amount and (name := NAMED.search(one.before)):
+            if re.search(rf"\b{name[0]}{number.digits}\b", everything):
+                continue
         said = [stands_in(one, sentence, place) for place in places]
         if None not in said:
             return max((why for why in said if why), key=ORDER.index, default="wrong_number")
