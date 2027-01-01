@@ -158,7 +158,9 @@ def problem_of(one: Said, material: Material) -> Problem | str | None:
         )
 
     cited = [
-        Cited(item.number, plainly(item.place.text)) for item in found if not item.place.is_table
+        Cited(item.number, plainly(item.place.text), item.over)
+        for item in found
+        if not item.place.is_table
     ]
     plain = replace(
         material,

@@ -114,11 +114,16 @@ LINE = "\u2022 Revenue was $64.7 million and increased 13% (up 11% at steady rat
 
 
 def in_a_release(
-    text: str, line: str, heading: str = "", cited: int = 2, opening: str = OPENING
+    text: str,
+    line: str,
+    *under: tuple[str, str],
+    heading: str = "",
+    cited: int = 2,
+    opening: str = OPENING,
 ) -> str | None:
     """What code has against a sentence on a line below the opening of a release."""
     material, over, above = Material({"NLL": "Northlight Lamps"}), Over(), list[str]()
-    page = [("heading", "Record Fourth Quarter"), ("text", opening), ("heading", heading)]
+    page = [("heading", "Record Fourth Quarter"), ("text", opening), ("heading", heading), *under]
     for at, (kind, one) in enumerate([*page, ("text", line)]):
         if one:
             place = place_of(one, kind, above, "Record Fourth Quarter")
@@ -126,7 +131,7 @@ def in_a_release(
             material.passages[f"P{at}"] = found
             over.add(at, one, kind)
             above.append(one)
-    names = ["P1", "P3"][-cited:]
+    names = ["P1", f"P{len(page)}"][-cited:]
     return problem_of(Said(company="NLL", text=text, passages=names), material)
 
 
@@ -361,8 +366,33 @@ def test_what_a_passage_says_before_an_amount_counts(line: str) -> None:
 def test_a_heading_over_a_line_can_name_another_time(heading: str) -> None:
     line = "Revenue was $210.0 million."
     assert in_a_release(OF_THE_QUARTER, line) is None
-    assert in_a_release(OF_THE_QUARTER, line, "Our Ferries") is None
-    assert in_a_release(OF_THE_QUARTER, line, heading) is not None
+    assert in_a_release(OF_THE_QUARTER, line, heading="Our Ferries") is None
+    assert in_a_release(OF_THE_QUARTER, line, heading=heading) is not None
+
+
+@pytest.mark.parametrize(
+    "under",
+    [
+        [("heading", "Full-Year Highlights"), ("heading", "Freight")],
+        [("heading", "Guidance"), ("heading", "Freight"), ("heading", "Spain")],
+        [("text", "Full-Year Highlights")],
+        [("text", "For the full year, we did well.")],
+        [("text", "Full-Year Highlights"), ("text", "\u2022 Profit was $9.0 million")],
+    ],
+)
+def test_a_smaller_heading_does_not_end_the_time_of_the_one_above(
+    under: list[tuple[str, str]],
+) -> None:
+    line = "Revenue was $210.0 million."
+    assert in_a_release(OF_THE_QUARTER, line, *under) is not None
+    again = ("heading", "Fourth Quarter Highlights")
+    assert in_a_release(OF_THE_QUARTER, line, *under, again) is None
+
+
+def test_the_title_gives_the_quarter_its_name() -> None:
+    line = "Revenue was $210.0 million."
+    assert in_a_release(OF_THE_QUARTER, line, heading="Fourth Quarter Highlights") is None
+    assert in_a_release(OF_THE_QUARTER, line, heading="Third Quarter Highlights") is not None
 
 
 def test_only_the_price_of_a_purchase_goes_without_its_time() -> None:

@@ -15,6 +15,7 @@ from floor.agents.ask.search import names_a_time
 from floor.agents.checks import TO_A_MACHINE
 from floor.agents.material import LEADS_TO, figures_of
 from floor.agents.note.models import DailyNote
+from floor.agents.note.periods import is_introduction, is_label, names_any_time
 from floor.agents.numbers import Place
 from floor.agents.shapes import Figure
 from floor.companies.models import (
@@ -129,21 +130,30 @@ def add_page(
 
 
 class Over:
-    """Goes along a page, and knows what stands over the next line."""
+    """Goes along a page, and knows what stands over the next line: the nearest heading, the
+    nearest line that leads to others, a line without an amount right before it, and the last
+    title that names a time. A smaller heading below it, such as "Freight", does not end that
+    time."""
 
     def __init__(self) -> None:
         self._heading: tuple[int, str] | None = None
         self._leads: tuple[int, str] | None = None
+        self._timed: tuple[int, str] | None = None
+        self._before: tuple[int, str] | None = None
 
     def add(self, number: int, text: str, kind: str) -> None:
         if kind == "heading":
             self._heading, self._leads = (number, text), None
         elif kind == "text" and text.rstrip().endswith(":"):
             self._leads = (number, text)
+        if (kind == "heading" or (kind == "text" and is_label(text))) and names_any_time(text):
+            self._timed = (number, text)
+        self._before = (number, text) if kind == "text" and is_introduction(text) else None
 
     @property
     def now(self) -> tuple[tuple[int, str], ...]:
-        return tuple(one for one in (self._heading, self._leads) if one)
+        found = {one for one in (self._timed, self._heading, self._leads, self._before) if one}
+        return tuple(sorted(found))
 
 
 def place_of(text: str, kind: str, above: list[str], heading: str) -> Place:

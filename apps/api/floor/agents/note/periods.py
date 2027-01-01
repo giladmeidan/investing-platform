@@ -19,6 +19,7 @@ from floor.agents.numbers import (
     Moment,
     Said,
     moments_in,
+    numbers_in,
     same_moment,
     spans_in,
     years_alone,
@@ -31,6 +32,7 @@ PERIOD = re.compile(
     r"|(?:19|20)\d\d)(?![\w%]))*",
     re.IGNORECASE,
 )
+MOST_LABEL = 120  # characters
 OPENS = re.compile(r"\b(?:announc|report)\w*\b.{0,80}\bresults\b", re.IGNORECASE)
 # Beside a quarter, a release can also be about a longer time. Then its lines can be of either.
 LONGER = re.compile(
@@ -151,6 +153,7 @@ def rest_of(text: str) -> str:
 class Cited:
     number: int  # in its page
     text: str
+    over: tuple[tuple[int, str], ...] = ()
 
 
 @dataclass(frozen=True)
@@ -175,7 +178,7 @@ def same_time(said: Said, sentence: str, held: Said, here: Line, cited: Sequence
     at, opening = openings[0] if same else (0, None)
     # A heading over the opening line itself is the title of the whole release.
     context = [here.earlier, *(text for number, text in here.over if number > at)]
-    if opening and not all(goes_with(one, opening) for one in context):
+    if opening and not all(goes_with(one, named(opening, cited)) for one in context):
         opening = None
     first = AGAINST.search(line)
     main = line[: first.start()] if first else line
@@ -212,6 +215,37 @@ def same_time(said: Said, sentence: str, held: Said, here: Line, cited: Sequence
     else:
         known = [opening] if opening and covers(opening, own) and not NOT_YET.search(main) else []
     return any(covers(one, told) for one in known)
+
+
+def named(opening: Times, cited: Sequence[Cited]) -> Times:
+    """With the name of the quarter, when the title over the opening line gives it: "Record Fourth
+    Quarter" over "the quarter ended December 31"."""
+    titles = {
+        text for one in cited if opening_of(one.text) for at, text in one.over if at < one.number
+    }
+    found = [times_in(one) for one in titles if not LONGER.search(one) and spans_in(one)]
+    spans = {span for one in found for span in one.spans}
+    if opening.spans != {"three months"} or len(spans) != 1 or not all_quarters(found[0]):
+        return opening
+    years = {year for one in found for year in one.years}
+    return Times(opening.years | years, opening.spans | spans, opening.moments)
+
+
+def is_label(text: str) -> bool:
+    """A title that is stored as plain text."""
+    return is_introduction(text) and not re.search(r"[.!?][\"\u201d]?\s*$", text)
+
+
+def is_introduction(text: str) -> bool:
+    """A short line without an amount, as in "For the full year, we did well." """
+    amount = any(one.is_amount for one in numbers_in(text))
+    return not (amount or BULLET.search(text) or len(text) > MOST_LABEL)
+
+
+def names_any_time(text: str) -> bool:
+    return bool(
+        times_in(text) or LONGER.search(text) or OTHER_TIME.search(text) or NOT_YET.search(text)
+    )
 
 
 def without_basis(text: str) -> str:
