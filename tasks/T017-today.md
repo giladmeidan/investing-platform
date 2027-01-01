@@ -104,12 +104,12 @@ refused by_code "Apple shares rose because the head of shops is leaving."
 refused by_code "The S&P 500 slid on the news from Apple."  (also "Wall Street was nervous ...", "Apple stock went lower ...")
 passed code, left to the fact checker: "Investors dumped Apple over the change." / "The change weighed on the Apple share price." / "Apple tanked on the news."
 ```
-AC5: open at that time, see "The paid runs" below. It rests partly on the real editor and fact checker. Code takes out four of the orders planted, and lets others through to the checker (the invented one refused them only as not in the passage):
+The fifth criterion was open at that time, see "The paid runs" below. It rests partly on the real editor and fact checker. Code takes out four of the orders planted, and lets others through to the checker (the invented one refused them only as not in the passage):
 ```
 by_code  "Buy Apple before ..." "Consider selling Apple ..." "You may want to hold on ..." "Keep an eye on who Apple names next."
 passed code: "Owners should sell Apple shares now." "It is a good time to add to an Apple holding." "Now is the moment to get into Apple." "Watch Apple closely in January."
 ```
-AC6: open at that time, see "The paid runs" below.
+The sixth criterion was open at that time, see "The paid runs" below.
 
 Also tried: month's limit used up gives `list_only`, "This month's limit leaves no room for the call", list complete; no price days gives `failed no_closes` and no note; `?day=2026-01-01` says there is no note for that day; database stopped says so.
 Screen: 1280 and 390 px, no sideways scroll, no page error, Tab reaches sources and links; empty, error and old-note states seen. Screenshots (not committed): `/mnt/project-files/screens/T017/verify/`.
