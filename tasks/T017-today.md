@@ -4,10 +4,10 @@ title: Read each trading day what is new about the companies
 phase: 3
 track: full
 depends: T013
-status: building
+status: done
 branch: task/T017-today
 pr: 22
-done:
+done: 2027-01-01
 waits:
 spend: 0.62
 ---
@@ -57,8 +57,6 @@ Ideas and the Saturday meeting (T022), news headlines in the text, reasons for m
 - **After T018 was merged:** the check of names, periods and figures and the source of an announcement come from `agents/ask`, and a line without a time gets it from the heading above it, as there. Migration 0016 follows 0015. If T014 is merged first, it follows that one.
 
 ## Review
-Written by `reviewer`. Replace this text: either the line `No findings.` and what was checked, or the table alone, one row per finding. With `No findings.`, do not use the words blocker, major or minor. Status starts as `open`. The builder writes `fixed`, or `fixed in` and the commit.
-
 | # | Severity | Where | What is wrong | How to see it fail | Status |
 |---|---|---|---|---|---|
 | 1 | blocker | `agents/note/facts.py:75` `is_unread`; `daily/work.py:218` | When the SEC refuses the first company (or `SEC_CONTACT` is empty), the steps of all others are put off and never tried. Their stored `problem` is still empty from the day before, so the note names only the first company as unread. The others look as if they had no news. Old readings pass as today's (invariant 6). It has to know whether each company was read in this run. | Database test with KO and AAPL: run once, then `wire.problem = "refused"` and a new trading day. AAPL's steps are `put_off`, and `unread` is `["KO"]`. Same with `no_contact`. | fixed |
@@ -99,23 +97,23 @@ days ['2026-12-30', '2026-12-22']
 note 2026-12-30 since 2026-12-22
    S&P 500 new 2026-12-30 -2.739 since 2026-12-22
 ```
-AC4: met with the invented checker; the real fact checker on reasons is unverified (AC6). Each standing sentence opens its passage (app page and `sec.gov/...#:~:text=`; SEC itself not reachable from here) or our figure with its report. Planted reasons:
+AC4: met with the invented checker; the real fact checker on reasons came with the paid runs (AC6). Each standing sentence opens its passage (app page and `sec.gov/...#:~:text=`; SEC itself not reachable from here) or our figure with its report. Planted reasons:
 ```
 refused by_code "The market fell because investors fear the change of the head of shops."
 refused by_code "Apple shares rose because the head of shops is leaving."
 refused by_code "The S&P 500 slid on the news from Apple."  (also "Wall Street was nervous ...", "Apple stock went lower ...")
 passed code, left to the fact checker: "Investors dumped Apple over the change." / "The change weighed on the Apple share price." / "Apple tanked on the news."
 ```
-AC5: unverified. It rests partly on the real editor and fact checker. Code takes out four of the orders planted, and lets others through to the checker (the invented one refused them only as not in the passage):
+AC5: open at that time, see "The paid runs" below. It rests partly on the real editor and fact checker. Code takes out four of the orders planted, and lets others through to the checker (the invented one refused them only as not in the passage):
 ```
 by_code  "Buy Apple before ..." "Consider selling Apple ..." "You may want to hold on ..." "Keep an eye on who Apple names next."
 passed code: "Owners should sell Apple shares now." "It is a good time to add to an Apple holding." "Now is the moment to get into Apple." "Watch Apple closely in January."
 ```
-AC6: not met. The paid baseline is not recorded; it needs the owner's Mac.
+AC6: open at that time, see "The paid runs" below.
 
 Also tried: month's limit used up gives `list_only`, "This month's limit leaves no room for the call", list complete; no price days gives `failed no_closes` and no note; `?day=2026-01-01` says there is no note for that day; database stopped says so.
 Screen: 1280 and 390 px, no sideways scroll, no page error, Tab reaches sources and links; empty, error and old-note states seen. Screenshots (not committed): `/mnt/project-files/screens/T017/verify/`.
-Real prices (the app's Yahoo reader against the raw answer, 29 to 30 Dec): S&P 500 -0.8380% both, TA-125 +0.0119% both; dollar 28 to 29 Dec 3.31685 to 3.30558, the raw values labelled 29 and 30 Dec, as `rates_of` dates them on purpose. Real SEC filings: unverified, not reachable. No second source besides Yahoo.
+Real prices (the app's Yahoo reader against the raw answer, 29 to 30 Dec): S&P 500 -0.8380% both, TA-125 +0.0119% both; dollar 28 to 29 Dec 3.31685 to 3.30558, the raw values labelled 29 and 30 Dec, as `rates_of` dates them on purpose. Real SEC filings: not reachable then; read in the paid runs below. No second source besides Yahoo.
 Definition of done: CI `verify` on d073ae3 is red (`test_the_last_evaluation_still_holds`, no `note_baseline.json`; `1 failed, 1269 passed`, `RESULT: fail (test)`), so CI stopped before the database and browser checks. Not checked: the migration on a current (not empty) database.
 
 By the builder, after the verification: the wordings that passed code under AC4 and AC5 are refused now, each with a test. Migration 0016 on a database filled by a daily run of `main`: 0013 to 0016 with the same 19 steps, 6 announcements and 186 figures, and the next run made a note. `make test-database`: 299 passed; `make journey`: 28 passed (both on d073ae3).
