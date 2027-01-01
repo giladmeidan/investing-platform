@@ -8,6 +8,7 @@ from __future__ import annotations
 import re
 import unicodedata
 from collections.abc import Sequence
+from dataclasses import replace
 
 from pydantic import BaseModel
 
@@ -16,7 +17,9 @@ from floor.agents.ask.checking import problem_of as of_an_answer
 from floor.agents.ask.checking import ticker_of
 from floor.agents.checks import HANDLE, Problem, filled
 from floor.agents.note.material import Material
+from floor.agents.note.periods import half_a_range, plainly, same_time
 from floor.agents.note.shapes import Said
+from floor.agents.numbers import Said as InSentence
 from floor.agents.shapes import Finding
 
 REASONS: dict[str, str] = {
@@ -138,4 +141,23 @@ def problem_of(one: Said, material: Material) -> Problem | str | None:
     said = " ".join(item.place.text for item in found if item.company == one.company)
     if OF_A_MARKET.search(one.text) and not OF_A_MARKET.search(said):
         return "market"
-    return of_an_answer(one, material, open_time=True)
+    cited = [plainly(item.place.text) for item in found if item.place.is_table is False]
+    if half_a_range(one.text, [item.place.text for item in found]):
+        return "wrong_number"
+    # Two announcements can be of two quarters.
+    one_release = len({(item.company, item.announcement_id) for item in found}) == 1
+
+    def of_one_time(said: InSentence, sentence: str, held: InSentence, line: str) -> bool:
+        return one_release and same_time(said, sentence, held, line, cited)
+
+    plain = replace(
+        material,
+        passages={
+            name: replace(item, place=replace(item.place, text=plainly(item.place.text)))
+            for name, item in material.passages.items()
+            if name in one.passages
+        },
+    )
+    return of_an_answer(
+        one.model_copy(update={"text": plainly(one.text)}), plain, same_time=of_one_time
+    )

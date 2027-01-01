@@ -6,7 +6,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass, replace
+from dataclasses import dataclass
 from itertools import pairwise
 from typing import Literal, get_args
 
@@ -75,7 +75,7 @@ DATE = re.compile(rf"\b({MONTH}) (\d{{1,2}})(?![\d%.,]*\d|%)|\b(\d{{1,2}}) ({MON
 # "8% from 2024": that year is what it is compared with.
 BASE = re.compile(
     r"\b(?:from|over|against|than|versus|vs\.?|(?:compared|comparison) (?:to|with))"
-    r"(?: (?:that|those|the|an?|in|of|for|fiscal|full|year|prior|level))*\s*$",
+    r"(?: (?:that|those|the|in|of|for|fiscal|full|year|prior|level))*\s*$",
     re.IGNORECASE,
 )
 # A month, with its day or without. "May" and "March" only as names.
@@ -112,7 +112,6 @@ ORIGIN = re.compile(
 )
 FROM = re.compile(r"\s*,?\s*\bfrom\s*(?:[A-Z]{0,3}[$€£₪¥]?\s*)$")
 RANGE = re.compile(r"\s*(?:through|to|until|[-\u2013])\s*", re.IGNORECASE)
-DASH = re.compile(rf"(?:\s*\w+illion|%)?\s*[-\u2013]\s*(?:{SIGNS})?\s*", re.IGNORECASE)
 UP = re.compile(
     r"\b(?:up|rose|risen|rises?|rising|grew|grown|grows?|growing|growth|increas\w+|higher"
     r"|improv\w+|climb\w*|gain(?:ed|s)?|above|exceed\w*|more than|jump\w*|expand\w*|surg\w+"
@@ -120,8 +119,7 @@ UP = re.compile(
     re.IGNORECASE,
 )
 DOWN = re.compile(
-    r"\b(?:(?<!write-)(?<!mark-)down(?! to \d)|fell|fallen|falls?|falling|declin\w+|decreas\w+"
-    r"|lower\w*|dropp?\w*"
+    r"\b(?:down(?! to \d)|fell|fallen|falls?|falling|declin\w+|decreas\w+|lower\w*|dropp?\w*"
     r"|shr[aiu]nk\w*|slip\w*|below|less than|reduc\w+|slid|contract(?:ed|ion)|weakened"
     r"|slow(?:ed|er|s)"
     r"|halv\w+|plung\w+|eased)\b",
@@ -134,8 +132,6 @@ MOVED = re.compile(
 )
 CHANGED = re.compile(r"\bchang\w+", re.IGNORECASE)
 OR = re.compile(r"\W*(?:\w+illion|percent)?\W*or\W*")
-# "Up 14% (12% at steady exchange rates)": both are up.
-ASIDE = re.compile(r"(?:%| ?per ?cent) \(")
 LOSS = re.compile(r"\b(?:loss|losses|lost)\b", re.IGNORECASE)
 PROFIT = re.compile(r"\b(?:profits?|income|earn\w*|gains?)\b", re.IGNORECASE)
 # Words with which an amount in brackets can stand in a sentence without its minus sign.
@@ -246,13 +242,6 @@ def numbers_in(text: str) -> list[Number]:
             unit = "percent"
         negative = is_negative(text, one.start(), one.end())
         found.append(Number(one[0], one.start(), one.end(), currency, scale, unit, negative))
-    for at, (low, high) in enumerate(pairwise(found)):
-        # "$1.0 - $2.0 million": both are millions, and the second is not below zero.
-        if low.kind != high.kind or not DASH.fullmatch(text[low.end : high.start]):
-            continue
-        found[at + 1] = replace(high, negative=False)
-        if low.currency and not low.scale:
-            found[at] = replace(low, scale=high.scale)
     return found
 
 
@@ -354,8 +343,7 @@ def words_near(at: int, numbers: Sequence[Number], text: str) -> str:
     number = numbers[at]
     before = [one.end for one in numbers[:at] if not one.is_year]
     # "It rose $1 billion, or 8%": both rose.
-    between = text[before[-1] : number.start] if before else ""
-    if any(one.fullmatch(between) for one in (OR, ASIDE, DASH)):
+    if before and OR.fullmatch(text[before[-1] : number.start]):
         before.pop()
     after = re.match(r"\W*(?:\w+ ?){0,1}\W*(?:higher|lower|less|more|increase|decrease|decline"
                      r"|growth|loss|profit)?", text[number.end :])  # fmt: skip
@@ -553,7 +541,7 @@ def fractions_in(text: str) -> set[tuple[str, str]]:
 
 
 def sentences_of(text: str) -> list[tuple[int, int]]:
-    ends = [one.end() for one in re.finditer(r"[.;!?]\s+(?=[A-Z(\u2022])", text)]
+    ends = [one.end() for one in re.finditer(r"[.;!?]\s+(?=[A-Z(])", text)]
     ends = [end for end in ends if not re.search(r"\b(?:U\.S|vs|approx|No|Inc|Corp|Ltd|Co)\.\s+$",
                                                   text[:end])]  # fmt: skip
     return list(zip([0, *ends], [*ends, len(text)], strict=True))

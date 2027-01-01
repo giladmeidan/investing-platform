@@ -113,70 +113,214 @@ OPENING = (
 LINE = "\u2022 Revenue was $64.7 million and increased 13% (up 11% at steady rates)"
 
 
-def in_a_release(text: str, line: str, cited: int = 2) -> str | None:
+def in_a_release(text: str, line: str, cited: int = 2, opening: str = OPENING) -> str | None:
     """What code has against a sentence on a line below the opening of a release."""
     material = Material({"NLL": "Northlight Lamps"})
-    for at, one in enumerate([OPENING, line], start=1):
-        above = [OPENING] if at == 2 else []
+    for at, one in enumerate([opening, line], start=1):
+        above = [opening] if at == 2 else []
         place = place_of(one, "text", above, "Record Fourth Quarter")
         material.passages[f"P{at}"] = Found("NLL", 1, at, "a release", "text", place)
     names = ["P1", "P2"][-cited:]
     return problem_of(Said(company="NLL", text=text, passages=names), material)
 
 
-@pytest.mark.parametrize("cited", [1, 2])
 @pytest.mark.parametrize(
     ("text", "line"),
     [
         ("Revenue was $64.7 million in the quarter ended December 31, 2026, up 13%.", LINE),
         (
             "Revenue for the quarter ended December 31, 2026 rose 13% (11% at steady rates).",
-            LINE,
+            "Revenue rose 13% (up 11% at steady rates)",
         ),
         (
-            "Profit was $2.4 million in the quarter ended December 31, 2026, against a loss of "
-            "$1.9 million in the quarter a year earlier.",
-            "\u2022 Profit was $2.4 million, compared to a loss of $1.9 million a year earlier",
+            "Revenue was $2.4 million in the quarter ended December 31, 2026, compared "
+            "with $1.9 million a year earlier.",
+            "Revenue for the quarter was $2.4 million, compared to $1.9 million a year earlier.",
+        ),
+        (
+            "Revenue was $2.4 million in the quarter ended December 31, 2026.",
+            "Revenue was $2.4 million, a 21% increase, compared to $1.9 million in the "
+            "fourth quarter of 2025.",
         ),
         (
             "Northlight expects revenue of $7.1 - $7.3 million for the first quarter of 2027.",
             "For the first quarter of 2027 we expect revenue of $7.1 - $7.3 million.",
         ),
         (
-            "Northlight expects revenue of $7.1 million to $7.3 million for the first quarter of"
-            " 2027.",
+            "Northlight expects revenue of $7.1 million to $7.3 million for the first "
+            "quarter of 2027.",
             "For the first quarter of 2027 we expect revenue of $7.1 - $7.3 million.",
+        ),
+        (
+            "Northlight pays $9.0 million for Aqualine; the purchase is expected to close "
+            "by December 31, 2026.",
+            "Upon closing, Northlight will pay $9.0 million.",
         ),
     ],
 )
-def test_a_release_names_its_period_once(text: str, line: str, cited: int) -> None:
-    assert in_a_release(text, line, cited) is None
+def test_a_release_names_its_period_once(text: str, line: str) -> None:
+    assert in_a_release(text, line) is None
 
 
 @pytest.mark.parametrize(
     ("text", "line"),
     [
-        # A period that no passage has, and none at all where the line has one.
+        (
+            "Revenue was $57.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $64.7 million, compared to $57.0 million a year earlier.",
+        ),
+        (
+            "Revenue was $57.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $64.7 million, compared to $57.0 million in the prior year.",
+        ),
+        (
+            "Revenue was $57.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $64.7 million, up from $57.0 million last year.",
+        ),
+        (
+            "Revenue was $57.0 million in the quarter ended December 31, 2026.",
+            "Last year, revenue was $57.0 million.",
+        ),
+        (
+            "Revenue was $57.0 million in the quarter ended December 31, 2026.",
+            "Revenue in the same quarter of last year was $57.0 million.",
+        ),
+        (
+            "Revenue was $60.1 million in the quarter ended December 31, 2026.",
+            "Revenue was $60.1 million in the third quarter.",
+        ),
+        (
+            "Revenue was $60.1 million in the quarter ended December 31, 2026.",
+            "In the previous quarter, revenue was $60.1 million.",
+        ),
+        (
+            "Revenue was $60.1 million in the quarter ended December 31, 2026.",
+            "Revenue rose sequentially from $60.1 million.",
+        ),
+        (
+            "Revenue was $60.1 million in the quarter ended December 31, 2026.",
+            "Revenue was $60.1 million in Q3.",
+        ),
+        (
+            "Revenue was $210.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $210.0 million for the full year.",
+        ),
+        (
+            "Revenue was $210.0 million in the quarter ended December 31, 2026.",
+            "Full-year revenue was $210.0 million.",
+        ),
+        (
+            "Revenue was $210.0 million in the quarter ended December 31, 2026.",
+            "Annual revenue was $210.0 million.",
+        ),
+        (
+            "Revenue was $210.0 million in the quarter ended December 31, 2026.",
+            "Revenue for the year was $210.0 million.",
+        ),
+        (
+            "Revenue was $210.0 million in the quarter ended December 31, 2026.",
+            "Year-to-date revenue was $210.0 million.",
+        ),
+        (
+            "Revenue was $210.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $210.0 million in the nine months.",
+        ),
+        (
+            "Revenue was $210.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $210.0 million in the first half.",
+        ),
+        (
+            "Revenue was $210.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $210.0 million over the last twelve months.",
+        ),
+        (
+            "Revenue was $70.0 million in the quarter ended December 31, 2026.",
+            "For the first quarter, we expect revenue of $70.0 million.",
+        ),
+        (
+            "Revenue was $70.0 million in the quarter ended December 31, 2026.",
+            "We expect revenue of $70.0 million next quarter.",
+        ),
+        (
+            "Revenue was $300.0 million in the quarter ended December 31, 2026.",
+            "Revenue could reach $300.0 million by 2030.",
+        ),
+        (
+            "Revenue was $300.0 million in the quarter ended December 31, 2026.",
+            "Revenue should be $300.0 million next year.",
+        ),
+        (
+            "Cash was $30.0 million in the quarter ended December 31, 2026.",
+            "Cash was $30.0 million on September 30.",
+        ),
+        ("Cash was $30.0 million at December 31, 2026.", "Cash was $30.0 million at September 30."),
+        (
+            "Revenue was $5.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $5.0 million in the quarter ended December 31, 2025.",
+        ),
+        (
+            "Revenue was $5.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $5.0 million in the month of December.",
+        ),
+        ("Revenue rose 13% in 2026.", LINE),
+        ("Revenue was $64.7 million in 2026.", LINE),
+        (
+            "Revenue rose 9% in the quarter ended December 31, 2026.",
+            "Revenue rose 13%, after 9% in the third quarter.",
+        ),
+        (
+            "Revenue was $210.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $210.0 million versus $200.0 million for the full year.",
+        ),
+        (
+            "Revenue was $210.0 million in the quarter ended December 31, 2026.",
+            "Revenue was $210.0 million, compared to $200.0 million in the nine months.",
+        ),
+        (
+            "Revenue was $60.1 million in the quarter ended December 31, 2026.",
+            "Revenue was $60.1 million against $55.0 million in the third quarter.",
+        ),
+        ("Annual revenue was $64.7 million in the quarter ended December 31, 2026.", LINE),
         ("Revenue was $64.7 million in the quarter ended September 30, 2026.", LINE),
-        ("Revenue was $64.7 million in 2025.", LINE),
-        ("Revenue was $5.1 million.", "Revenue was $5.1 million in the third quarter of 2026."),
-        # The line names another one than the sentence.
-        (
-            "Revenue was $4.4 million in the quarter ended December 31, 2026.",
-            "Revenue was $5.1 million, compared to $4.4 million in the fourth quarter of 2025.",
-        ),
-        (
-            "Revenue was $5.1 million in the quarter ended December 31, 2026.",
-            "Revenue was $5.1 million in the nine months ended September 30, 2026.",
-        ),
-        # The other checks are as strict as ever.
+        ("Revenue was $64.7 million in the third quarter of 2026.", LINE),
         ("Revenue was $64.7 billion in the quarter ended December 31, 2026.", LINE),
         ("Revenue fell 13% in the quarter ended December 31, 2026.", LINE),
         ("Net profit was $64.7 million in the quarter ended December 31, 2026.", LINE),
+        (
+            "Revenue was $64.7 million in the quarter ended December 31, 2026.",
+            "Revenue was $57.0 million, compared with $64.7 million.",
+        ),
+        (
+            "Volumes rose 3% in the quarter ended December 31, 2026.",
+            "Sales grew 14% (3% lower volumes).",
+        ),
+        (
+            "Margin rose 3% in the quarter ended December 31, 2026.",
+            "Revenue rose 14% (3% for margin, which fell).",
+        ),
+        (
+            "Profit was $2.0 million in the quarter ended December 31, 2026.",
+            "Results: $3.0 million - $2.0 million loss in Spain.",
+        ),
+        (
+            "Northlight expects revenue of $7.3 million for the first quarter of 2027.",
+            "For the first quarter of 2027 we expect revenue of $7.1 - $7.3 million.",
+        ),
+        (
+            "Northlight pays $9.0 million; it is to close by June 2027.",
+            "Northlight paid $9.0 million last year.",
+        ),
     ],
 )
-def test_a_period_that_the_line_does_not_leave_open(text: str, line: str) -> None:
+def test_an_amount_of_another_time_is_not_of_the_quarter(text: str, line: str) -> None:
     assert in_a_release(text, line) is not None
+
+
+def test_a_line_without_a_time_needs_the_opening_line_beside_it() -> None:
+    text = "Revenue was $64.7 million in the quarter ended December 31, 2026."
+    assert in_a_release(text, LINE, cited=1) == "wrong_period"
+    both = OPENING.replace("quarter ended", "quarter and full year ended")
+    assert in_a_release(text, LINE, opening=both) == "wrong_period"
 
 
 def test_a_repurchase_in_the_source_is_no_move() -> None:

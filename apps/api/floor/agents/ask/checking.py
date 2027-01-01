@@ -17,6 +17,7 @@ from pydantic import BaseModel
 from floor.agents.ask.search import Material
 from floor.agents.ask.shapes import Beyond, Said, Side
 from floor.agents.checks import CLAUSES, HANDLE, Problem, filled, is_advice, problem_with
+from floor.agents.fits import SameTime
 from floor.agents.judging import CODE_SAYS
 from floor.agents.numbers import DOWN, UP, Place
 from floor.agents.shapes import Figure, Finding
@@ -187,7 +188,9 @@ def shown(one: Said, material: Material) -> str:
     return filled(one.text, material.figures)
 
 
-def problem_of(one: OneSaid, material: Sources, open_time: bool = False) -> Problem | None:
+def problem_of(
+    one: OneSaid, material: Sources, same_time: SameTime | None = None
+) -> Problem | None:
     """Its sources must all be of the company it is about, so that no figure or passage of one
     company is told of another."""
     places = {
@@ -214,7 +217,7 @@ def problem_of(one: OneSaid, material: Sources, open_time: bool = False) -> Prob
             return "wrong_name"
     if HANDLE.search(text):
         text = without_name(text, one.company, material.names[one.company])
-    if problem := problem_with(text, one.passages, places, figures, open_time):
+    if problem := problem_with(text, one.passages, places, figures, same_time):
         return problem
     used = [figures[name] for name in HANDLE.findall(text)]
     if used and not is_next(text, used):

@@ -15,7 +15,7 @@ from floor.agents.ask.search import names_a_time
 from floor.agents.checks import TO_A_MACHINE
 from floor.agents.material import LEADS_TO, figures_of
 from floor.agents.note.models import DailyNote
-from floor.agents.numbers import Place, sentences_of, spans_in, years_alone
+from floor.agents.numbers import Place
 from floor.agents.shapes import Figure
 from floor.companies.models import (
     Announcement,
@@ -28,7 +28,6 @@ from floor.companies.models import Figure as Stored
 from floor.companies.page import page_of
 from floor.core.settings import Settings
 
-MOST_OPENING = 500  # characters
 A_YEAR = range(350, 381)  # days between the ends of a period and of the one a year before
 
 
@@ -125,28 +124,12 @@ def add_page(
 
 
 def place_of(text: str, kind: str, above: list[str], heading: str) -> Place:
-    """With what leads to it: for a table the lines above it. A text that names no year gets the
-    heading or the opening line that does, because a release says only once which period it is
-    about."""
+    """With what leads to it: for a table the lines above it, and for a text without a time the
+    heading that gives one, as in `agents/ask/search.py`."""
     if kind == "table":
         return Place(text, True, "\n".join(above[-LEADS_TO:]))
-    if kind != "text" or years_alone(text):
-        return Place(text)
-    if years_alone(heading):
-        return Place(text, False, heading)
-    if opening := next((found for one in above if (found := period_in(one))), ""):
-        return Place(text, False, opening)
-    timed = names_a_time(heading) and not names_a_time(text)
+    timed = kind == "text" and names_a_time(heading) and not names_a_time(text)
     return Place(text, False, heading if timed else "")
-
-
-def period_in(text: str) -> str:
-    """ "... today announced its results for the quarter ended June 30, 2026", without the rest."""
-    lines = (text[start:end].strip() for start, end in sentences_of(text))
-    return next(
-        (one for one in lines if years_alone(one) and spans_in(one) and len(one) <= MOST_OPENING),
-        "",
-    )
 
 
 def add_figures(

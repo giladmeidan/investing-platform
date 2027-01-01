@@ -8,18 +8,16 @@ sentence that is left out costs little, and a wrong number costs the owner's tru
 from __future__ import annotations
 
 import re
-from collections.abc import Collection, Sequence
+from collections.abc import Callable, Sequence
 
 from floor.agents.numbers import (
     CHANGED,
-    COMPARED,
     NAMED,
     ORDER,
     POINT,
     SEASON,
     SPAN,
     THE_TWO,
-    UNCLEAR,
     WORD,
     WORDS,
     NumberProblem,
@@ -42,18 +40,15 @@ from floor.agents.numbers import (
 )
 from floor.agents.tables import table_problems
 
-FISCAL = re.compile(r"\bfiscal (?:year )?((?:19|20)\d\d)\b", re.IGNORECASE)
+# Whether a number of the sentence and the same one in a line of a passage are of one time, although
+# that line alone does not show it: (said, sentence, held, line).
+type SameTime = Callable[[Said, str, Said, str], bool]
 
 
 def problem_with_numbers(
-    sentence: str, places: Sequence[Place], open_time: bool = False
+    sentence: str, places: Sequence[Place], same_time: SameTime | None = None
 ) -> NumberProblem | None:
-    """The first thing wrong with a number, a number in words or a period of the sentence.
-
-    `open_time`: a press release gives the period once, in its first lines, and the amounts in
-    lines of their own. Then an amount whose own line names no other period is let through, for a
-    fact checker that reads the passages together. Every period of the sentence must still stand
-    in one of them."""
+    """The first thing wrong with a number, a number in words or a period of the sentence."""
     everything = "\n".join(place.text for place in places)
     around = "\n".join([everything, *(place.before for place in places if place.is_table)])
     held = {one.digits for one in numbers_in(everything)}
@@ -76,7 +71,7 @@ def problem_with_numbers(
                 rf"(?<![\d.,]){re.escape(number.digits)}\s?{size[0].strip()}\b", everything
             ):
                 continue
-        said = [stands_in(one, sentence, place, open_time) for place in places]
+        said = [stands_in(one, sentence, place, same_time) for place in places]
         if None not in said:
             return max((why for why in said if why), key=ORDER.index, default="wrong_number")
     if not fractions_in(sentence) <= fractions_in(everything):
@@ -94,61 +89,27 @@ def problem_with_numbers(
 
 
 def stands_in(
-    said: Said, sentence: str, place: Place, open_time: bool = False
+    said: Said, sentence: str, place: Place, same_time: SameTime | None = None
 ) -> NumberProblem | None:
     """None when the place has this number, meaning the same."""
     if place.is_table:
         found = table_problems(said, sentence, place)
     else:
-        found = []
-        for start, end in sentences_of(place.text):
-            line = place.text[start:end]
-            for held in said_in(line):
-                if held.number.digits != said.number.digits:
-                    continue
-                problem = text_problem(
-                    said, held, years_around(place.text, start)
-                ) or moment_problem(said, held, place.text, start)
-                if problem == "wrong_period" and open_time and is_open(said, sentence, held, line):
-                    problem = None
-                found.append(problem)
+        found = [
+            None
+            if why == "wrong_period" and same_time and same_time(said, sentence, held, line)
+            else why
+            for start, line in ((at, place.text[at:end]) for at, end in sentences_of(place.text))
+            for held in said_in(line)
+            if held.number.digits == said.number.digits
+            for why in [
+                text_problem(said, held, years_around(place.text, start))
+                or moment_problem(said, held, place.text, start)
+            ]
+        ]
     if None in found:
         return None
     return max((one for one in found if one), key=ORDER.index, default="wrong_number")
-
-
-def is_open(said: Said, sentence: str, held: Said, line: str) -> bool:
-    """Whether the line of the passage leaves open of when its number is. It does not when it names
-    another time than the sentence, or when the sentence names none."""
-    if not (years_alone(sentence) or spans_in(sentence)):
-        return False
-    # In "$5, compared with $4 in 2024" the line says nothing of when the $5 is.
-    until = COMPARED.search(line, held.number.end)
-    own = until is None or any(
-        one.number.is_year
-        and (
-            one.number.start < held.number.start
-            or held.number.end < one.number.start < until.start()
-        )
-        for one in said_in(line)
-    )
-    theirs = held.years - UNCLEAR if own else set()
-    mine = said.years - UNCLEAR or set(years_alone(sentence))
-    if theirs and not theirs & (mine | fiscal_of(mine, line)):
-        return False
-    if said.span and held.span and said.span != held.span:
-        # "The quarter ended June 30" can be the second one.
-        both = sorted([said.span, held.span], key=lambda one: one != "three months")
-        if both[0] != "three months" or not both[1].endswith("quarter"):
-            return False
-    return not (said.moments and held.moments) or any(
-        same_moment(one, other) for one in said.moments for other in held.moments
-    )
-
-
-def fiscal_of(years: Collection[str], line: str) -> set[str]:
-    """A quarter that ended in October 2025 can be of fiscal 2026."""
-    return {named for named in FISCAL.findall(line) if str(int(named) - 1) in years}
 
 
 def seasons_in(text: str) -> set[str]:
