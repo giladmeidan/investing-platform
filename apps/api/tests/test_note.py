@@ -893,3 +893,42 @@ def test_the_year_of_another_sentence_is_not_that_of_the_outlook() -> None:
     material.passages["P1"] = Found("NLL", 1, 2, "a", "text", place, ((1, heading),))
     text = "It updated its 2028 outlook and expects 2028 sales of $5.1 billion."
     assert problem_of(Said(company="NLL", text=text, passages=["P1"]), material) is not None
+
+
+BOTH = (
+    " | {} Ended December 31, | | {} Ended December 31, | \n | 2026 | 2025 | 2026 | 2025\n"
+    "Revenue | $64.7 million | $57.0 million | $248.3 million | $221.1 million"
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "stands"),
+    [
+        ("was $248.3 million in 2026.", True),
+        ("was $221.1 million in 2025.", True),
+        ("was $64.7 million in the three months ended December 31, 2026.", True),
+        ("was $64.7 million in the quarter ended December 31, 2026.", True),
+        ("was $64.7 million in 2026.", False),
+        ("was $248.3 million in 2025.", False),
+        ("was $221.1 million in 2026.", False),
+        ("was $248.3 million in the quarter ended December 31, 2026.", False),
+        ("was $57.0 million in the quarter ended December 31, 2026.", False),
+        ("was $248.3 million in the nine months ended September 30, 2026.", False),
+    ],
+)
+@pytest.mark.parametrize("heads", [("Three Months", "Twelve Months"), ("Quarter", "Year")])
+def test_a_year_beside_its_last_quarter(text: str, stands: bool, heads: tuple[str, str]) -> None:
+    material = Material({"NLL": "Northlight Lamps"})
+    place = Place(BOTH.format(*heads), True, "Results")
+    material.passages["P1"] = Found("NLL", 1, 2, "a", "table", place)
+    one = Said(company="NLL", text=f"Northlight Lamps' revenue {text}", passages=["P1"])
+    assert (problem_of(one, material) is None) is stands
+
+
+def test_nine_months_beside_a_quarter_stay_apart() -> None:
+    material = Material({"NLL": "Northlight Lamps"})
+    place = Place(BOTH.format("Three Months", "Nine Months"), True, "Results")
+    material.passages["P1"] = Found("NLL", 1, 2, "a", "table", place)
+    for text in ("$248.3 million in 2026", "$248.3 million in the quarter ended December 31, 2026"):
+        one = Said(company="NLL", text=f"Northlight Lamps' revenue was {text}.", passages=["P1"])
+        assert problem_of(one, material) is not None

@@ -88,6 +88,11 @@ STRICT = {"non gaap", "adjusted", "noncontrolling", "non controlling", "minority
 IN_QUARTERS = re.compile(
     r"\bquarter|\bthree[ -]months?\b|\bQ[1-4]\b|\b[1-4]Q\b|\b3 months\b", re.IGNORECASE
 )
+A_LONG_PART = re.compile(
+    r"\b(?:six|nine|6|9)[ -]months?\b|\bhalf\b|\bto[- ]date\b|\bYTD\b|\b[1-4]H\b|\bH[12]\b",
+    re.IGNORECASE,
+)
+LENGTH = re.compile(r"\b(?:(?:three|twelve)[ -]months?|quarters?|years?) ended\b", re.IGNORECASE)
 A_WHOLE_YEAR = re.compile(
     r"\b(?:full|fiscal|whole)[- ]year\b|\bFY\w*|\byears? ended\b|\btwelve[ -]months?\b"
     r"|\bannual\b",
@@ -375,7 +380,9 @@ def only_its_columns(table: str, said: Sequence[Said], sentence: str) -> str:
     years = {
         at
         for at, head in heads.items()
-        if at not in quarters and (A_WHOLE_YEAR.search(head) or years_alone(head))
+        if at not in quarters
+        and not A_LONG_PART.search(head)
+        and (A_WHOLE_YEAR.search(head) or years_alone(head))
     }
     kinds = kinds_in(sentence)
 
@@ -385,8 +392,16 @@ def only_its_columns(table: str, said: Sequence[Said], sentence: str) -> str:
             return False
         return not (kinds_in(grid.grid[row][0]) & STRICT) - kinds
 
+    # With nothing but quarters and years, the cells left are of the right length of time. The
+    # check of tables would want the word "year" beside "in 2026".
+    first = next((at for at, one in enumerate(grid.values) if one), 0)
+    of_a_part = spans_in(sentence) or THE_QUARTER.search(sentence)
+    is_clear = quarters and years and quarters | years == set(heads) and not of_a_part
     lines = []
     for row, cells in enumerate(grid.grid):
+        if is_clear and row < first:
+            lines.append(" | ".join(LENGTH.sub(" ", cell) for cell in cells))
+            continue
         kept = [cells[0]]
         for column, cell in enumerate(cells[1:], start=1):
             digits = {one.digits for one in numbers_in(cell) if not one.is_year}
