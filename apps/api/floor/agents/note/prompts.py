@@ -18,7 +18,7 @@ from floor.agents.prompts import CHECK, CHECKER, CHECKER_TOKENS, DATA, WRITER, s
 from floor.agents.shapes import Verdict
 from floor.llm.model import Question
 
-VERSION = 3
+VERSION = 4
 EDITOR_TOKENS = 6_000
 
 EDIT = f"""\
@@ -176,9 +176,15 @@ def question_for_editor(material: Material) -> Question[Edited]:
 
 
 def question_for_checker(
-    company: str, text: str, written: str, passages: Sequence[str], material: Material
+    company: str,
+    text: str,
+    written: str,
+    passages: Sequence[str],
+    material: Material,
+    misquoted: Sequence[str] = (),
 ) -> Question[Verdict]:
-    """The company file's fact checker. It gets one sentence and its passages, nothing else."""
+    """The company file's fact checker. It gets one sentence and its passages, nothing else, and
+    the second time its own quotes that stand nowhere."""
     lines = [f"Company: {company}", "", f"<sentence>\n{safe(text)}\n</sentence>", ""]
     if figures := dict.fromkeys(HANDLE.findall(written)):
         lines.append("Our own code put these figures into the sentence, so they are right:")
@@ -194,6 +200,13 @@ def question_for_checker(
         mark = f'from="{one.origin}" kind="{one.kind}"'
         lines.append(f"<passage {mark}>\n{safe(one.place.text)}\n</passage>")
     lines += ["", "Judge the sentence."]
+    if misquoted:
+        lines += [
+            "",
+            "You judged it once, but these quotes do not stand in a passage word for word:",
+        ]
+        lines += [f"<quote>\n{safe(one)}\n</quote>" for one in misquoted]
+        lines.append("Judge it anew. Copy each quote exactly, and leave out no word in its middle.")
     return Question(
         agent="fact checker",
         model=CHECKER,

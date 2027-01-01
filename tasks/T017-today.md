@@ -9,7 +9,7 @@ branch: task/T017-today
 pr: 22
 done:
 waits:
-spend: 0.62
+spend: 0.77
 ---
 # T017: The daily note on Today
 
@@ -52,6 +52,7 @@ Ideas and the Saturday meeting (T022), news headlines in the text, reasons for m
 - **A release names its period once,** in its opening line, and gives the amounts in lines of their own. Three real notes showed what that does (1 January 2027): code took out 13 true sentences of 18, and nothing wrong stood. So for a note, code now proves the time over two passages (`note/periods.py`): an amount in a line that names no time, and is not what something is compared with, is of the quarter that the opening line names, when that names one quarter only. Of 13 invented copies of those sentences 8 pass. A heading over the line, or a sentence before it, that names another time or a plan stops that. What cannot be proven stays refused. The check of a file and of Ask is as before.
 - **The owner chose "Improve it first"** (1 January 2027, on the separate reader's card "Merge the daily note, though it drops about 4 in 10 true sentences?"). The goal is their mark on real releases: at most 1 of 10 true sentences lost, and still no wrong number, period or name.
 - **A second try.** A sentence that code refuses for a number goes back to the editor once, with the reason and its passages. The new one passes the same two checks or nothing changes. Nothing else is tried again: who rewords advice only hides it. When the limit is used up, what stands already stays. It costs one more call, only when something was refused.
+- **A wrong quote is asked about once more.** The fact checker sometimes finds a sentence right and then quotes the passage with words left out. Code does not count such an answer, so true news was lost: in the paid run of 1 January the chief executive who leaves. Now it is told which quote stands nowhere and judges anew. That second answer counts, whatever it is.
 - **Code adds the opening line** of a release to the sources of a sentence when that is all it lacks, so the owner and the fact checker see it too.
 - **More that code can prove,** for the note only, each with planted sentences against it: a total and its amount per share told "respectively" for two years, a year named twice, "a 2025 net loss of", "fiscal quarter", "EPS", a range as one amount, a quotation with its speaker in the middle, the company's own name in the rows of a table, an opening line that also announces an outlook, and the days of a quarter from the form that announces the release.
 - **Tables, for the note only:** a quarter's cell is hidden from a sentence on a year, and the other way round, and so are amounts "to date", of nine months, non-GAAP or of minority owners that the sentence does not name as such. "In 2026" fits a column "Twelve Months Ended December 31" beside its quarter.

@@ -19,7 +19,7 @@ from sqlalchemy.orm import Session
 
 from floor.agents.checks import HANDLE
 from floor.agents.graph import NO_USE
-from floor.agents.judging import judged
+from floor.agents.judging import judged, stands_in
 from floor.agents.note.checking import Checked, checked, openings_of
 from floor.agents.note.facts import NoNote, make
 from floor.agents.note.material import Material, material_for
@@ -171,16 +171,30 @@ def second_of(
 
 
 def judge(ask: Asks, run: Run, one: Checked, material: Material) -> Judged:
-    question = question_for_checker(
-        material.names[one.company], one.text, one.written, one.passages, material
-    )
-    try:
-        verdict = ask.ask(run, question)
-    except AiError as error:
-        if error.problem not in NO_USE:
-            raise
-        return Judged(finding="no_answer", why="", quotes=[])
-    return judged(verdict, [material.passages[name].place for name in one.passages])
+    """A "supported" with a quote that stands nowhere says nothing of the sentence. Then the fact
+    checker is asked once more, and that answer counts, whatever it is."""
+    places = [material.passages[name].place for name in one.passages]
+    misquoted: list[str] = []
+    for last in (False, True):
+        question = question_for_checker(
+            *(material.names[one.company], one.text, one.written, one.passages, material),
+            misquoted,
+        )
+        try:
+            verdict = ask.ask(run, question)
+        except AiError as error:
+            if error.problem not in NO_USE:
+                raise
+            return Judged(finding="no_answer", why="", quotes=[])
+        found = judged(verdict, places)
+        misquoted = [
+            quote
+            for quote in verdict.quotes
+            if not any(stands_in(quote, f"{place.text}\n{place.before}") for place in places)
+        ]
+        if last or found.finding != "no_quote" or not misquoted:
+            break
+    return found
 
 
 def keep(

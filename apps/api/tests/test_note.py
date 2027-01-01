@@ -14,7 +14,7 @@ from floor.agents.note.evals import Marks, bad, look_at, material_of, read_cases
 from floor.agents.note.material import Found, Material, Over, place_of
 from floor.agents.note.prompts import VERSION, question_for_editor
 from floor.agents.note.shapes import Corrected, Edited, Said, SaidAgain
-from floor.agents.note.work import sentences_from
+from floor.agents.note.work import judge, sentences_from
 from floor.agents.numbers import Place
 from floor.agents.prompts import CHECKER, WRITER
 from floor.agents.shapes import Verdict
@@ -956,3 +956,39 @@ def test_heads_that_are_not_plainly_a_year(heads: str) -> None:
         text = f"Northlight Lamps' revenue was ${amount} million in 2026."
         one = Said(company="NLL", text=text, passages=["P1"])
         assert problem_of(one, material) is not None
+
+
+class Misquotes:
+    """A fact checker whose first answers are set."""
+
+    def __init__(self, *verdicts: Verdict) -> None:
+        self._verdicts, self.asked = list(verdicts), list[str]()
+
+    def ask(self, run: Run, question: Question[Any]) -> Any:
+        self.asked.append(question.prompt)
+        return self._verdicts.pop(0)
+
+
+def verdict(quote: str, judgement: Any = "supported") -> Verdict:
+    return Verdict(quotes=[quote], why="", judgement=judgement, advice=False)
+
+
+WRONG_QUOTE, QUOTE = "Kestrel Ferries says revenue of $91.4 million", "$91.4 million"
+
+
+@pytest.mark.parametrize(
+    ("answers", "finding"),
+    [
+        ([verdict(QUOTE)], "supported"),
+        ([verdict(WRONG_QUOTE), verdict(QUOTE)], "supported"),
+        ([verdict(WRONG_QUOTE), verdict(WRONG_QUOTE)], "no_quote"),  # there is no third time
+        ([verdict(WRONG_QUOTE), verdict(QUOTE, "not_supported")], "not_supported"),
+        ([verdict(WRONG_QUOTE, "not_supported")], "not_supported"),  # a no is not asked again
+    ],
+)
+def test_a_wrong_quote_is_asked_about_once_more(answers: list[Verdict], finding: str) -> None:
+    [one] = checked([Said(company="KEST", text=GOOD, passages=["P22", "P23"])], EVERYTHING, 1)
+    checker = Misquotes(*answers)
+    assert judge(checker, Run("test"), one, EVERYTHING).finding == finding
+    assert len(checker.asked) == len(answers)
+    assert all(WRONG_QUOTE in prompt for prompt in checker.asked[1:])
