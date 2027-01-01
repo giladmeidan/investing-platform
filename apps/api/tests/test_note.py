@@ -761,6 +761,29 @@ def test_the_form_gives_the_days_of_the_quarter_in_its_release(
     assert (problem_of(one, material) is None) is stands
 
 
+@pytest.mark.parametrize(
+    "period",
+    [
+        "year and the quarter ended December 31, 2026",
+        "year and fourth quarter ended December 31, 2026",
+        "quarter and the year ended December 31, 2026",
+        "quarter and 12 months ended December 31, 2026",
+        "fiscal year, and the quarter ended December 31, 2026",
+        "quarter/year ended December 31, 2026",
+    ],
+)
+def test_an_opening_line_on_two_times_lends_neither(period: str) -> None:
+    opening = OPENING.replace("quarter ended December 31, 2026", period)
+    assert opening != OPENING
+    for cited in (1, 2):
+        assert (
+            in_a_release(
+                OF_THE_QUARTER, "Revenue was $210.0 million.", opening=opening, cited=cited
+            )
+            is not None
+        )
+
+
 def test_code_adds_the_opening_line_as_a_source() -> None:
     one = Said(company="KEST", text=GOOD, passages=["P23"])
     assert problem_of(one, EVERYTHING) == "wrong_period"

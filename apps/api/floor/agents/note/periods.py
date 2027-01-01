@@ -44,7 +44,11 @@ OPENS = re.compile(r"\b(?:announc|report)\w*\b.{0,80}\bresults\b", re.IGNORECASE
 # Beside a quarter, a release can also be about a longer time. Then its lines can be of either.
 LONGER = re.compile(
     r"\b(?:full|whole|entire)[- ](?:fiscal )?year\b|\bannual\b|\byears? (?:ended|ending)\b"
-    r"|\byear[- ]to[- ]date\b|\b(?:six|nine|twelve)[- ]months?\b|\bhalf\b"
+    r"|\byear[- ]to[- ]date\b|\b(?:six|nine|twelve|6|9|12)[- ]months?\b|\bhalf\b"
+    # "For the year and the quarter ended December 31", "2026 and fourth quarter", "Q4/FY"
+    r"|\b(?:years?|(?:19|20)\d\d)(?:,| and| &|/)+ ?(?:the |its )?(?:fiscal )?"
+    r"(?:(?:first|second|third|fourth|last|final)[- ])?(?:quarter|Q[1-4])"
+    r"|\b(?:quarter|Q[1-4]) ?/ ?(?:full )?(?:year|FY)"
     r"|\b(?:and|&) (?:the )?(?:fiscal )?(?:year|(?:19|20)\d\d)\b",
     re.IGNORECASE,
 )
