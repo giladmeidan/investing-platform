@@ -896,7 +896,7 @@ def test_the_year_of_another_sentence_is_not_that_of_the_outlook() -> None:
 
 
 BOTH = (
-    " | {} Ended December 31, | | {} Ended December 31, | \n | 2026 | 2025 | 2026 | 2025\n"
+    " | {} Ended December 31, |  | {} Ended December 31, | \n | 2026 | 2025 | 2026 | 2025\n"
     "Revenue | $64.7 million | $57.0 million | $248.3 million | $221.1 million"
 )
 
@@ -931,4 +931,28 @@ def test_nine_months_beside_a_quarter_stay_apart() -> None:
     material.passages["P1"] = Found("NLL", 1, 2, "a", "table", place)
     for text in ("$248.3 million in 2026", "$248.3 million in the quarter ended December 31, 2026"):
         one = Said(company="NLL", text=f"Northlight Lamps' revenue was {text}.", passages=["P1"])
+        assert problem_of(one, material) is not None
+
+
+@pytest.mark.parametrize(
+    "heads",
+    [
+        " | Twelve Months Ended | Three Months Ended\n | 2026 | 2025 | 2026 | 2025",
+        " | Three Months Ended |  |  | \n | 2026 | 2025 | 2026 | 2025",
+        " | Quarter Ended |  | Outlook for the Year Ended | \n | 2026 | 2025 | 2026 | 2025",
+        " | Quarter Ended |  | Trailing Twelve Months Ended | \n | 2026 | 2025 | 2026 | 2025",
+        " | Quarter Ended |  | Pro Forma Year Ended | \n | 2026 | 2025 | 2026 | 2025",
+        " | Quarter Ended |  | Year to Date | \n | 2026 | 2025 | 2026 | 2025",
+        " | Quarter Ended |  | 9 Months Ended | \n | 2026 | 2025 | 2026 | 2025",
+        " | Quarter Ended |  | Ten Months Ended | \n | 2026 | 2025 | 2026 | 2025",
+        " | 13 Weeks Ended |  | 39 Weeks Ended | \n | 2026 | 2025 | 2026 | 2025",
+    ],
+)
+def test_heads_that_are_not_plainly_a_year(heads: str) -> None:
+    rows = "\nRevenue | $64.7 million | $57.0 million | $248.3 million | $221.1 million"
+    material = Material({"NLL": "Northlight Lamps"})
+    material.passages["P1"] = Found("NLL", 1, 2, "a", "table", Place(heads + rows, True, "Results"))
+    for amount in ("64.7", "248.3"):
+        text = f"Northlight Lamps' revenue was ${amount} million in 2026."
+        one = Said(company="NLL", text=text, passages=["P1"])
         assert problem_of(one, material) is not None

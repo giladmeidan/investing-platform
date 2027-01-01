@@ -86,15 +86,29 @@ KIND = re.compile(
 )
 STRICT = {"non gaap", "adjusted", "noncontrolling", "non controlling", "minority", "minorities"}
 IN_QUARTERS = re.compile(
-    r"\bquarter|\bthree[ -]months?\b|\bQ[1-4]\b|\b[1-4]Q\b|\b3 months\b", re.IGNORECASE
-)
-A_LONG_PART = re.compile(
-    r"\b(?:six|nine|6|9)[ -]months?\b|\bhalf\b|\bto[- ]date\b|\bYTD\b|\b[1-4]H\b|\bH[12]\b",
+    r"\bquarter|\bthree[ -]months?\b|\b(?:1[234]|thirteen|fourteen)[ -]weeks\b"
+    r"|\bQ[1-4]\b|\b[1-4]Q\b|\b3 months\b",
     re.IGNORECASE,
 )
-LENGTH = re.compile(r"\b(?:(?:three|twelve)[ -]months?|quarters?|years?) ended\b", re.IGNORECASE)
+A_LONG_PART = re.compile(
+    r"\b(?:two|four|five|six|seven|eight|nine|ten|eleven|[24-9]|1[01])[ -]months?\b"
+    r"|\b(?!(?:1[234]|5[23]|thirteen|fourteen|fifty[- ](?:two|three))[ -]weeks)"
+    r"(?:\d+|\w+(?:-\w+)?)[ -]weeks?\b"
+    r"|\bperiods?\b|\bhalf\b|\bto[- ]date\b|\bYTD\b|\b[1-4]H\b|\bH[12]\b|\btrailing\b|\b[TL]TM\b",
+    re.IGNORECASE,
+)
+# What a head may say beside its length of time and its date. "Outlook" or "pro forma" may not.
+HEAD_REST = re.compile(
+    rf"{MONTH}(?![a-z])|\b(?:fiscal|unaudited|audited|in|as|reported|actual|gaap|and|us"
+    r"|thousands|millions|billions|dollars|except|per|share|amounts|data)\b|[\W\d_]",
+    re.IGNORECASE,
+)
+LENGTH = re.compile(
+    r"\b(?:(?:three|twelve|3|12)[ -]months?|quarters?|years?) ended\b", re.IGNORECASE
+)
 A_WHOLE_YEAR = re.compile(
-    r"\b(?:full|fiscal|whole)[- ]year\b|\bFY\w*|\byears? ended\b|\btwelve[ -]months?\b"
+    r"\b12[ -]months\b|\b(?:5[23]|fifty[- ](?:two|three))[ -]weeks\b"
+    r"|\b(?:full|fiscal|whole)[- ]year\b|\bFY\w*|\byears? ended\b|\btwelve[ -]months?\b"
     r"|\bannual\b",
     re.IGNORECASE,
 )
@@ -372,8 +386,9 @@ def only_its_columns(table: str, said: Sequence[Said], sentence: str) -> str:
     """A table without the cells that the sentence cannot mean: a quarter's amount for one that it
     tells of a year, or the other way round, and another kind of profit than it names."""
     grid = Table(table)
+    first = first_of(grid)
     heads = {
-        column: " ".join(grid.heads(len(grid.grid), column))
+        column: " ".join(over(grid, first, column))
         for column in range(1, max(len(cells) for cells in grid.grid))
     }
     quarters = {at for at, head in heads.items() if IN_QUARTERS.search(head)}
@@ -387,6 +402,8 @@ def only_its_columns(table: str, said: Sequence[Said], sentence: str) -> str:
     kinds = kinds_in(sentence)
 
     def is_meant(one: Said, row: int, column: int) -> bool:
+        if A_LONG_PART.search(heads[column]) and not A_LONG_PART.search(sentence):
+            return False
         in_quarter = bool(one.span) or THE_QUARTER.search(sentence) is not None
         if (column in quarters and not in_quarter) or (quarters and column in years and in_quarter):
             return False
@@ -394,9 +411,9 @@ def only_its_columns(table: str, said: Sequence[Said], sentence: str) -> str:
 
     # With nothing but quarters and years, the cells left are of the right length of time. The
     # check of tables would want the word "year" beside "in 2026".
-    first = next((at for at, one in enumerate(grid.values) if one), 0)
     of_a_part = spans_in(sentence) or THE_QUARTER.search(sentence)
     is_clear = quarters and years and quarters | years == set(heads) and not of_a_part
+    is_clear = is_clear and has_plain_heads(grid, first, heads)
     lines = []
     for row, cells in enumerate(grid.grid):
         if is_clear and row < first:
@@ -410,6 +427,43 @@ def only_its_columns(table: str, said: Sequence[Said], sentence: str) -> str:
             kept.append(cell if fits else "\u2013")
         lines.append(" | ".join(kept))
     return "\n".join(lines)
+
+
+def first_of(grid: Table) -> int:
+    """The first row with amounts. The 9 of "9 Months Ended" is none."""
+    for at, cells in enumerate(grid.grid):
+        words = [
+            re.sub(r"\b\d+[ -](?:months?|weeks?)\b", "", cell, flags=re.I) for cell in cells[1:]
+        ]
+        if any(not one.is_year for cell in words for one in numbers_in(cell)):
+            return at
+    return len(grid.grid)
+
+
+def over(grid: Table, first: int, column: int) -> list[str]:
+    """The titles over a column. An empty one belongs to its left."""
+    found = []
+    for cells in grid.grid[:first]:
+        left = [one for one in cells[1 : column + 1] if one.strip()]
+        found += left[-1:] if len(cells) > column else []
+    return found
+
+
+def has_plain_heads(grid: Table, first: int, heads: dict[int, str]) -> bool:
+    """Each column has a length of time over it, in rows as wide as the table, and the heads say
+    nothing else, such as "Outlook for the year ended"."""
+    width = max(len(cells) for cells in grid.grid)
+    rows = [cells for cells in grid.grid[:first] if any(cell.strip() for cell in cells[1:])]
+    return (
+        all(len(cells) == width for cells in rows)
+        and all(IN_QUARTERS.search(one) or A_WHOLE_YEAR.search(one) for one in heads.values())
+        # Twelve months to September can be a fiscal year, or the last twelve.
+        and not {month for cells in rows for cell in cells for _, (month, _) in moments_in(cell)}
+        - {"Dec"}
+        and not any(
+            HEAD_REST.sub("", LENGTH.sub(" ", cell)) for cells in rows for cell in cells[1:]
+        )
+    )
 
 
 def named(opening: Times, cited: Sequence[Cited]) -> Times:
