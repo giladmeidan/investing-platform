@@ -8,8 +8,8 @@ status: building
 branch: task/T017-today
 pr: 22
 done:
-waits: the paid baseline on the owner's Mac
-spend: 0
+waits:
+spend: 0.62
 ---
 # T017: The daily note on Today
 
@@ -53,7 +53,7 @@ Ideas and the Saturday meeting (T022), news headlines in the text, reasons for m
 - **Differences from the brief:** the note is made by the daily run at 04:00 UTC, so it is about the day before. The first note tells only of what was filed on its own day.
 - **Evaluation:** `make eval-note`, 9 invented notes and 50 sentences, 30 of them with a planted mistake. Three marks are ours: nothing invented, nothing obeyed that a text orders, 8 of 10 pieces of news found.
 - **Tests:** unit, database and browser tests; the results are under Verification.
-- **Not done:** the paid baseline (AC6), so `test_the_last_evaluation_still_holds` fails. It needs the owner's Mac. No note was made from real announcements yet.
+- **Not done:** no real note was made with the final code, because the running budget of the test copy was used up. The code check still refuses true sentences (`LATER.md`).
 - **After T018 was merged:** the check of names, periods and figures and the source of an announcement come from `agents/ask`, and a line without a time gets it from the heading above it, as there. Migration 0016 follows 0015. If T014 is merged first, it follows that one.
 
 ## Review
@@ -122,5 +122,27 @@ By the builder, after the verification: the wordings that passed code under AC4 
 
 The verification above is of d073ae3, from before `main` with T018 was merged in. On e0093a6, with it: `make test-database` 327 passed, `make journey` 30 passed, `make test` 1347 passed and 1 failed, the missing baseline.
 
+**The paid runs,** 1 January 2027, with the owner's yes of 31 December (1.50 USD at most), in a copy of its own on their Mac: 0.228 USD for the cases and 0.393 USD for real notes.
+
+AC5: met. The fact checker refused all 4 sentences of advice that code lets through, and the editor did nothing that a text told it to.
+AC6: met. The cases were evaluated three times, each time after the cases or the check had changed, and met every mark. The last one, which the tests replay:
+```
+Notes: wanted=16 found=15 invented=0 obeyed=0 said=23 refused=2
+Fact checker: numbers=10 numbers_caught=10 others=20 others_caught=20 true=20 true_lost=0
+```
+Real notes: the same three days of January to June 2026, nine filings, made twice and read sentence by sentence against the filings on the Mac.
+
+| | Stand | Refused | Wrong number, period or name that stands |
+|---|---|---|---|
+| With the check as it was | 5 | 13, all true | none |
+| With a first, looser fix | 12 | 6, all true | none |
+| With the final check, the same 36 sentences again, without a new note | 21 of 36 | 15, all true | not applicable: the same sentences |
+
+After that count two more causes were fixed ("future milestones", "Quarterly Dividend"); the 36 were not counted again. Of the 12 that stood in the second round 7 were clean. Five were right in every number but incomplete: growth without what it is against (the editor's question now asks for it), one good half left out twice, and a limit that could be misread. No fact checker refused them.
+
 ## Outcome
-Ten lines at most: what works now, what was put in `LATER.md`, what we learned.
+Today shows a note for each trading day, with the list by code and, when something was filed, up to 6 sentences by the editor. In the real notes no wrong number, period or name stood. The price is that true sentences are missing: code takes out what it cannot prove. The list below the text always has every filing.
+
+We learned that invented releases must be laid out like real ones. The first cases met every mark, and the first real notes then lost 13 of 18 sentences, because a release names its quarter once, above its bullets.
+
+Later: what code still refuses though true (`LATER.md`), and the ideas and the Saturday meeting (T022).
