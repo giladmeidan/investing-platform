@@ -66,6 +66,7 @@ A small system on one computer. Two apps and one database, not microservices.
 
 - The code is in `agents/note`. The list is made once and never changes. Without a new announcement or report that has text or figures, it ends there and costs nothing.
 - The editor never gets a price, so it cannot give a reason for a move. A sentence about one stands only when its own source speaks of it.
+- A sentence that code refuses for a number goes back to the editor once, and the new one passes both checks again. Nothing else gets a second try.
 - When the AI fails, the list stays and says why the text is missing. Nobody tries that text again: the next note is about the next day.
 - A note has a lower limit than other runs, `note_usd`.
 
