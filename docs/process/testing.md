@@ -40,6 +40,8 @@ The gate plays the answers in the baseline again. So a changed question, case or
 
 `make eval-ask` does the same for the questions to the floor, with cases and a baseline of its own (`ask_cases.yaml`, `ask_baseline.json`, and `VERSION` in `agents/ask/prompts.py`). Its fact checker is the one of the company file, so a change of that question needs both baselines. The writer gets all the material there is, not what a search found: the search is tested without a model.
 
+`make eval-note` does the same for the daily note, with cases and a baseline of its own (`note_cases.yaml`, `note_baseline.json`, and `VERSION` in `agents/note/prompts.py`). Its fact checker is the one of the company file, so a change of that question needs both baselines.
+
 ## Evidence in a task file
 
 One entry per criterion, with the unedited lines that prove it:

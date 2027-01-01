@@ -129,6 +129,18 @@ class Settings(BaseSettings):
     # The Ask screen shows so many of the last questions.
     ask_shown: int = Field(default=20, gt=0)
 
+    # The most that the sentences of one daily note may cost, below the limit of any run.
+    note_usd: Decimal = Field(default=Decimal("0.15"), ge=0)
+    note_sentences: int = Field(default=6, gt=0)
+    # So many characters of announcements go to the editor: of all together, and of one.
+    note_characters: int = Field(default=45_000, ge=1000, le=100_000)
+    note_each_characters: int = Field(default=20_000, ge=1000)
+    # A filing that could not be read in time is still told so many days after it.
+    note_late_days: int = Field(default=7, ge=0)
+    # Today shows so many of the largest moves, and links to so many of the last notes.
+    note_moves: int = Field(default=5, gt=0)
+    notes_listed: int = Field(default=30, gt=0)
+
     # The daily run is due at this hour, in UTC. At 4 the SEC has closed for the day, all year.
     daily_hour_utc: int = Field(default=4, ge=0, le=23)
     # Automatic runs, until the owner first uses the switch on Floor activity.

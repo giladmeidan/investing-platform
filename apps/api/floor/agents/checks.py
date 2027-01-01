@@ -11,7 +11,7 @@ import re
 from collections.abc import Mapping, Sequence
 from typing import Literal, get_args
 
-from floor.agents.fits import problem_with_numbers
+from floor.agents.fits import SameTime, problem_with_numbers
 from floor.agents.numbers import DOWN, NAMES, UP, NumberProblem, Place, numbers_in, spans_in
 from floor.agents.shapes import Figure
 
@@ -142,6 +142,7 @@ def problem_with(
     passages: Sequence[str],
     given: Mapping[str, Place],
     figures: Mapping[str, Figure],
+    same_time: SameTime | None = None,
 ) -> Problem | None:
     """The first reason why a sentence may not stand. None: it may."""
     if not text.strip() or not text.isprintable():
@@ -167,7 +168,7 @@ def problem_with(
         return problem
     if handles:
         plain = A_QUARTER.sub(" ", plain)  # compared with the figures already
-    if problem := problem_with_numbers(plain, [given[one] for one in passages]):
+    if problem := problem_with_numbers(plain, [given[one] for one in passages], same_time):
         return problem
     # Without a passage only the figures are a source, so nothing else may be said at all.
     return None if passages or is_known(text) else "no_source"

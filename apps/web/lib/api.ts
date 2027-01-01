@@ -123,6 +123,12 @@ export function writeFile(ticker: string): Promise<Result<Answer<FilePath, "post
   return known(ask("POST", path, timeoutMs()));
 }
 
+/** The newest daily note, or the one of this day. */
+export function readToday(day?: string): Promise<Result<Answer<"/today", "get">>> {
+  const choice = day ? `?${new URLSearchParams({ day })}` : "";
+  return known(ask("GET", `/today${choice}`, timeoutMs()));
+}
+
 /** Turns the daily runs on or off. */
 export function setAutomatic(
   on: boolean,

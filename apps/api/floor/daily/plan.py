@@ -65,6 +65,8 @@ def make_daily(session: Session, settings: Settings, now: datetime) -> FloorRun:
         for what in ("reports", "announcements", "prices", "news"):
             if what not in OF_THE_SEC or company in with_reports:
                 steps.append(FloorStep(what=what, company_id=company.id))
+    # The note comes after all that is read, and before the files, which can take long.
+    steps.append(FloorStep(what="note"))
     steps += [FloorStep(what="file", company_id=one.id) for one in with_reports]
     # Less than a day lies between them after a change of the hour.
     missed = 0 if last is None else max((due - last) // DAY - 1, 0)

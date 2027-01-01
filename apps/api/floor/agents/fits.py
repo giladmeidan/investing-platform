@@ -8,7 +8,7 @@ sentence that is left out costs little, and a wrong number costs the owner's tru
 from __future__ import annotations
 
 import re
-from collections.abc import Sequence
+from collections.abc import Callable, Sequence
 
 from floor.agents.numbers import (
     CHANGED,
@@ -40,8 +40,14 @@ from floor.agents.numbers import (
 )
 from floor.agents.tables import table_problems
 
+# Whether a number of the sentence and the same one in a line of a passage are of one time, although
+# that line alone does not show it: (said, sentence, held, line).
+type SameTime = Callable[[Said, str, Said, str], bool]
 
-def problem_with_numbers(sentence: str, places: Sequence[Place]) -> NumberProblem | None:
+
+def problem_with_numbers(
+    sentence: str, places: Sequence[Place], same_time: SameTime | None = None
+) -> NumberProblem | None:
     """The first thing wrong with a number, a number in words or a period of the sentence."""
     everything = "\n".join(place.text for place in places)
     around = "\n".join([everything, *(place.before for place in places if place.is_table)])
@@ -65,7 +71,7 @@ def problem_with_numbers(sentence: str, places: Sequence[Place]) -> NumberProble
                 rf"(?<![\d.,]){re.escape(number.digits)}\s?{size[0].strip()}\b", everything
             ):
                 continue
-        said = [stands_in(one, sentence, place) for place in places]
+        said = [stands_in(one, sentence, place, same_time) for place in places]
         if None not in said:
             return max((why for why in said if why), key=ORDER.index, default="wrong_number")
     if not fractions_in(sentence) <= fractions_in(everything):
@@ -82,17 +88,24 @@ def problem_with_numbers(sentence: str, places: Sequence[Place]) -> NumberProble
     return None
 
 
-def stands_in(said: Said, sentence: str, place: Place) -> NumberProblem | None:
+def stands_in(
+    said: Said, sentence: str, place: Place, same_time: SameTime | None = None
+) -> NumberProblem | None:
     """None when the place has this number, meaning the same."""
     if place.is_table:
         found = table_problems(said, sentence, place)
     else:
         found = [
-            text_problem(said, held, years_around(place.text, start))
-            or moment_problem(said, held, place.text, start)
-            for start, end in sentences_of(place.text)
-            for held in said_in(place.text[start:end])
+            None
+            if why == "wrong_period" and same_time and same_time(said, sentence, held, line)
+            else why
+            for start, line in ((at, place.text[at:end]) for at, end in sentences_of(place.text))
+            for held in said_in(line)
             if held.number.digits == said.number.digits
+            for why in [
+                text_problem(said, held, years_around(place.text, start))
+                or moment_problem(said, held, place.text, start)
+            ]
         ]
     if None in found:
         return None

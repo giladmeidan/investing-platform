@@ -74,8 +74,10 @@ function Automatic({ floor }: { floor: FloorPage }) {
       </form>
       <p className="max-w-[80ch] pt-2 text-xs text-dim">
         Each day at {hour} the reports, announcements, prices and news of every company
-        are read, which is free. A company file is written again only when a new report is
-        there. What was missed while this computer slept is made up once.
+        are read, which is free. After a day with trading the daily note is made, and AI
+        writes its text for some cents when a company told something new. A company file
+        is written again only when a new report is there. What was missed while this
+        computer slept is made up once.
       </p>
     </section>
   );

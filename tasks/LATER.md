@@ -24,6 +24,8 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Ideas in Ask.** Ask answers "Ideas and how they did. Ask cannot read them yet." (`CANNOT` in `agents/ask/checking.py`). When T014 and T015 are merged: search the cards and their record, take both sides of "Should I buy?" from the card, and add cases to `ask_cases.yaml`.
 - **Correcting a sentence of an answer.** Ask takes out what does not stand; a company file gets one new try. When good answers lose their main sentence.
 - **Comparing two companies in one sentence.** Ask puts them side by side. When the owner misses the comparison: code would do it, from our figures.
+- **A second try for the daily note's text.** When the AI did not answer, that note keeps only its list. When it happens more than once a month.
+- **Announcements whose text is read after their note.** The note names them, and no later one sums them up. When the owner misses one.
 - **Search by meaning (pgvector).** When Ask cannot find what is in the files.
 - **Sign-in and cloud hosting.** When the owner wants to use it away from the Mac.
 - **More news for Tel Aviv companies, from Google News.** Its feed had far more on Bezeq than Yahoo's, but it is for personal feed readers only and searches by name. When the owner misses news on one of them.
@@ -58,3 +60,6 @@ Work put off on purpose. Each entry names what brings it back. Whoever writes a 
 - **Two kinds of shares with an uneven part of the profit** (T013). The check on the number of shares does not notice when a small second kind earns much more a share. When such a company is on the list.
 - **What an ADR stands for, from the text of the report** (T013). Some first pages say only "American Depositary Shares", so there is no number. When a company on the list needs it.
 - **"Subordinate Voting Shares"** (T013) are not known as a plain share, so such a company, often a Canadian one, has no years of profit. When one is on the list.
+- **"Before trading in its shares was halted"** (T017) is refused as advice, though true, because the shared check (`agents/checks.py`) wants a word on the company beside "its shares". When true sentences are lost often, together with a new evaluation of every agent.
+- **True sentences that a daily note still loses** (T017). 15 of 36 real ones, mostly for their period: a year with two amounts against the year before ("compared with a 2024 loss of"), the month in which a deal was announced, a quotation that says only "Q3", "EPS" in place of "per share", the company's own name in other rows of a table, and a quarter's name that only another page ties to its dates. Each needs a proof by code and planted sentences against it, as in `agents/note/periods.py`. When the owner misses news in "In short", or with the next paid evaluation.
+- **One-sided sentences in a daily note** (T017). The weak part of a quarter without the strong one that the same passage names. The fact checker let two pass. Same time.

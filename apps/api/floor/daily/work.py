@@ -8,6 +8,7 @@ app from before an update.
 from __future__ import annotations
 
 import logging
+import re
 import time
 from collections.abc import Callable
 from dataclasses import dataclass, field
@@ -23,6 +24,8 @@ from sqlalchemy.orm import Session
 from floor.agents import runs
 from floor.agents.material import texts_of
 from floor.agents.models import FileRun
+from floor.agents.note import work as note_work
+from floor.agents.note.models import DailyNote
 from floor.agents.routes import get_asker
 from floor.agents.saved import connect
 from floor.companies import announcement_reading, news_reading, price_reading, reading, text_reading
@@ -61,6 +64,7 @@ NOT_NOW = (
     *("too_many", "unreachable"),
 )
 
+Stage = Literal["read", "note", "file"]  # in this order
 End = Literal["done", "failed", "put_off", "dropped"]
 Ended = tuple[End, str | None]
 DROPPED: Ended = ("dropped", None)
@@ -79,6 +83,7 @@ class Floor:
     asker: Callable[[], Asker | None]
     now: Callable[[], datetime] = field(default=lambda: datetime.now(UTC))
     wait: Callable[[float], None] = time.sleep
+    editor: Callable[[], Asker | None] = field(default=lambda: None)  # it has a limit of its own
 
     def work(self) -> None:
         """Does everything that is waiting or due, and comes back."""
@@ -102,11 +107,11 @@ class Floor:
             ).all()
             for run in opened:
                 if run.due_at is not None and not automatic:
-                    end_early(run, "switched_off", now)
+                    end_early(session, run, "switched_off", now)
                 elif run.due_at is not None and run.due_at < last_due(now, self.settings):
                     # It stopped on an earlier day. The new run reads everything afresh, and a
                     # file that was begun goes on after its last paid step.
-                    end_early(run, "overtaken", now)
+                    end_early(session, run, "overtaken", now)
                 else:
                     run.started_at = run.started_at or now
                     return run.id
@@ -119,7 +124,9 @@ class Floor:
 
     def go_through(self, run_id: int) -> None:
         self.read_all(run_id)
-        while (step := self.next_step(run_id, files=True)) is not None:
+        while (step := self.next_step(run_id, "note")) is not None:
+            self.do(run_id, step, self.note)
+        while (step := self.next_step(run_id, "file")) is not None:
             self.do(run_id, step, self.file)
         with Session(self.engine) as session, session.begin():
             run = session.get_one(FloorRun, run_id)
@@ -130,24 +137,24 @@ class Floor:
         be connected yet."""
         for last in [False] * (self.settings.daily_rounds - 1) + [True]:
             after, left = 0, False
-            while (step := self.next_step(run_id, files=False, after=after)) is not None:
+            while (step := self.next_step(run_id, "read", after)) is not None:
                 after = step
                 left = not self.do(run_id, step, self.read, last=last) or left
             if not left:
                 return
             self.wait(self.settings.daily_pause_seconds)
 
-    def next_step(self, run_id: int, files: bool, after: int = 0) -> int | None:
+    def next_step(self, run_id: int, stage: Stage, after: int = 0) -> int | None:
         """None: nothing is left, or the owner turned the automatic runs off."""
         with Session(self.engine) as session, session.begin():
             run = session.get_one(FloorRun, run_id)
             if run.ended_at is None and run.kind == "daily":
                 if not is_automatic(session, self.settings):
-                    end_early(run, "switched_off", self.now())
+                    end_early(session, run, "switched_off", self.now())
             wanted = [
                 step.position
                 for step in run.steps
-                if step.state == "open" and (step.what == "file") == files and step.position > after
+                if step.state == "open" and stage_of(step) == stage and step.position > after
             ]
             return wanted[0] if wanted else None
 
@@ -160,8 +167,8 @@ class Floor:
             if step.company is not None and step.company.hidden_at is not None:
                 step.state, step.ended_at = "dropped", self.now()  # no longer on the list
                 return True
-            # What a file cost is counted from its first start, also when the app stopped since.
-            if step.what != "file" or step.started_at is None:
+            # What these two cost is counted from the first start, also when the app stopped since.
+            if step.what not in ("file", "note") or step.started_at is None:
                 step.started_at = self.now()
         try:
             state, note = how(run_id, position)
@@ -247,6 +254,28 @@ class Floor:
             return "failed", f"{'new_' if is_new and what else ''}{what}{outcome.problem}"
         return "done", "new_announcement" if is_new else "nothing_new"
 
+    # --- The daily note: a list that is free, and a few sentences only when something is new
+
+    def note(self, run_id: int, position: int) -> Ended:
+        with Session(self.engine) as session, session.begin():
+            step = session.get_one(FloorStep, (run_id, position))
+            due = session.get_one(FloorRun, run_id).due_at or self.now()
+            if step.note_id is None:
+                made = note_work.begin(
+                    *(session, self.settings, due.astimezone(UTC).date(), self.now()),
+                    read_in(session.get_one(FloorRun, run_id)),
+                )
+                if not isinstance(made, DailyNote):
+                    return ("done" if made == "closed" else "failed"), made
+                step.note_id = made.id
+            number = step.note_id
+            waits = session.get_one(DailyNote, number).state == "writing"
+        if waits:
+            note_work.write(self.engine, self.settings, self.editor(), number)
+        with Session(self.engine) as session:
+            state = session.get_one(DailyNote, number).state
+        return "done", {"written": "edited", "failed": "list_only"}.get(state, "quiet")
+
     # --- Writing a file, which costs money
 
     def file(self, run_id: int, position: int) -> Ended:
@@ -320,6 +349,27 @@ class Floor:
         return None
 
 
+def read_in(run: FloorRun) -> set[int]:
+    """The companies whose lists of filings the SEC gave in this run. One page of a filing that
+    did not come changes nothing about that."""
+    asked = [step for step in run.steps if step.what in OF_THE_SEC]
+    without = {
+        step.company_id
+        for step in asked
+        if not (
+            step.state == "done"
+            or (step.state == "failed" and re.match("text_|(new_)?page_", step.note or ""))
+        )
+    }
+    return {step.company_id for step in asked if step.company_id} - without
+
+
+def stage_of(step: FloorStep) -> Stage:
+    if step.what == "note":
+        return "note"
+    return "file" if step.what == "file" else "read"
+
+
 def of_reading(problem: str | None) -> Ended:
     return ("failed", problem) if problem else ("done", "read")
 
@@ -342,11 +392,15 @@ def earlier(
     ).first()
 
 
-def end_early(run: FloorRun, why: Literal["switched_off", "overtaken"], now: datetime) -> None:
+def end_early(
+    session: Session, run: FloorRun, why: Literal["switched_off", "overtaken"], now: datetime
+) -> None:
     run.why, run.ended_at = why, now
     for step in run.steps:
         if step.state == "open":
             step.state, step.ended_at = "dropped", now
+            if step.what == "note" and step.note_id is not None:
+                note_work.give_up(session)
 
 
 # --- The thread
@@ -364,6 +418,7 @@ def floor() -> Floor:
         get_prices(),
         get_news(),
         lambda: get_asker(engine, settings),
+        editor=lambda: note_work.editor(engine, settings),
     )
 
 

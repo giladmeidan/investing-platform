@@ -56,6 +56,20 @@ A small system on one computer. Two apps and one database, not microservices.
 - When nothing is found, no second model is asked. One question has a lower limit than other runs, `ask_one_question_usd`.
 - Nothing is corrected, unlike in a file, and a question that stopped does not go on.
 
+## How a daily note is made
+
+```
+ make the list ──► store it ──► write ──► check by code ──► check the facts ──► store
+ code: closes,                  Sonnet: at most  as in a file, and   Haiku: one sentence   what fails is
+ new filings                    6 sentences      no market moves     and its passages      taken out
+```
+
+- The code is in `agents/note`. The list is made once and never changes. Without a new announcement or report that has text or figures, it ends there and costs nothing.
+- The editor never gets a price, so it cannot give a reason for a move. A sentence about one stands only when its own source speaks of it.
+- A sentence that code refuses for a number goes back to the editor once, and the new one passes both checks again. Nothing else gets a second try.
+- When the AI fails, the list stays and says why the text is missing. Nobody tries that text again: the next note is about the next day.
+- A note has a lower limit than other runs, `note_usd`.
+
 ## How a daily run goes
 
 - A thread of the API looks each minute. When the last due hour has no run, it makes one, with all its steps.
@@ -89,5 +103,6 @@ Breaking one of these blocks a merge.
 | Years of profit | The price divided by the diluted profit of one share of a financial year, both in today's shares (P/E). No number when a split or the kind of share is not certain |
 | Announcement | What a company told the SEC between its reports: form 8-K, or 6-K for a foreign company. Its text is read once and never changed |
 | Question | What the owner asked on the Ask screen, with its answer. Hidden at most, never deleted |
+| Daily note | What is new about the companies up to a trading day: a list made by code, with the editor's few sentences on top. One made after a pause covers the whole pause |
 | Limited | A company without SEC reports: prices and news only |
 | Run | One pass over the companies, daily or for the files that the owner asked for, with its steps and cost. Inside it, each file has a run of the analyst |

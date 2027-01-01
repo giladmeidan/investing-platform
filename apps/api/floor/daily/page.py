@@ -12,6 +12,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
 from floor.agents.models import FileRun
+from floor.agents.note.models import DailyNote
 from floor.agents.runs import WORDS as OF_FILES
 from floor.companies.models import Company
 from floor.core import locks
@@ -24,7 +25,7 @@ from floor.llm.ledger import limits_of, spent_in_month
 from floor.llm.models import AiCall
 from floor.llm.problems import SAID
 
-What = Literal["dollar", "indexes", "reports", "announcements", "prices", "news", "file"]
+What = Literal["dollar", "indexes", "reports", "announcements", "prices", "news", "note", "file"]
 StepState = Literal["open", "done", "failed", "put_off", "dropped"]
 
 GOOD = {
@@ -38,6 +39,10 @@ GOOD = {
     "no_file": "none yet, and a first one is written only when you ask for it",
     "no_text": "none, because no report's text could be read yet",
     "no_parts": "not written, because no main part was found in the new report",
+    "edited": "made, with the editor's sentences",
+    "quiet": "made, with nothing for the editor to write about",
+    "list_only": "made, but without the editor's sentences; Today says why",
+    "closed": "none, because no market had a new close",
     "failed_today": "it failed not long ago; the next daily run tries it again",
     "gave_up": "not tried again for these reports; the button on the company's page still works",
 }
@@ -59,8 +64,14 @@ OF_YAHOO = {
 }
 
 
+OF_THE_NOTE = {
+    "no_closes": "not made, because the S&P 500 or the TA-125 could not be read",
+    "fault": FAULT,
+}
+
+
 class ShownStep(BaseModel):
-    ticker: str | None  # empty: the dollar rate or the indexes
+    ticker: str | None  # empty: the dollar rate, the indexes or the daily note
     what: What
     state: StepState
     said: str  # how it ended, in words; empty while it is open
@@ -211,16 +222,21 @@ def said_of(step: FloorStep) -> str:
             begun = "new ones were read, but not all" if new else "one could not be read"
             return f"{begun}: {said}"
         return f"the figures were read, but not the report's text: {said}" if text else said
+    if step.what == "note":
+        return OF_THE_NOTE[step.note]
     return OF_YAHOO[step.note]
 
 
 def cost_of(session: Session, step: FloorStep) -> Decimal:
     """A file that goes on on another day has one run of the analyst and two steps here. Each
     call counts in the step that made it."""
-    if step.file_run_id is None or step.started_at is None:
+    run_id = step.file_run_id
+    if step.note_id is not None:
+        run_id = session.get_one(DailyNote, step.note_id).run_id
+    if run_id is None or step.started_at is None:
         return Decimal(0)
     calls = select(func.coalesce(func.sum(AiCall.cost), 0)).where(
-        AiCall.run_id == step.file_run_id, AiCall.asked_at >= step.started_at
+        AiCall.run_id == run_id, AiCall.asked_at >= step.started_at
     )
     if step.ended_at:
         calls = calls.where(AiCall.asked_at <= step.ended_at)

@@ -3,6 +3,7 @@
 from alembic import context
 
 from floor.agents import models  # noqa: F401  (fills Base.metadata, with the companies' tables)
+from floor.agents.note import models as note_models  # noqa: F401
 from floor.core.database import Base
 from floor.llm import models as llm_models  # noqa: F401
 

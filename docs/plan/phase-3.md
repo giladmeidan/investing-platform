@@ -1,6 +1,6 @@
 # Phase 3: facts, rules and costs behind the plan
 
-Approved by the owner on 31 December 2026. The tasks are T012 to T018 in `tasks/`, all full track and Guarded, one after the other, once T010 and T011 are merged. The exit criteria are in [dev_plan.md](dev_plan.md).
+Approved by the owner on 31 December 2026. The tasks are T012 to T018 and T022 in `tasks/`, all full track and Guarded. Since 31 December 2026 those that do not need each other are built side by side. T022 was split from T017. The exit criteria are in [dev_plan.md](dev_plan.md).
 
 ## Facts checked (31 December 2026)
 

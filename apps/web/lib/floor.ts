@@ -27,11 +27,12 @@ export const WHAT: Record<Step["what"], string> = {
   announcements: "Announcements",
   prices: "Prices",
   news: "News",
+  note: "Daily note",
   file: "Company file",
 };
 
-/** The steps of one company together, in the order of the run. The dollar rate and
- * the indexes have no company. */
+/** The steps of one company together, in the order of the run. The dollar rate,
+ * the indexes and the daily note have no company. */
 export function byCompany(steps: Step[]): { ticker: string | null; steps: Step[] }[] {
   const rows = new Map<string | null, Step[]>();
   for (const step of steps)

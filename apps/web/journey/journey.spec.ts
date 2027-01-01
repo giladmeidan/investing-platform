@@ -588,6 +588,41 @@ test("turn on the automatic runs, have the files written, and turn them off", as
   );
   await fits();
 
+  // The same run made the daily note. Mostly nothing new was filed for it, so no AI.
+  await expect(daily.getByRole("row", { name: /^All/ })).toContainText(
+    "Daily note: made",
+  );
+  await page
+    .getByRole("navigation", { name: "Screens" })
+    .getByRole("link", { name: "Today", exact: true })
+    .click();
+  await expect(main.getByRole("heading", { name: /^Note for \d/ })).toBeVisible();
+  await expect(main.getByRole("region", { name: "Markets" })).toContainText(
+    /S&P 500.*since.*TA-125.*since.*One US dollar.*since/,
+  );
+  // The invented Tel Aviv prices have no value on one day in eleven. On such a day the share is
+  // named as one without a new close, and is no move. No company may be left out.
+  const moves = main.getByRole("region", { name: "Largest moves" });
+  await expect(moves.locator("tbody tr").first()).toBeVisible();
+  const noClose = await moves
+    .getByText("No new close: BEZQ.TA.", { exact: true })
+    .count();
+  await expect(moves.locator("tbody tr")).toHaveCount(4 - noClose);
+  for (const ticker of noClose
+    ? ["AAPL", "KO", "TSEM"]
+    : ["AAPL", "KO", "TSEM", "BEZQ.TA"]) {
+    await expect(moves.locator("tbody tr").filter({ hasText: ticker })).toHaveCount(1);
+  }
+  // Between midnight and the hour of the daily run, and on a Sunday, the note is about the day of
+  // the newest sample filing, so there is news and the invented editor is asked.
+  await expect(
+    main.getByText(/(No AI was asked for it|an invented model)\. It cost \$0/),
+  ).toBeVisible();
+  await fits();
+  await moves.getByRole("link", { name: "AAPL" }).click();
+  await heading(page, "Apple");
+  await page.goto("/activity");
+
   const files = main.getByRole("region", { name: "Files to write" });
   await expect(files.getByText(/^It costs \$\d\.\d\d at most$/)).toBeVisible();
   await expect(files.getByText(/KO/)).toBeVisible();
@@ -630,6 +665,8 @@ test("without the database the screens say so, and recover by themselves", async
   compose("stop --timeout 5 db");
   try {
     await expect(banner).toBeVisible({ timeout: 15_000 });
+    await page.reload();
+    await expect(page.getByText("The daily note cannot be read")).toBeVisible();
     await page.getByRole("link", { name: "Companies" }).click();
     await expect(page.getByText("The company list cannot be read")).toBeVisible();
   } finally {
