@@ -9,7 +9,7 @@ branch: task/T017-today
 pr: 22
 done:
 waits:
-spend: 0.77
+spend: 0.92
 ---
 # T017: The daily note on Today
 
