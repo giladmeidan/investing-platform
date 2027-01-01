@@ -16,7 +16,7 @@ from floor.agents.ask.checking import REASONS as OF_AN_ANSWER
 from floor.agents.ask.checking import problem_of as of_an_answer
 from floor.agents.ask.checking import ticker_of
 from floor.agents.checks import HANDLE, Problem, filled
-from floor.agents.note.material import Material
+from floor.agents.note.material import Found, Material
 from floor.agents.note.periods import Cited, Line, half_a_range, plainly, same_time
 from floor.agents.note.shapes import Said
 from floor.agents.numbers import Said as InSentence
@@ -143,25 +143,15 @@ def problem_of(one: Said, material: Material) -> Problem | str | None:
         return "market"
     if half_a_range(one.text, [item.place.text for item in found]):
         return "wrong_number"
-    # Two announcements can be of two quarters.
-    one_release = len({(item.company, item.announcement_id) for item in found}) == 1
 
     def of_one_time(said: InSentence, sentence: str, held: InSentence, line: str) -> bool:
-        lines = [
-            Line(line, text[: text.index(line)], item.number, item.over)
-            for item in found
-            if line in (text := plainly(item.place.text))
-        ]
+        holding = [item for item in found if line in plainly(item.place.text)]
         # The same words can stand in two places. Then both must be of that time.
-        return bool(one_release and lines) and all(
-            same_time(said, sentence, held, one, cited) for one in lines
+        return bool(holding) and all(
+            same_time(said, sentence, held, line_of(item, line), on_its_page(item, found))
+            for item in holding
         )
 
-    cited = [
-        Cited(item.number, plainly(item.place.text), item.over)
-        for item in found
-        if not item.place.is_table
-    ]
     plain = replace(
         material,
         passages={
@@ -173,3 +163,19 @@ def problem_of(one: Said, material: Material) -> Problem | str | None:
     return of_an_answer(
         one.model_copy(update={"text": plainly(one.text)}), plain, same_time=of_one_time
     )
+
+
+def line_of(item: Found, line: str) -> Line:
+    text = plainly(item.place.text)
+    return Line(line, text[: text.index(line)], item.number, item.over)
+
+
+def on_its_page(item: Found, found: Sequence[Found]) -> list[Cited]:
+    """Another page, such as the next exhibit, can be of another quarter."""
+    return [
+        Cited(one.number, plainly(one.place.text), one.over)
+        for one in found
+        if not one.place.is_table
+        and (one.company, one.announcement_id, one.origin)
+        == (item.company, item.announcement_id, item.origin)
+    ]

@@ -389,6 +389,16 @@ def test_a_smaller_heading_does_not_end_the_time_of_the_one_above(
     assert in_a_release(OF_THE_QUARTER, line, *under, again) is None
 
 
+def test_another_page_lends_no_quarter() -> None:
+    material = Material({"NLL": "Northlight Lamps"})
+    for at, (page, text) in enumerate([("EX-99.1", OPENING), ("EX-99.2", LINE)], start=1):
+        place = Place(text)
+        material.passages[f"P{at}"] = Found("NLL", 1, at, page, "text", place)
+    text = "Revenue was $64.7 million in the quarter ended December 31, 2026."
+    one = Said(company="NLL", text=text, passages=["P1", "P2"])
+    assert problem_of(one, material) == "wrong_period"
+
+
 def test_the_title_gives_the_quarter_its_name() -> None:
     line = "Revenue was $210.0 million."
     assert in_a_release(OF_THE_QUARTER, line, heading="Fourth Quarter Highlights") is None
