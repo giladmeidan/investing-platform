@@ -15,6 +15,23 @@ class Said(BaseModel):
     passages: Names
 
 
+class SaidAgain(BaseModel):
+    id: Line  # of the sentence that did not stand
+    text: Line  # empty: nothing can be said
+    passages: Names
+
+
+class Corrected(BaseModel):
+    sentences: list[SaidAgain]
+
+    @classmethod
+    def invented(cls, prompt: str) -> str:
+        """For the made-up model: it gives up each sentence."""
+        names = re.findall(r'<sentence id="(S\d+)"', prompt)
+        said = [SaidAgain(id=name, text="", passages=[]) for name in names]
+        return cls(sentences=said).model_dump_json()
+
+
 class Edited(BaseModel):
     sentences: list[Said]
 

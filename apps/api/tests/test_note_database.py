@@ -91,6 +91,7 @@ class Desk:
 
     def __post_init__(self) -> None:
         self.said: list[dict[str, Any]] = []
+        self.again: list[dict[str, Any]] = []  # the second try
         self.verdicts: dict[str, dict[str, Any]] = {}
         self.stop_at = -1
         self.world.player.network = Network(self.answer)
@@ -105,6 +106,8 @@ class Desk:
         body = json.loads(request.content)
         if EDIT in json.dumps(body, ensure_ascii=False) or "Write the note." in str(body):
             return message(text=json.dumps({"sentences": self.said}))
+        if "Write the sentences again." in str(body):
+            return message(text=json.dumps({"sentences": self.again}))
         [sentence] = re.findall(r"<sentence>\n(.*)\n</sentence>", body["messages"][0]["content"])
         good = verdict("supported", "a plant in Haifa")
         return message(text=json.dumps(self.verdicts.get(sentence, good)))
@@ -307,11 +310,24 @@ def test_each_sentence_opens_its_source_and_the_rest_is_taken_out(desk: Desk) ->
     )
     assert out[invented] == ("not_supported", "Nothing says so.")
     assert len(out) == 4 and all(finding for finding, _ in out.values())
-    assert len(desk.asked) == 3  # the editor, and one check for each that code let pass
+    # The editor, one check for each that code let pass, and a second try for the wrong amount.
+    assert len(desk.asked) == 4
     [told] = note["announcements"]
     assert (told["ticker"], told["announcement"]["number"]) == ("KO", filing.number)
     run = desk.get("/floor")["runs"][0]
     assert Decimal(run["cost"]) == Decimal(note["cost"]) > 0
+
+
+def test_a_sentence_put_right_is_stored_in_the_place_of_the_first(desk: Desk) -> None:
+    desk.announce(TUESDAY)
+    wrong = "The plant of Coca-Cola cost $50 million."
+    right = "Coca-Cola's plant in Haifa cost $40 million."
+    desk.said = [{"company": "KO", "text": wrong, "passages": ["P1"]}]
+    desk.again = [{"id": "S1", "text": right, "passages": ["P1"]}]
+    desk.run_on(WEDNESDAY)
+    note = desk.note()
+    assert [one["text"] for one in note["sentences"]] == [right]
+    assert note["refused"] == [] and len(note["sentences"][0]["sources"]) == 1
 
 
 def test_the_editor_gets_no_prices_and_nothing_that_talks_to_a_machine(desk: Desk) -> None:

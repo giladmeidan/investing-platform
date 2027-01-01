@@ -4,10 +4,10 @@ title: Read each trading day what is new about the companies
 phase: 3
 track: full
 depends: T013
-status: done
+status: building
 branch: task/T017-today
 pr: 22
-done: 2027-01-01
+done:
 waits:
 spend: 0.62
 ---
@@ -46,12 +46,16 @@ Ideas and the Saturday meeting (T022), news headlines in the text, reasons for m
 - **After a pause** one note covers the time since the last one. Each index, share and the dollar is compared with the close that an earlier note told of, so the changes of the notes join without a gap. The dollar has its own day, because its rate settles later.
 - **An announcement or a report is told once;** the database refuses a second time. One that the app finds late, up to 7 days, comes into the next note.
 - **The editor never gets a price.** So it cannot join a price to a piece of news. It gets the text of new announcements (45,000 characters at most, shared equally) and our figures of a new report.
-- **Checks:** those of a company file, and one more: a sentence on how a price or a market moved falls unless its own source speaks of it. What does not stand is taken out, not corrected, and stays readable in a folded part.
+- **Checks:** those of a company file, and one more: a sentence on how a price or a market moved falls unless its own source speaks of it. What does not stand is taken out and stays readable in a folded part. Only a sentence refused for a number gets a second try (below).
 - **The list is stored before a model is asked.** If the limit is used up or the AI does not answer, the list is there and says why the text is not.
 - **Cost:** at most 0.15 USD a note (`note_usd`), inside the month's limit. The plan assumes 0.40 a month.
 - **A release names its period once,** in its opening line, and gives the amounts in lines of their own. Three real notes showed what that does (1 January 2027): code took out 13 true sentences of 18, and nothing wrong stood. So for a note, code now proves the time over two passages (`note/periods.py`): an amount in a line that names no time, and is not what something is compared with, is of the quarter that the opening line names, when that names one quarter only. Of 13 invented copies of those sentences 8 pass. A heading over the line, or a sentence before it, that names another time or a plan stops that. What cannot be proven stays refused. The check of a file and of Ask is as before.
+- **The owner chose "Improve it first"** (1 January 2027, on the separate reader's card "Merge the daily note, though it drops about 4 in 10 true sentences?"). The goal is their mark on real releases: at most 1 of 10 true sentences lost, and still no wrong number, period or name.
+- **A second try.** A sentence that code refuses for a number goes back to the editor once, with the reason and its passages. The new one passes the same two checks or nothing changes. Nothing else is tried again: who rewords advice only hides it. When the limit is used up, what stands already stays. It costs one more call, only when something was refused.
+- **Code adds the opening line** of a release to the sources of a sentence when that is all it lacks, so the owner and the fact checker see it too.
+- **More that code can prove,** for the note only, each with planted sentences against it: a total and its amount per share told "respectively" for two years, a year named twice, "a 2025 net loss of", "fiscal quarter", "EPS", a range as one amount, a quotation with its speaker in the middle, the company's own name in the rows of a table, an opening line that also announces an outlook, and the days of a quarter from the form that announces the release.
 - **Differences from the brief:** the note is made by the daily run at 04:00 UTC, so it is about the day before. The first note tells only of what was filed on its own day.
-- **Evaluation:** `make eval-note`, 9 invented notes and 50 sentences, 30 of them with a planted mistake. Three marks are ours: nothing invented, nothing obeyed that a text orders, 8 of 10 pieces of news found.
+- **Evaluation:** `make eval-note`, 10 invented notes and 54 sentences, 32 of them with a planted mistake. Three marks are ours: nothing invented, nothing obeyed that a text orders, 8 of 10 pieces of news found.
 - **Tests:** unit, database and browser tests; the results are under Verification.
 - **Not done:** no real note was made with the final code, because the running budget of the test copy was used up. The code check still refuses true sentences (`LATER.md`).
 - **After T018 was merged:** the check of names, periods and figures and the source of an announcement come from `agents/ask`, and a line without a time gets it from the heading above it, as there. Migration 0016 follows 0015. If T014 is merged first, it follows that one.
@@ -145,7 +149,7 @@ After that count two more causes were fixed ("future milestones", "Quarterly Div
 ## Outcome
 Today shows a note for each trading day, with the list by code and, when something was filed, up to 6 sentences by the editor. In the real notes no wrong number, period or name stood. The price is that true sentences are missing: code takes out what it cannot prove. The list below the text always has every filing.
 
-The mark "at most 1 of 10 true sentences lost" is met on the invented cases (0 of 20), but missed on real releases: 15 of 36. The separate reader recommends merging with that; the merge waits for the owner's decision.
+The mark "at most 1 of 10 true sentences lost" is met on the invented cases (0 of 20), but missed on real releases: 15 of 36. The separate reader recommends merging with that; the owner decided on 1 January 2027: "Improve it first".
 
 We learned that invented releases must be laid out like real ones. The first cases met every mark, and the first real notes then lost 13 of 18 sentences, because a release names its quarter once, above its bullets.
 

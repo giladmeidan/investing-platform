@@ -13,12 +13,23 @@ from dataclasses import replace
 from pydantic import BaseModel
 
 from floor.agents.ask.checking import REASONS as OF_AN_ANSWER
+from floor.agents.ask.checking import names_of, ticker_of, with_its_time
 from floor.agents.ask.checking import problem_of as of_an_answer
-from floor.agents.ask.checking import ticker_of
 from floor.agents.checks import HANDLE, Problem, filled
+from floor.agents.fits import moment_problem, text_problem, years_around
 from floor.agents.note.material import Found, Material
-from floor.agents.note.periods import Cited, Line, half_a_range, plainly, same_time
+from floor.agents.note.periods import (
+    Cited,
+    Line,
+    half_a_range,
+    one_end_of,
+    opening_of,
+    plainly,
+    same_time,
+    with_its_only_year,
+)
 from floor.agents.note.shapes import Said
+from floor.agents.numbers import Place
 from floor.agents.numbers import Said as InSentence
 from floor.agents.shapes import Finding
 
@@ -94,6 +105,8 @@ class Checked(BaseModel):
     figures: list[int]  # the stored ones that it rests on
     finding: Finding | None = None  # None: nothing speaks against it so far
     why: str = ""
+    problem: str | None = None  # the name of what code has against it
+    first: str | None = None  # the sentence that stood here before the second try
     quotes: list[str] = []
 
 
@@ -106,6 +119,8 @@ def checked(said: Sequence[Said], material: Material, most: int) -> list[Checked
         ticker = ticker_of(raw.company, material.names) or raw.company
         one = raw.model_copy(update={"company": ticker, "text": text})
         problem = problem_of(one, material)
+        if problem == "wrong_period" and (found := with_its_opening(one, material)):
+            one, problem = found, None
         handles = [name for name in HANDLE.findall(one.text) if name in material.figures]
         numbers = [number for name in handles for number in material.figures[name].figures]
         has_all = problem not in ("no_such_source", "odd_text")
@@ -118,6 +133,7 @@ def checked(said: Sequence[Said], material: Material, most: int) -> list[Checked
             figures=list(dict.fromkeys(numbers)),
             finding="by_code" if problem else None,
             why=REASONS[problem] if problem else "",
+            problem=problem,
         )
         same = [at for at, old in enumerate(kept) if (old.company, old.text) == (new.company, text)]
         if not same:
@@ -125,6 +141,32 @@ def checked(said: Sequence[Said], material: Material, most: int) -> list[Checked
         elif kept[same[0]].finding and not new.finding:
             kept[same[0]] = new
     return kept
+
+
+def with_its_opening(one: Said, material: Material) -> Said | None:
+    """The same sentence with the opening line of its release as a source, when that is all it
+    lacks. The owner and the fact checker then see that line too."""
+    for name in openings_of(one.passages, material):
+        if name in one.passages:
+            continue
+        more = one.model_copy(update={"passages": [*one.passages, name]})
+        if problem_of(more, material) is None:
+            return more
+    return None
+
+
+def openings_of(passages: Sequence[str], material: Material) -> list[str]:
+    """The passages that open the pages of these."""
+    pages = {page_of(material.passages[name]) for name in passages if name in material.passages}
+    return [
+        name
+        for name, held in material.passages.items()
+        if page_of(held) in pages and not held.place.is_table and opening_of(held.place.text)
+    ]
+
+
+def page_of(item: Found) -> tuple[str, int, str]:
+    return item.company, item.announcement_id, item.origin
 
 
 def problem_of(one: Said, material: Material) -> Problem | str | None:
@@ -148,21 +190,61 @@ def problem_of(one: Said, material: Material) -> Problem | str | None:
         holding = [item for item in found if line in plainly(item.place.text)]
         # The same words can stand in two places. Then both must be of that time.
         return bool(holding) and all(
-            same_time(said, sentence, held, line_of(item, line), on_its_page(item, found))
+            same_time(
+                said,
+                sentence,
+                held,
+                line_of(item, line),
+                on_its_page(item, found),
+                on_other_pages(item, found),
+            )
+            or is_of_the_only_year(said, sentence, held, line, item)
             for item in holding
         )
 
     plain = replace(
         material,
         passages={
-            name: replace(item, place=replace(item.place, text=plainly(item.place.text)))
+            name: replace(item, place=for_the_check(item, material))
             for name, item in material.passages.items()
             if name in one.passages
         },
     )
     return of_an_answer(
-        one.model_copy(update={"text": plainly(one.text)}), plain, same_time=of_one_time
+        one.model_copy(
+            update={"text": plainly(one_end_of(one.text, [item.place.text for item in found]))}
+        ),
+        plain,
+        same_time=of_one_time,
     )
+
+
+def for_the_check(item: Found, material: Material) -> Place:
+    text = plainly(item.place.text)
+    if item.place.is_table:
+        text = without_own_name(text, item.company, material.names[item.company])
+    return replace(item.place, text=text)
+
+
+def without_own_name(table: str, ticker: str, name: str) -> str:
+    """ "Net income attributable to Harbour Foods" without the name, which the sentence has anyway
+    and which would pull each of its numbers to that row. Not when two rows are the same then."""
+    words = rf" attributable to {names_of(ticker, name).pattern}"
+    shorter = re.sub(words, "", table)
+    titles = [line.split(" | ")[0].strip() for line in shorter.split("\n")]
+    titles = [one.casefold() for one in titles if one]
+    return shorter if len(titles) == len(set(titles)) else table
+
+
+def is_of_the_only_year(
+    said: InSentence, sentence: str, held: InSentence, line: str, item: Found
+) -> bool:
+    if (one := with_its_only_year(said, sentence)) is None:
+        return False
+    place = with_its_time(replace(item.place, text=plainly(item.place.text)))
+    start = place.text.index(line)
+    problem = text_problem(one, held, years_around(place.text, start))
+    return (problem or moment_problem(one, held, place.text, start)) is None
 
 
 def line_of(item: Found, line: str) -> Line:
@@ -175,7 +257,15 @@ def on_its_page(item: Found, found: Sequence[Found]) -> list[Cited]:
     return [
         Cited(one.number, plainly(one.place.text), one.over)
         for one in found
+        if not one.place.is_table and page_of(one) == page_of(item)
+    ]
+
+
+def on_other_pages(item: Found, found: Sequence[Found]) -> list[Cited]:
+    return [
+        Cited(one.number, plainly(one.place.text), one.over)
+        for one in found
         if not one.place.is_table
-        and (one.company, one.announcement_id, one.origin)
-        == (item.company, item.announcement_id, item.origin)
+        and page_of(one) != page_of(item)
+        and (one.company, one.announcement_id) == (item.company, item.announcement_id)
     ]

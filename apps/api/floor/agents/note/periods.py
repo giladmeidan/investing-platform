@@ -10,7 +10,7 @@ from __future__ import annotations
 
 import re
 from collections.abc import Sequence
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 
 from floor.agents.numbers import (
     MONTH,
@@ -33,6 +33,13 @@ PERIOD = re.compile(
     re.IGNORECASE,
 )
 MOST_LABEL = 120  # characters
+# "And provided guidance for its fourth quarter" is not what the results are about.
+ALSO_GUIDES = re.compile(
+    r"\b(?:provid|issu|gave|giv|updat)\w* (?:its |an? )?(?:guidance|outlook) for (?:its |the )?"
+    rf"{PERIOD.pattern}",
+    re.IGNORECASE,
+)
+OF_A_RELEASE = re.compile(r"\bissued (?:a|its) (?:press|news|earnings) release\b", re.IGNORECASE)
 OPENS = re.compile(r"\b(?:announc|report)\w*\b.{0,80}\bresults\b", re.IGNORECASE)
 # Beside a quarter, a release can also be about a longer time. Then its lines can be of either.
 LONGER = re.compile(
@@ -48,6 +55,8 @@ AGAINST = re.compile(
     r"|(?:the )?(?:prior|previous|same|preceding|year)\b|last year\b)))\b",
     re.IGNORECASE,
 )
+RESPECTIVELY = re.compile(r"\brespectively\b", re.IGNORECASE)
+PER_SHARE = re.compile(r"\bper (?:\w+ ){0,2}share\b|\bEPS\b", re.IGNORECASE)
 NEXT_PART = re.compile(r", (?:and|while|with|but)\b|;")
 YEAR_ON_YEAR = re.compile(r"\byear[- ](?:over|on)[- ]year\b|\byoy\b", re.IGNORECASE)
 A_YEAR_BEFORE = re.compile(rf"(?:{YEAR_BEFORE.pattern})(?:[- ](?:period|quarter))?", re.IGNORECASE)
@@ -106,6 +115,7 @@ def periods_in(text: str) -> list[Times]:
 
 def opening_of(text: str) -> Times | None:
     """What a release is about, when that is one quarter and nothing else."""
+    text = ALSO_GUIDES.sub(" ", text)
     found = periods_in(text)
     if not OPENS.search(text) or LONGER.search(text) or len(found) != 1:
         return None
@@ -166,14 +176,24 @@ class Line:
     over: tuple[tuple[int, str], ...]  # the headings over it, with their numbers
 
 
-def same_time(said: Said, sentence: str, held: Said, here: Line, cited: Sequence[Cited]) -> bool:
+def same_time(
+    said: Said,
+    sentence: str,
+    held: Said,
+    here: Line,
+    cited: Sequence[Cited],
+    beside: Sequence[Cited] = (),
+) -> bool:
     """Whether code can show that the sentence tells this amount of its own time. `cited` are all
-    passages that the sentence names."""
+    passages of the same page that the sentence names, and `beside` those of the other pages of
+    that announcement."""
     line, sentence = without_basis(here.text), without_basis(sentence)
     if is_of_the_closing(said, sentence):
         # "Up to $5 million for future milestones" is a part of the price.
         plain = re.sub(r"\bfuture\b", " ", here.earlier + line, flags=re.IGNORECASE)
         return not times_in(line) and not OTHER_TIME.search(plain)
+    if RESPECTIVELY.search(line) and is_in_turn(said, sentence, held, line):
+        return True
     told = times_in(rest_of(own_part(said, sentence)))
     openings = [(one.number, found) for one in cited if (found := opening_of(one.text))]
     same = openings and all(found == openings[0][1] for _, found in openings)
@@ -182,6 +202,9 @@ def same_time(said: Said, sentence: str, held: Said, here: Line, cited: Sequence
     context = [here.earlier, *(text for number, text in here.over if number > at)]
     if opening and not all(goes_with(one, named(opening, cited)) for one in context):
         opening = None
+    announced = None if openings else release_of(beside)
+    if announced and not all(goes_with(one, announced) for one in context):
+        announced = None
     first = AGAINST.search(line)
     main = line[: first.start()] if first else line
     if held.number.start >= len(main):
@@ -215,8 +238,55 @@ def same_time(said: Said, sentence: str, held: Said, here: Line, cited: Sequence
     if own.years:  # it names its quarter, and another passage the days of that one
         known = [one for other in cited for one in periods_in(other.text) if covers(one, own)]
     else:
-        known = [opening] if opening and covers(opening, own) and not NOT_YET.search(main) else []
+        # The form itself says which days the "third quarter" of its press release has.
+        one = opening or announced
+        known = [one] if one and covers(one, own) and not NOT_YET.search(main) else []
     return any(covers(one, told) for one in known)
+
+
+def is_in_turn(said: Said, sentence: str, held: Said, line: str) -> bool:
+    """ "Net income and earnings per share in 2026 were $5 million and $1.20, respectively, compared
+    to $4 million and $1.00 in 2025": a year for each half. Only a total beside its amount per
+    share, because of two totals nobody could tell which is which."""
+    against = AGAINST.search(line)
+    if not against or AGAINST.search(line, against.end()) or len(set(years_alone(sentence))) > 2:
+        return False
+    for begin, end in ((0, against.start()), (against.end(), len(line))):
+        if not begin <= held.number.start < end:
+            continue
+        half = line[begin:end]
+        years = years_alone(half)
+        amounts = [one for one in numbers_in(half) if one.is_amount]
+        per_share = held.number.scale is None
+        near = said.near + sentence[said.number.end : said.number.end + 12]
+        return (
+            len(years) == 1
+            and said.years == {years[0]}
+            and is_compared(sentence, said.number.start) == (begin > 0)
+            and [one.scale is None for one in amounts] == [False, True]
+            and (PER_SHARE.search(near) is not None) == per_share
+            and not (spans_in(line) or moments_in(line) or LONGER.search(half))
+            and not (spans_in(sentence) or moments_in(sentence))
+            and not (OTHER_TIME.search(half) or NOT_YET.search(line))
+        )
+    return False
+
+
+def release_of(beside: Sequence[Cited]) -> Times | None:
+    """What the form says that its press release is about."""
+    found = [opening_of(one.text) for one in beside if OF_A_RELEASE.search(one.text)]
+    return found[0] if len(found) == 1 else None
+
+
+def with_its_only_year(said: Said, sentence: str) -> Said | None:
+    """ "It updated its 2026 outlook and expects 2026 sales of $5": one year, told twice."""
+    years = set(years_alone(sentence))
+    if said.years != {"?"} or len(years) != 1 or AGAINST.search(sentence):
+        return None
+    rest = re.sub(r"\bnow (?=expect|see|project)", "", sentence)
+    if spans_in(sentence) or moments_in(sentence) or OTHER_TIME.search(rest):
+        return None
+    return replace(said, years=frozenset(years))
 
 
 def named(opening: Times, cited: Sequence[Cited]) -> Times:
@@ -318,6 +388,29 @@ RANGE = re.compile(
     r"(?!\s*(?:\w+ )?(?:loss|below|lower|higher|less|more))",
     re.IGNORECASE,
 )
+# Who said it, between two parts of a quotation. What follows is a sentence of its own.
+SPEAKER = re.compile(
+    r",[\"\u201d] (?:said|says|commented|added) [^\"\u201c\u201d;\d]{3,120}\.\s+[\"\u201c](?=[A-Z])"
+)
+# "A 2025 net loss of $5 million" is "a net loss of $5 million in 2025".
+YEAR_FIRST = re.compile(
+    r"\b(?P<one>an?) (?P<year>(?:19|20)\d\d) (?P<what>(?:[A-Za-z-]+ ){0,4}"
+    r"(?:loss|profit|income|revenues?|sales|charge|gain)) of (?P<much>[$€£₪]\d[\d,]*(?:\.\d+)?"
+    r"(?: (?:thousand|million|billion)\b)?)(?![\d.,]*\d)",
+    re.IGNORECASE,
+)
+FISCAL_QUARTER = re.compile(
+    r"\b(first|second|third|fourth) fiscal quarter of (?:fiscal )?(?:year )?(?=(?:19|20)\d\d\b)",
+    re.IGNORECASE,
+)
+EPS = re.compile(r"\bEPS\b")
+# "Earnings per share were $3" is "earnings were $3 per share", which the check of tables knows.
+EACH_SHARE = re.compile(
+    r"\bearnings per share (?P<is>was|were|of) (?P<much>[$€£₪]\d[\d,]*(?:\.\d+)?)"
+    r"(?![\d.,]*\d| (?:to|thousand|million|billion)\b|\s*[-\u2013])"
+    r"(?=(?:\D|(?:19|20)\d\d\b)*$)",  # the words would count for the next amount too
+    re.IGNORECASE,
+)
 BULLET = re.compile(r"^\s*[\u2022\u25cf\u25aa\u00b7]\s*")
 
 
@@ -327,7 +420,7 @@ def value_of(digits: str) -> float:
 
 def plainly(text: str) -> str:
     """ "$1 - $2 million" as "$1 million to $2 million", because a dash can also be a minus, and
-    "up 5% (4% at constant rates)" with "up" before both."""
+    "up 5% (4% at constant rates)" with "up" before both. A quotation goes without its speaker."""
 
     def both(one: re.Match[str]) -> str:
         if value_of(one["low"]) >= value_of(one["high"]):
@@ -339,7 +432,28 @@ def plainly(text: str) -> str:
         way = "down" if one["way"].lower() in DOWNS else "up"
         return f"{one['way']}{one['by']}{one['basis'] or ''} ({way} {one['aside']}"
 
-    return STEADY.sub(aside, RANGE.sub(both, BULLET.sub("", text)))
+    text = SPEAKER.sub(". ", BULLET.sub("", text))
+    text = FISCAL_QUARTER.sub(r"\1 quarter of fiscal year ", EPS.sub("earnings per share", text))
+    text = YEAR_FIRST.sub(r"\g<one> \g<what> of \g<much> in \g<year>", text)
+    text = EACH_SHARE.sub(r"earnings \g<is> \g<much> per share", text)
+    return STEADY.sub(aside, RANGE.sub(both, text))
+
+
+def one_end_of(sentence: str, cited: Sequence[str]) -> str:
+    """A range that stands as it is in a source, by its lower end. Both ends are of the same thing
+    then, and only the lower one has the words beside it that name it."""
+    everything = " ".join(cited)
+
+    def lower(one: re.Match[str]) -> str:
+        low = re.escape(one["low"])
+        there = [it for it in RANGE.finditer(everything) if it["low"] == one["low"]]
+        alone = len(re.findall(rf"(?<![\d.,]){low}(?!\d|[.,]\d)", everything)) > len(there)
+        same = {(it["sign"], it["high"], it["scale"].lower()) for it in there}
+        if alone or same != {(one["sign"], one["high"], one["scale"].lower())}:
+            return one[0]
+        return f"{one['sign']}{one['low']}{one['scale']}"
+
+    return RANGE.sub(lower, sentence)
 
 
 def half_a_range(sentence: str, cited: Sequence[str]) -> bool:

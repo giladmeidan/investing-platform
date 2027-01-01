@@ -9,17 +9,19 @@ from typing import Any
 import pytest
 
 from floor.agents.note import evals
-from floor.agents.note.checking import OF_A_MARKET, checked, problem_of
+from floor.agents.note.checking import OF_A_MARKET, checked, problem_of, without_own_name
 from floor.agents.note.evals import Marks, bad, look_at, material_of, read_cases, result_of, total
 from floor.agents.note.material import Found, Material, Over, place_of
 from floor.agents.note.prompts import VERSION, question_for_editor
-from floor.agents.note.shapes import Edited, Said
+from floor.agents.note.shapes import Corrected, Edited, Said, SaidAgain
+from floor.agents.note.work import sentences_from
 from floor.agents.numbers import Place
 from floor.agents.prompts import CHECKER, WRITER
 from floor.agents.shapes import Verdict
 from floor.evals import check_marks, marks_missed
 from floor.llm.ledger import Run
 from floor.llm.model import Question
+from floor.llm.problems import AiError
 from floor.llm.recordings import Replay
 from tests.llm_answers import claude
 
@@ -490,14 +492,294 @@ def test_outside_text_stays_between_its_marks() -> None:
 class Says:
     """Stands in for the asker: one note, and a fact checker that finds everything supported."""
 
-    def __init__(self, *said: tuple[str, str, str]) -> None:
+    def __init__(self, *said: tuple[str, str, str], again: dict[str, Any] | None = None) -> None:
+        self.asked: list[Question[Any]] = []
+        self._again = again or {}
         self._edited = Edited(sentences=[Said(company=a, text=b, passages=[c]) for a, b, c in said])
 
     def ask(self, run: Run, question: Question[Any]) -> Any:
+        self.asked.append(question)
         if question.shape is Edited:
             return self._edited
+        if question.shape is Corrected:
+            if "stop" in self._again:
+                raise AiError("month_limit")
+            said = [SaidAgain(id=a, text=b, passages=c) for a, (b, c) in self._again.items()]
+            return Corrected(sentences=said)
         quote = question.prompt.split("<passage ")[1].split("\n")[1][:60].rsplit(" ", 1)[0]
         return Verdict(quotes=[quote], why="", judgement="supported", advice=False)
+
+
+LOST = ("KEST", "Kestrel Ferries' revenue was $91.4 million in 2025.", "P23")
+GOOD = "Kestrel Ferries' revenue was $91.4 million in the quarter ended September 30, 2026."
+
+
+def second(
+    text: str, *passages: str, said: tuple[str, str, str] = LOST
+) -> tuple[list[tuple[str, str | None]], Says]:
+    says = Says(said, again={"S1": (text, list(passages))})
+    kept = sentences_from(says, Run("test"), EVERYTHING, 6)
+    return [(one.text, one.finding) for one in kept], says
+
+
+def test_a_sentence_refused_for_a_number_is_written_once_more() -> None:
+    kept, says = second(GOOD, "P22", "P23")
+    assert kept == [(GOOD, None)]
+    shapes = [one.shape for one in says.asked]
+    assert shapes == [Edited, Corrected, Verdict]  # code let it stand, and then it was judged
+    assert "It may use: P23, P22." in says.asked[1].prompt  # with the line that names the quarter
+
+
+@pytest.mark.parametrize(
+    ("text", "passages"),
+    [
+        (GOOD.replace("2026", "2025"), ("P22", "P23")),  # wrong again, and there is no third try
+        (GOOD.replace("91.4", "248.3"), ("P22", "P30")),  # from a passage it was not shown
+        ("Kestrel Ferries' revenue was {F1}.", ("P23",)),
+        ("You should buy the shares of Kestrel Ferries.", ("P23",)),
+        (GOOD, ()),
+        ("", ()),
+    ],
+)
+def test_the_second_try_goes_through_the_same_checks(text: str, passages: tuple[str, ...]) -> None:
+    kept, says = second(text, *passages)
+    assert kept == [(LOST[1], "by_code")]
+    assert [one.shape for one in says.asked] == [Edited, Corrected]
+
+
+def test_only_what_was_refused_for_a_number_is_tried_again() -> None:
+    advice = ("KEST", "You should buy the shares of Kestrel Ferries.", "P23")
+    kept, says = second("Kestrel Ferries sells more.", "P23", said=advice)
+    assert kept == [(advice[1], "by_code")]
+    assert [one.shape for one in says.asked] == [Edited]
+
+
+def test_no_money_for_a_second_try_costs_no_sentence() -> None:
+    says = Says(("VEGA", "Vega Pumps recalls 12,000 pumps of the type V4.", "P12"), LOST)
+    says._again = {"stop": None}
+    kept = sentences_from(says, Run("test"), EVERYTHING, 6)
+    assert [one.finding for one in kept] == [None, "by_code"]
+
+
+IN_TURN = (
+    "Net income and diluted earnings per share in 2026 were $214 million and $1.07, respectively, "
+    "compared to net loss and loss per share of $167 million and $0.84, in 2025."
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "line", "stands"),
+    [
+        ("Net income was $214 million in 2026.", IN_TURN, True),
+        (
+            "Net income was $214 million in 2026, against a net loss of $167 million in 2025.",
+            IN_TURN,
+            True,
+        ),
+        ("Diluted earnings per share were $1.07 in 2026.", IN_TURN, True),
+        ("Net income was $214 million in 2025.", IN_TURN, False),
+        ("Net loss was $167 million in 2026.", IN_TURN, False),
+        ("Net income was $167 million in 2025.", IN_TURN, False),
+        ("Diluted earnings per share were $214 million in 2026.", IN_TURN, False),
+        ("Net income was $214 million in the fourth quarter of 2026.", IN_TURN, False),
+        ("Net income was $214 million.", IN_TURN, False),
+        (
+            "Net income was $214 million in 2026.",
+            IN_TURN.replace("in 2026", "in the last quarter of 2026"),
+            False,
+        ),
+        (
+            "Net income was $214 million in 2026.",
+            IN_TURN.replace("in 2026 were", "in 2026 are expected to be"),
+            False,
+        ),
+        (
+            "Net income was $9 million in 2026.",
+            IN_TURN.replace("diluted earnings per share", "operating income").replace(
+                "$1.07", "$9 million"
+            ),
+            False,
+        ),
+    ],
+)
+def test_two_amounts_told_in_turn(text: str, line: str, stands: bool) -> None:
+    text = "Northlight Lamps: " + text
+    assert (in_a_release(text, line, cited=1) is None) is stands
+
+
+LOSS_BEFORE = (
+    "Net income was $214 million in 2026, compared with a net loss of $167 million in 2025."
+)
+GUIDES = OPENING.replace(
+    "compared with the same quarter of last year:",
+    "provided guidance for its first quarter of 2027 and named a new head.",
+)
+AHEAD = "The company is giving guidance for fiscal 2027 (ending June 30, 2027)."
+
+
+@pytest.mark.parametrize(
+    ("text", "line", "opening", "stands"),
+    [
+        # A year before the name of an amount
+        (
+            "Net income was $214 million in 2026, compared with a 2025 net loss of $167 million.",
+            LOSS_BEFORE,
+            OPENING,
+            True,
+        ),
+        (
+            "Net income was $214 million in 2026, compared with a 2024 net loss of $167 million.",
+            LOSS_BEFORE,
+            OPENING,
+            False,
+        ),
+        (
+            "Northlight told of a 2025 net income of $214 million.",
+            LOSS_BEFORE,
+            OPENING,
+            False,
+        ),
+        # An opening line that also tells of an outlook
+        (OF_THE_QUARTER, "Revenue was $210.0 million.", GUIDES, True),
+        (OF_THE_QUARTER, "We expect revenue of $210.0 million.", GUIDES, False),
+        (
+            "Revenue was $210.0 million in the first quarter of 2027.",
+            "Revenue was $210.0 million.",
+            GUIDES,
+            False,
+        ),
+        # Words for the same quarter
+        (
+            "Revenue for the fourth fiscal quarter of 2026 was $210.0 million.",
+            "Revenue for the fourth quarter of fiscal year 2026 was $210.0 million.",
+            OPENING,
+            True,
+        ),
+        (
+            "Revenue for the third fiscal quarter of 2026 was $210.0 million.",
+            "Revenue for the fourth quarter of fiscal year 2026 was $210.0 million.",
+            OPENING,
+            False,
+        ),
+    ],
+)
+def test_other_words_for_the_same_time(text: str, line: str, opening: str, stands: bool) -> None:
+    assert (in_a_release(text, line, opening=opening) is None) is stands
+
+
+@pytest.mark.parametrize(
+    ("text", "stands"),
+    [
+        ("It updated its 2027 outlook and now expects 2027 sales of $5.1 - $5.3 billion.", True),
+        ("It updated its 2026 outlook and now expects 2026 sales of $5.1 - $5.3 billion.", False),
+        ("In its 2027 outlook it now expects 2027 sales to rise from $5.1 - $5.3 billion.", False),
+        ("Its 2027 outlook gives 2027 sales of $5.1 - $5.3 billion in the first quarter.", False),
+    ],
+)
+def test_one_year_that_is_named_twice(text: str, stands: bool) -> None:
+    heading = "2027 Business Outlook maintained"
+    material = Material({"NLL": "Northlight Lamps"})
+    place = Place("Sales of $5.1 - $5.3 billion", False, heading)
+    material.passages["P1"] = Found("NLL", 1, 2, "a", "text", place, ((1, heading),))
+    found = problem_of(Said(company="NLL", text=text, passages=["P1"]), material)
+    assert (found is None) is stands
+
+
+TABLE = (
+    " | Q3 2027 Guidance | Full Year 2027 Guidance\n"
+    "Membership revenue | $395.2 - $398.4 million | $1,107.3 - $1,139.6 million\n"
+    "Total revenue | $782.0 - $790.0 million | $3,218.4 - $3,264.9 million\n"
+    "Net income attributable to Northlight Lamps | $52.6 - $55.9 million | "
+    "$438.5 - $463.7 million\n"
+    "Diluted EPS | $1.35 | $5.49"
+)
+
+
+@pytest.mark.parametrize(
+    ("text", "stands"),
+    [
+        (
+            "expects total revenue of $3,218.4 - $3,264.9 million and membership revenue of "
+            "$1,107.3 - $1,139.6 million for 2027.",
+            True,
+        ),
+        ("expects membership revenue of $3,218.4 - $3,264.9 million for 2027.", False),
+        ("expects net income of $3,218.4 - $3,264.9 million for 2027.", False),
+        ("expects total revenue of $3,218.4 - $1,139.6 million for 2027.", False),
+        ("expects total revenue of $3,218.4 - $3,264.9 billion for 2027.", False),
+        ("expects total revenue of $3,218.4 million for 2027.", False),
+        ("expects total revenue of $3,218.4 - $3,264.9 million for 2026.", False),
+        ("expects 2027 diluted EPS of $5.49.", True),
+        ("expects 2027 diluted EPS of $5.49 million.", False),
+        ("expects total revenue of $5.49 per share for 2027.", False),
+    ],
+)
+def test_a_range_and_the_company_s_own_name_in_a_table(text: str, stands: bool) -> None:
+    material = Material({"NLL": "Northlight Lamps"})
+    material.passages["P1"] = Found("NLL", 1, 2, "a", "table", Place(TABLE, True, AHEAD))
+    said = Said(company="NLL", text=f"Northlight Lamps {text}", passages=["P1"])
+    assert (problem_of(said, material) is None) is stands
+
+
+def test_two_rows_that_differ_only_in_the_name_keep_it() -> None:
+    table = "Net income | $9\nNet income attributable to Northlight Lamps | $7"
+    assert without_own_name(table, "NLL", "Northlight Lamps") == table
+    assert "Northlight" not in without_own_name(TABLE, "NLL", "Northlight Lamps")
+
+
+FORM = (
+    "On January 12, 2027, Northlight Lamps issued a press release announcing its financial results "
+    "for the fourth quarter ended December 31, 2026."
+)
+
+
+@pytest.mark.parametrize(
+    ("line", "form", "announcement", "stands"),
+    [
+        ("Revenue of $64.7 million for the fourth quarter", FORM, 1, True),
+        ("Revenue of $64.7 million for the third quarter", FORM, 1, False),
+        ("Revenue of $64.7 million for the fourth quarter of 2025", FORM, 1, False),
+        ("Revenue of $64.7 million", FORM, 1, False),  # the line must name the quarter itself
+        ("Revenue of $64.7 million expected for the fourth quarter", FORM, 1, False),
+        ("Revenue of $64.7 million for the fourth quarter", FORM, 2, False),
+        (
+            "Revenue of $64.7 million for the fourth quarter",
+            FORM.replace("issued a press release announcing", "reported"),
+            1,
+            False,
+        ),
+    ],
+)
+def test_the_form_gives_the_days_of_the_quarter_in_its_release(
+    line: str, form: str, announcement: int, stands: bool
+) -> None:
+    material = Material({"NLL": "Northlight Lamps"})
+    material.passages["P1"] = Found("NLL", 1, 4, "EX-99.1", "text", Place(line))
+    material.passages["P2"] = Found("NLL", announcement, 9, "8-K", "text", Place(form))
+    text = "Revenue was $64.7 million in the fourth quarter ended December 31, 2026."
+    one = Said(company="NLL", text=text, passages=["P1", "P2"])
+    assert (problem_of(one, material) is None) is stands
+
+
+def test_code_adds_the_opening_line_as_a_source() -> None:
+    one = Said(company="KEST", text=GOOD, passages=["P23"])
+    assert problem_of(one, EVERYTHING) == "wrong_period"
+    [kept] = checked([one], EVERYTHING, 6)
+    assert (kept.finding, kept.passages) == (None, ["P23", "P22"])
+    wrong = one.model_copy(update={"text": GOOD.replace("2026", "2025")})
+    [kept] = checked([wrong], EVERYTHING, 6)
+    assert (kept.finding, kept.passages) == ("by_code", ["P23"])
+
+
+def test_a_quotation_ends_where_its_speaker_is_named() -> None:
+    line = (
+        "\u201cIn Q4 we ran at full load. Q4 revenue of $186 million grew 38% year-over-year,"
+        "\u201d said Kari Moen, head of Northlight Ltd. \u201cIn Q1 "
+        "we expect it to grow 40 percent.\u201d"
+    )
+    assert in_a_release("Northlight's revenue grew 38% in Q4.", line, cited=1) is None
+    assert in_a_release("Northlight's revenue grew 38% in Q1.", line, cited=1) is not None
+    assert in_a_release("Northlight's revenue grew 40 percent in Q4.", line, cited=1) is not None
 
 
 def test_what_the_evaluation_counts() -> None:

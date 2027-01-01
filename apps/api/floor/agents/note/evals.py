@@ -100,6 +100,7 @@ class Result(BaseModel):
     wrong: list[str]  # sentences that must not stand
     said: list[str]
     refused: list[str]
+    corrected: list[str] = []  # by the second try
 
 
 class Marks(BaseModel):
@@ -159,6 +160,7 @@ def result_of(case: Note, cases: Cases, ask: Asks, run: Run) -> Result:
         ],
         said=standing,
         refused=[f"{one.why} {one.text}" for one in sentences if one.finding],
+        corrected=[f"{one.first} NOW: {one.text}" for one in sentences if one.first],
     )
 
 
@@ -204,6 +206,7 @@ def lines_of(results: list[Result]) -> Iterator[str]:
         yield from (f"  missed: {words}" for words in one.missed)
         yield from (f"  WRONG: {text}" for text in one.wrong)
         yield from (f"  said: {text}" for text in one.said if text not in one.wrong)
+        yield from (f"  corrected: {text}" for text in one.corrected)
         yield from (f"  taken out: {text}" for text in one.refused)
 
 

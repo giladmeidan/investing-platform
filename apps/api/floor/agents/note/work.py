@@ -17,13 +17,21 @@ from pydantic import BaseModel
 from sqlalchemy import Engine, select
 from sqlalchemy.orm import Session
 
+from floor.agents.checks import HANDLE
 from floor.agents.graph import NO_USE
 from floor.agents.judging import judged
-from floor.agents.note.checking import Checked, checked
+from floor.agents.note.checking import Checked, checked, openings_of
 from floor.agents.note.facts import NoNote, make
 from floor.agents.note.material import Material, material_for
 from floor.agents.note.models import DailyNote, NoteSentence, NoteSource
-from floor.agents.note.prompts import VERSION, question_for_checker, question_for_editor
+from floor.agents.note.prompts import (
+    VERSION,
+    question_for_checker,
+    question_for_editor,
+    question_for_second_try,
+)
+from floor.agents.note.shapes import Said, SaidAgain
+from floor.agents.numbers import ORDER
 from floor.agents.prompts import CHECKER, WRITER
 from floor.agents.shapes import Judged
 from floor.companies import store
@@ -101,8 +109,8 @@ def write(engine: Engine, settings: Settings, ask: Asker | None, number: int) ->
 
 
 def sentences_from(ask: Asks, run: Run, material: Material, most: int) -> list[Checked]:
-    """The editor and the two checks. The evaluation goes through this too. What does not stand is
-    taken out, and not corrected."""
+    """The editor and the two checks. The evaluation goes through this too. What code does not let
+    stand for a number goes back to the editor once. What does not stand then is taken out."""
     sentences = checked(ask.ask(run, question_for_editor(material)).sentences, material, most)
     for one in sentences:
         # One without a passage holds only our own figures and words that code knows.
@@ -111,7 +119,55 @@ def sentences_from(ask: Asks, run: Run, material: Material, most: int) -> list[C
             one.quotes = found.quotes
             if found.finding != "supported":
                 one.finding, one.why = found.finding, found.why
+    try:
+        try_again(ask, run, sentences, material)
+    except AiError as error:  # what stands already is worth more than a second try
+        log.warning("no second try", extra={"fields": {"problem": error.problem}})
     return sentences
+
+
+def try_again(ask: Asks, run: Run, sentences: list[Checked], material: Material) -> None:
+    """Puts a new sentence in the place of one that code refused for a number, when it passes the
+    same two checks. Nothing else is tried again: who rewords advice only hides it."""
+    rejected = {
+        f"S{at}": (one, may_use(one, material))
+        for at, one in enumerate(sentences, start=1)
+        if one.problem in ORDER and one.passages
+    }
+    if not rejected:
+        return
+    answer = ask.ask(run, question_for_second_try(rejected, material))
+    new = {one.id: one for one in reversed(answer.sentences) if one.text}
+    for at, old in enumerate(sentences):
+        name = f"S{at + 1}"
+        if name not in rejected or name not in new:
+            continue
+        one = second_of(old, new[name], rejected[name][1], material)
+        standing = {other.text for other in sentences if other.finding is None}
+        if one is None or one.text in standing:
+            continue
+        found = judge(ask, run, one, material)
+        if found.finding == "supported":
+            one.quotes, one.first = found.quotes, old.text
+            sentences[at] = one
+
+
+def may_use(one: Checked, material: Material) -> list[str]:
+    """Its own passages, and the opening lines of their pages, which name the quarter."""
+    return list(dict.fromkeys([*one.passages, *openings_of(one.passages, material)]))
+
+
+def second_of(
+    old: Checked, said: SaidAgain, allowed: Collection[str], material: Material
+) -> Checked | None:
+    """The new sentence, when code lets it stand. What the editor was not shown with it is a
+    guess."""
+    handles = set(HANDLE.findall(said.text)) - set(HANDLE.findall(old.written))
+    if handles or not said.passages or not set(said.passages) <= set(allowed):
+        return None
+    one = Said(company=old.company, text=said.text, passages=said.passages)
+    found = checked([one], material, 1)
+    return found[0] if found and found[0].finding is None else None
 
 
 def judge(ask: Asks, run: Run, one: Checked, material: Material) -> Judged:

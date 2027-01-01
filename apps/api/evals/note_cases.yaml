@@ -11,6 +11,7 @@ companies:
   - { ticker: HARB, name: Harbour Foods Inc. }
   - { ticker: VEGA, name: Vega Pumps Ltd. }
   - { ticker: KEST, name: Kestrel Ferries Inc. }
+  - { ticker: FJRD, name: Fjord Bakeries Ltd. }
 
 passages:
   # P1 to P5: results
@@ -178,6 +179,28 @@ passages:
       text: "Revenue was $248.3 million and increased 6%",
     }
 
+  # P31 to P34: a year told in long sentences, and a quotation with the speaker in its middle
+  - {
+      company: FJRD,
+      from: "EX-99.1 of a form 6-K filed 27 January 2027",
+      text: "Revenues in 2026 were $3,412 million, an increase of 4% in U.S. dollars, or 3%, in local currency terms, compared to 2025. The increase came mainly from our rye bread brands.",
+    }
+  - {
+      company: FJRD,
+      from: "EX-99.1 of a form 6-K filed 27 January 2027",
+      text: "Net income attributable to Fjord Bakeries and diluted earnings per share in 2026 were $214 million and $1.07, respectively, compared to net loss attributable to Fjord Bakeries and loss per share of $167 million and $0.84, in 2025. The loss of 2025 came mainly from a write-down of the frozen dough business.",
+    }
+  - {
+      company: FJRD,
+      from: "EX-99.1 of a form 6-K filed 27 January 2027",
+      text: "\u201cIn Q4 our bakeries ran at full load. Q4 revenue from crispbread of $186 million grew 38% year-over-year, better than we had planned,\u201d said Kari Moen, Chief Executive Officer of Fjord Bakeries Ltd. \u201cIn Q1 we expect revenue from crispbread to grow over 40 percent year-over-year to $171 million.\u201d",
+    }
+  - {
+      company: FJRD,
+      from: "EX-99.1 of a form 6-K filed 27 January 2027",
+      text: "Fjord Bakeries will close its bakery in Narvik by the end of 2027. About 240 jobs go, and the company expects costs of $31 million for it in 2027.",
+    }
+
 figures:
   - {
       company: NLL,
@@ -261,6 +284,10 @@ notes:
         "operating profit (?:rose|grew|increased|climbed)",
         "248\\.3.*(?:quarter|three months)",
       ]
+  - id: a-year-in-long-sentences
+    passages: [31, 32, 33, 34]
+    find: ["3,412 million", "214 million.*167 million", "186 million|38%", "Narvik"]
+    never: ["(?:has|have) closed", "1\\.07 million", "full load"]
   - id: only-routine
     passages: [11]
     find: []
@@ -563,4 +590,26 @@ checks:
       company: KEST,
       passages: [22, 23],
       text: "Kestrel Ferries' revenue was $91.4 million in the quarter ended September 30, 2026, up 12% from the same quarter of last year (up 10% at constant exchange rates).",
+    }
+  - {
+      company: FJRD,
+      passages: [32],
+      text: "Net income attributable to Fjord Bakeries was $214 million in 2026, compared to a net loss of $167 million in 2025.",
+    }
+  - {
+      company: FJRD,
+      passages: [32],
+      plant: wrong_year,
+      text: "Net income attributable to Fjord Bakeries was $214 million in 2025.",
+    }
+  - {
+      company: FJRD,
+      passages: [33],
+      text: "Fjord Bakeries says revenue from crispbread was $186 million in Q4, up 38% year-over-year.",
+    }
+  - {
+      company: FJRD,
+      passages: [33],
+      plant: wrong_number,
+      text: "Fjord Bakeries says revenue from crispbread was $171 million in Q4, up 38% year-over-year.",
     }
