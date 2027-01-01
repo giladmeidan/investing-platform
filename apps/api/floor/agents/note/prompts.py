@@ -206,7 +206,11 @@ def question_for_checker(
             "You judged it once, but these quotes do not stand in a passage word for word:",
         ]
         lines += [f"<quote>\n{safe(one)}\n</quote>" for one in misquoted]
-        lines.append("Judge it anew. Copy each quote exactly, and leave out no word in its middle.")
+        lines += [
+            "Such a quote can also mean that the passages do not say it. Then the judgement is "
+            '"partly" or "not_supported".',
+            "Judge it anew. Copy each quote exactly, and leave out no word in its middle.",
+        ]
     return Question(
         agent="fact checker",
         model=CHECKER,
