@@ -11,7 +11,7 @@ import pytest
 from floor.agents.note import evals
 from floor.agents.note.checking import OF_A_MARKET, checked, problem_of
 from floor.agents.note.evals import Marks, bad, look_at, material_of, read_cases, result_of, total
-from floor.agents.note.material import Found, Material, place_of
+from floor.agents.note.material import Found, Material, Over, place_of
 from floor.agents.note.prompts import VERSION, question_for_editor
 from floor.agents.note.shapes import Edited, Said
 from floor.agents.numbers import Place
@@ -113,14 +113,20 @@ OPENING = (
 LINE = "\u2022 Revenue was $64.7 million and increased 13% (up 11% at steady rates)"
 
 
-def in_a_release(text: str, line: str, cited: int = 2, opening: str = OPENING) -> str | None:
+def in_a_release(
+    text: str, line: str, heading: str = "", cited: int = 2, opening: str = OPENING
+) -> str | None:
     """What code has against a sentence on a line below the opening of a release."""
-    material = Material({"NLL": "Northlight Lamps"})
-    for at, one in enumerate([opening, line], start=1):
-        above = [opening] if at == 2 else []
-        place = place_of(one, "text", above, "Record Fourth Quarter")
-        material.passages[f"P{at}"] = Found("NLL", 1, at, "a release", "text", place)
-    names = ["P1", "P2"][-cited:]
+    material, over, above = Material({"NLL": "Northlight Lamps"}), Over(), list[str]()
+    page = [("heading", "Record Fourth Quarter"), ("text", opening), ("heading", heading)]
+    for at, (kind, one) in enumerate([*page, ("text", line)]):
+        if one:
+            place = place_of(one, kind, above, "Record Fourth Quarter")
+            found = Found("NLL", 1, at, "a release", kind, place, over.now)
+            material.passages[f"P{at}"] = found
+            over.add(at, one, kind)
+            above.append(one)
+    names = ["P1", "P3"][-cited:]
     return problem_of(Said(company="NLL", text=text, passages=names), material)
 
 
@@ -314,6 +320,68 @@ def test_a_release_names_its_period_once(text: str, line: str) -> None:
 )
 def test_an_amount_of_another_time_is_not_of_the_quarter(text: str, line: str) -> None:
     assert in_a_release(text, line) is not None
+
+
+OF_THE_QUARTER = "Revenue was $210.0 million in the quarter ended December 31, 2026."
+
+
+@pytest.mark.parametrize(
+    "line",
+    [
+        "Turning to the full year. Revenue was $210.0 million.",
+        "The nine-month figures follow. Revenue was $210.0 million.",
+        "Here is the guidance for 2027. Revenue: $210.0 million.",
+        "Our outlook: Revenue $210.0 million.",
+        "YTD revenue was $210.0 million.",
+        "TTM revenue was $210.0 million.",
+        "Run-rate revenue was $210.0 million.",
+        "Revenue was $210.0 million for the period.",
+        "Revenue of $210.0 million is within reach.",
+        "Revenue is on track for $210.0 million.",
+        "The goal is revenue of $210.0 million.",
+        "Revenue potential is $210.0 million.",
+    ],
+)
+def test_what_a_passage_says_before_an_amount_counts(line: str) -> None:
+    assert in_a_release(OF_THE_QUARTER, line) is not None
+
+
+@pytest.mark.parametrize(
+    "heading",
+    [
+        "Full Year 2026 Highlights",
+        "Full-Year Highlights",
+        "Nine-Month Results",
+        "Outlook for the First Quarter of 2027",
+        "Guidance",
+        "Third Quarter Results",
+        "For the full year:",
+    ],
+)
+def test_a_heading_over_a_line_can_name_another_time(heading: str) -> None:
+    line = "Revenue was $210.0 million."
+    assert in_a_release(OF_THE_QUARTER, line) is None
+    assert in_a_release(OF_THE_QUARTER, line, "Our Ferries") is None
+    assert in_a_release(OF_THE_QUARTER, line, heading) is not None
+
+
+def test_only_the_price_of_a_purchase_goes_without_its_time() -> None:
+    text = (
+        "Northlight earned $450.0 million; the purchase closed in the quarter "
+        "ended December 31, 2026."
+    )
+    assert in_a_release(text, "In the best case Northlight earned $450.0 million.") is not None
+
+
+def test_growth_says_against_what() -> None:
+    for basis in ("year over year", "from a year earlier", "from the same quarter of last year"):
+        text = f"Revenue for the quarter ended December 31, 2026 was up 13% {basis}."
+        assert in_a_release(text, LINE) is None
+    text = (
+        "Revenue in the quarter ended December 31, 2026 was up 13% year over year "
+        "(11% at steady rates)."
+    )
+    assert in_a_release(text, LINE) is None
 
 
 def test_a_line_without_a_time_needs_the_opening_line_beside_it() -> None:

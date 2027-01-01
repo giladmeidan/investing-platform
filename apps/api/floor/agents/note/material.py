@@ -41,6 +41,9 @@ class Found:
     origin: str  # what it stands in, for the models
     kind: str
     place: Place
+    # The nearest heading and the nearest line that leads to others ("In the full year:"), each
+    # with its number. They can say that what follows is of another time.
+    over: tuple[tuple[int, str], ...] = ()
 
 
 @dataclass
@@ -103,7 +106,7 @@ def add_page(
         .order_by(AnnouncementPassage.number)
     )
     origin = f"{page.kind} of a form {announcement.form} filed {announcement.filed_on:%d %B %Y}"
-    used, above, heading = 0, list[str](), ""
+    used, above, heading, over = 0, list[str](), "", Over()
     for row in rows:
         if TO_A_MACHINE.search(row.text):
             material.withheld += 1
@@ -115,12 +118,32 @@ def add_page(
         material.passages[f"P{len(material.passages) + 1}"] = Found(
             *(company.ticker, announcement.id, row.number, origin, row.kind),
             place_of(row.text, row.kind, above, heading),
+            over.now,
         )
+        over.add(row.number, row.text, row.kind)
         if row.kind != "table":
             above.append(row.text)
         if row.kind == "heading":
             heading = row.text
     return used
+
+
+class Over:
+    """Goes along a page, and knows what stands over the next line."""
+
+    def __init__(self) -> None:
+        self._heading: tuple[int, str] | None = None
+        self._leads: tuple[int, str] | None = None
+
+    def add(self, number: int, text: str, kind: str) -> None:
+        if kind == "heading":
+            self._heading, self._leads = (number, text), None
+        elif kind == "text" and text.rstrip().endswith(":"):
+            self._leads = (number, text)
+
+    @property
+    def now(self) -> tuple[tuple[int, str], ...]:
+        return tuple(one for one in (self._heading, self._leads) if one)
 
 
 def place_of(text: str, kind: str, above: list[str], heading: str) -> Place:

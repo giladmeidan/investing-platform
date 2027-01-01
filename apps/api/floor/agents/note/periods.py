@@ -48,6 +48,14 @@ AGAINST = re.compile(
 )
 NEXT_PART = re.compile(r", (?:and|while|with|but)\b|;")
 YEAR_ON_YEAR = re.compile(r"\byear[- ](?:over|on)[- ]year\b|\byoy\b", re.IGNORECASE)
+A_YEAR_BEFORE = re.compile(rf"(?:{YEAR_BEFORE.pattern})(?:[- ](?:period|quarter))?", re.IGNORECASE)
+BASIS = re.compile(
+    r"\b(?:from|over|compared (?:with|to)|against|versus) (?:(?:a|one) year (?:earlier|ago|before)"
+    r"|the (?:same|year[- ]earlier) (?:period|quarter)(?: of (?:the )?(?:last|previous|prior)"
+    r"(?: fiscal)? year| (?:a|one) year (?:earlier|ago|before)| last year)?"
+    r"|the (?:prior|previous)[- ]year(?: (?:period|quarter))?)\b",
+    re.IGNORECASE,
+)
 THE_QUARTER = re.compile(
     r"\b(?:for|in|during) the (?:reported )?quarter\b(?! (?:of|ended|ending|before|earlier|ago))",
     re.IGNORECASE,
@@ -57,13 +65,15 @@ OTHER_TIME = re.compile(
     r"\b(?:last|latest|prior|previous\w*|preceding|earlier|ago|before|former\w*|annual\w*|years?"
     r"|yearly|quarter\w*|months?|monthly|weeks?|weekly|days?|daily|half|season\w*|spring|summer"
     r"|autumn|winter|to[- ]date|cumulative\w*|trailing|next|coming|upcoming|future|later|since"
-    r"|until|now|today|currently|sequential\w*|recent\w*|history|historic\w*|record"
-    r"|then|once|already|decades?|FY\w*|[QH][1-4]\w*|[1-4][QH]\w*)\b",
+    r"|until|now|today|currently|sequential\w*|recent\w*|history|historic\w*"
+    r"|then|once|already|decades?|periods?|[YTL]T[DM]|run[- ]rate"
+    r"|FY\w*|[QH][1-4]\w*|[1-4][QH]\w*)\b",
     re.IGNORECASE,
 )
 NOT_YET = re.compile(
     r"\b(?:expect\w*|will|would|could|should|may|might|forecast\w*|guid\w+|outlook|project\w*"
-    r"|target\w*|plan\w*|anticipat\w*|estimat\w*|aim\w*|pro forma|if)\b",
+    r"|target\w*|plan\w*|anticipat\w*|estimat\w*|aim\w*|goals?|on track|within reach"
+    r"|potential\w*|pro forma|if)\b",
     re.IGNORECASE,
 )
 
@@ -137,15 +147,36 @@ def rest_of(text: str) -> str:
     return " | ".join(text[begin:end] for begin, end, compared in parts_of(text) if not compared)
 
 
-def same_time(said: Said, sentence: str, held: Said, line: str, cited: Sequence[str]) -> bool:
-    """Whether code can show that the sentence tells this amount of its own time. `line` has the
-    amount and no time that fits, and `cited` are all passages that the sentence names."""
-    line = YEAR_ON_YEAR.sub(lambda one: "\u00b7" * len(one[0]), line)
+@dataclass(frozen=True)
+class Cited:
+    number: int  # in its page
+    text: str
+
+
+@dataclass(frozen=True)
+class Line:
+    """The one that has the amount, and no time that fits."""
+
+    text: str
+    earlier: str  # what its passage says before it
+    number: int  # of its passage
+    over: tuple[tuple[int, str], ...]  # the headings over it, with their numbers
+
+
+def same_time(said: Said, sentence: str, held: Said, here: Line, cited: Sequence[Cited]) -> bool:
+    """Whether code can show that the sentence tells this amount of its own time. `cited` are all
+    passages that the sentence names."""
+    line, sentence = without_basis(here.text), without_basis(sentence)
     if is_of_the_closing(said, sentence):
-        return not times_in(line) and not OTHER_TIME.search(line)
-    told = times_in(rest_of(sentence))
-    openings = [found for one in cited if (found := opening_of(one))]
-    opening = openings[0] if openings and all(one == openings[0] for one in openings) else None
+        return not times_in(line) and not OTHER_TIME.search(here.earlier + line)
+    told = times_in(rest_of(own_part(said, sentence)))
+    openings = [(one.number, found) for one in cited if (found := opening_of(one.text))]
+    same = openings and all(found == openings[0][1] for _, found in openings)
+    at, opening = openings[0] if same else (0, None)
+    # A heading over the opening line itself is the title of the whole release.
+    context = [here.earlier, *(text for number, text in here.over if number > at)]
+    if opening and not all(goes_with(one, opening) for one in context):
+        opening = None
     first = AGAINST.search(line)
     main = line[: first.start()] if first else line
     if held.number.start >= len(main):
@@ -154,14 +185,14 @@ def same_time(said: Said, sentence: str, held: Said, line: str, cited: Sequence[
         mine = sentence[said.number.end : said.number.end + 40]
         return (
             opening is not None
-            and bool(told)
+            and bool(told.spans)
             and covers(opening, told)
             and is_compared(sentence, said.number.start)
             and not times_in(behind)
-            and not times_in(main)
             and len(YEAR_BEFORE.findall(behind)) == 1
             and YEAR_BEFORE.search(mine) is not None
-            and not OTHER_TIME.search(YEAR_BEFORE.sub(" ", behind))
+            and not OTHER_TIME.search(A_YEAR_BEFORE.sub(" ", behind))
+            and not times_in(main)
             and is_plain(main)
         )
     if is_compared(sentence, said.number.start) or not told.spans or LONGER.search(sentence):
@@ -177,18 +208,36 @@ def same_time(said: Said, sentence: str, held: Said, line: str, cited: Sequence[
     if OTHER_TIME.search(PERIOD.sub(" ", main)) or len(own.spans) != 1:
         return False
     if own.years:  # it names its quarter, and another passage the days of that one
-        known = [one for text in cited for one in periods_in(text) if covers(one, own)]
+        known = [one for other in cited for one in periods_in(other.text) if covers(one, own)]
     else:
         known = [opening] if opening and covers(opening, own) and not NOT_YET.search(main) else []
     return any(covers(one, told) for one in known)
 
 
+def without_basis(text: str) -> str:
+    """Without "year over year" and "from a year earlier", which say nothing of when it is."""
+    for words in (YEAR_ON_YEAR, BASIS):
+        text = words.sub(lambda one: "\u00b7" * len(one[0]), text)
+    return text
+
+
+def goes_with(text: str, opening: Times) -> bool:
+    """What stands over or before a line names no other time than the release."""
+    return (
+        covers(opening, times_in(text))
+        and not LONGER.search(text)
+        and is_plain(PERIOD.sub(" ", without_basis(text)))
+    )
+
+
 def is_time_before(behind: str) -> bool:
     """What an amount is compared with has its own time, or none is named."""
     if YEAR_BEFORE.search(behind):
-        rest = YEAR_BEFORE.sub(" ", behind)
+        rest = A_YEAR_BEFORE.sub(" ", behind)
         return not times_in(rest) and not OTHER_TIME.search(rest)
     rest = PERIOD.sub(" ", behind) if periods_in(behind) else behind
+    if not times_in(behind):
+        return False
     return not LONGER.search(behind) and not times_in(rest) and not OTHER_TIME.search(rest)
 
 
@@ -198,7 +247,14 @@ def is_of_the_closing(said: Said, sentence: str) -> bool:
     parts = sentence.split(";")
     if len(parts) != 2 or said.number.start > len(parts[0]) or times_in(parts[0]):
         return False
-    return CLOSING.search(parts[1]) is not None
+    return bool(BUYS.search(parts[0]) and CLOSING.search(parts[1]) and NOT_YET.search(parts[1]))
+
+
+def own_part(said: Said, sentence: str) -> str:
+    """What stands between two semicolons says nothing of the time of the rest."""
+    begin = sentence.rfind(";", 0, said.number.start) + 1
+    end = sentence.find(";", said.number.end)
+    return sentence[begin : end if end >= 0 else len(sentence)]
 
 
 def is_plain(main: str) -> bool:
@@ -207,11 +263,12 @@ def is_plain(main: str) -> bool:
     return not OTHER_TIME.search(main) and not NOT_YET.search(main)
 
 
+BUYS = re.compile(r"\b(?:pay(?:s|ing)?|buy(?:s|ing)?|acquir\w+|purchas\w+)\b", re.IGNORECASE)
 CLOSING = re.compile(r"\b(?:clos(?:e|ed|ing)|complet(?:e|ed|ion))\b", re.IGNORECASE)
 # The same thing in words that the check of numbers reads rightly.
 STEADY = re.compile(
     r"\b(?P<way>up|down|rose|fell|increased|decreased|grew)(?P<by> (?:by )?\d[\d.,]*(?:%| percent))"
-    r" \((?P<aside>\d[\d.,]*(?:%| percent) (?:at|in|on) (?:an? )?"
+    r"(?P<basis> year[- ]over[- ]year)? \((?P<aside>\d[\d.,]*(?:%| percent) (?:at|in|on) (?:an? )?"
     r"(?:constant|steady|local|fixed|stable)[ -](?:\w+ )?(?:currenc\w+|rates?))",
     re.IGNORECASE,
 )
@@ -242,7 +299,7 @@ def plainly(text: str) -> str:
 
     def aside(one: re.Match[str]) -> str:
         way = "down" if one["way"].lower() in DOWNS else "up"
-        return f"{one['way']}{one['by']} ({way} {one['aside']}"
+        return f"{one['way']}{one['by']}{one['basis'] or ''} ({way} {one['aside']}"
 
     return STEADY.sub(aside, RANGE.sub(both, BULLET.sub("", text)))
 

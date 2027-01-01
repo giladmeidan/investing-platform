@@ -17,7 +17,7 @@ from floor.agents.prompts import CHECK, CHECKER, CHECKER_TOKENS, DATA, WRITER, s
 from floor.agents.shapes import Verdict
 from floor.llm.model import Question
 
-VERSION = 1
+VERSION = 2
 EDITOR_TOKENS = 6_000
 
 EDIT = f"""\
@@ -45,6 +45,7 @@ the period, if the passage does.
 company. Everything in the sentence must stand in them. Say no more than they do. Keep "may", "in \
 part", "expects" and "not yet approved". What the company says of itself, its market, its future \
 or the reason for a change is its view: "the company says".
+- With every rise or fall say against what, such as "from a year earlier", when the passages do.
 - When something that happens once explains much of a change, say it in the same sentence.
 
 Numbers:
@@ -108,6 +109,9 @@ def question_for_checker(
         one = material.passages[name]
         if one.place.before:
             lines.append(f"<above>\n{safe(one.place.before)}\n</above>")
+        elif one.over and one.kind == "text":
+            words = "\n".join(text for _, text in one.over)
+            lines.append(f"<above>\n{safe(words)}\n</above>")
         mark = f'from="{one.origin}" kind="{one.kind}"'
         lines.append(f"<passage {mark}>\n{safe(one.place.text)}\n</passage>")
     lines += ["", "Judge the sentence."]

@@ -22,7 +22,7 @@ from sqlalchemy.exc import SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from floor.agents.note.checking import Checked, problem_of
-from floor.agents.note.material import Found, Material, place_of
+from floor.agents.note.material import Found, Material, Over, place_of
 from floor.agents.note.prompts import VERSION
 from floor.agents.note.shapes import Said
 from floor.agents.note.work import Asks, judge, sentences_from
@@ -120,15 +120,19 @@ def read_cases() -> Cases:
 
 def material_of(cases: Cases, passages: list[int], with_figures: bool) -> Material:
     material = Material({one.ticker: one.name for one in cases.companies})
-    above, heading, origin = list[str](), "", ("", "")
-    for at in passages:
-        one = cases.passages[at - 1]
+    above, heading, origin, over = list[str](), "", ("", ""), Over()
+    # All of them, because what stands over a passage counts also when nobody names it.
+    for at, one in enumerate(cases.passages, start=1):
         if (one.company, one.origin) != origin:
-            above, heading, origin = [], "", (one.company, one.origin)
+            above, heading, origin, over = [], "", (one.company, one.origin), Over()
         place = place_of(one.text, one.kind, above, heading)
         above.append(one.text)
         heading = one.text if one.kind == "heading" else heading
-        material.passages[f"P{at}"] = Found(one.company, 1, at, one.origin, one.kind, place)
+        if at in passages:
+            material.passages[f"P{at}"] = Found(
+                one.company, 1, at, one.origin, one.kind, place, over.now
+            )
+        over.add(at, one.text, one.kind)
     for at, held in enumerate(cases.figures if with_figures else [], start=1):
         figure = Figure(**held.model_dump(exclude={"company"}), figures=[at])
         material.figures[f"F{at}"], material.figure_of[f"F{at}"] = figure, held.company
