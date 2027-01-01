@@ -600,17 +600,27 @@ test("turn on the automatic runs, have the files written, and turn them off", as
   await expect(main.getByRole("region", { name: "Markets" })).toContainText(
     /S&P 500.*since.*TA-125.*since.*One US dollar.*since/,
   );
-  await expect(
-    main.getByRole("region", { name: "Largest moves" }).locator("tbody tr"),
-  ).toHaveCount(4);
+  // The invented Tel Aviv prices have no value on one day in eleven. On such a day the share is
+  // named as one without a new close, and is no move. No company may be left out.
+  const moves = main.getByRole("region", { name: "Largest moves" });
+  await expect(moves.locator("tbody tr").first()).toBeVisible();
+  const noClose = await moves
+    .getByText("No new close: BEZQ.TA.", { exact: true })
+    .count();
+  await expect(moves.locator("tbody tr")).toHaveCount(4 - noClose);
+  for (const ticker of noClose
+    ? ["AAPL", "KO", "TSEM"]
+    : ["AAPL", "KO", "TSEM", "BEZQ.TA"]) {
+    await expect(moves.locator("tbody tr").filter({ hasText: ticker })).toHaveCount(1);
+  }
   // Between midnight and the hour of the daily run, and on a Sunday, the note is about the day of
   // the newest sample filing, so there is news and the invented editor is asked.
   await expect(
     main.getByText(/(No AI was asked for it|an invented model)\. It cost \$0/),
   ).toBeVisible();
   await fits();
-  await main.getByRole("link", { name: "BEZQ.TA" }).click();
-  await heading(page, "Bezeq");
+  await moves.getByRole("link", { name: "AAPL" }).click();
+  await heading(page, "Apple");
   await page.goto("/activity");
 
   const files = main.getByRole("region", { name: "Files to write" });
