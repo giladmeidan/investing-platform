@@ -145,6 +145,8 @@ After that count two more causes were fixed ("future milestones", "Quarterly Div
 ## Outcome
 Today shows a note for each trading day, with the list by code and, when something was filed, up to 6 sentences by the editor. In the real notes no wrong number, period or name stood. The price is that true sentences are missing: code takes out what it cannot prove. The list below the text always has every filing.
 
+The mark "at most 1 of 10 true sentences lost" is met on the invented cases (0 of 20), but missed on real releases: 15 of 36. The separate reader recommends merging with that; the merge waits for the owner's decision.
+
 We learned that invented releases must be laid out like real ones. The first cases met every mark, and the first real notes then lost 13 of 18 sentences, because a release names its quarter once, above its bullets.
 
 Later: what code still refuses though true (`LATER.md`), and the ideas and the Saturday meeting (T022).
