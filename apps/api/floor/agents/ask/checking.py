@@ -187,7 +187,7 @@ def shown(one: Said, material: Material) -> str:
     return filled(one.text, material.figures)
 
 
-def problem_of(one: OneSaid, material: Sources) -> Problem | None:
+def problem_of(one: OneSaid, material: Sources, open_time: bool = False) -> Problem | None:
     """Its sources must all be of the company it is about, so that no figure or passage of one
     company is told of another."""
     places = {
@@ -214,7 +214,7 @@ def problem_of(one: OneSaid, material: Sources) -> Problem | None:
             return "wrong_name"
     if HANDLE.search(text):
         text = without_name(text, one.company, material.names[one.company])
-    if problem := problem_with(text, one.passages, places, figures):
+    if problem := problem_with(text, one.passages, places, figures, open_time):
         return problem
     used = [figures[name] for name in HANDLE.findall(text)]
     if used and not is_next(text, used):

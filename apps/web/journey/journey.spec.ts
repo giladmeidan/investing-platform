@@ -588,7 +588,7 @@ test("turn on the automatic runs, have the files written, and turn them off", as
   );
   await fits();
 
-  // The same run made the daily note. Nothing new was filed since the day before, so no AI.
+  // The same run made the daily note. Mostly nothing new was filed for it, so no AI.
   await expect(daily.getByRole("row", { name: /^All/ })).toContainText(
     "Daily note: made",
   );
@@ -603,7 +603,11 @@ test("turn on the automatic runs, have the files written, and turn them off", as
   await expect(
     main.getByRole("region", { name: "Largest moves" }).locator("tbody tr"),
   ).toHaveCount(4);
-  await expect(main.getByText(/No AI was asked for it\. It cost \$0/)).toBeVisible();
+  // Between midnight and the hour of the daily run, and on a Sunday, the note is about the day of
+  // the newest sample filing, so there is news and the invented editor is asked.
+  await expect(
+    main.getByText(/(No AI was asked for it|an invented model)\. It cost \$0/),
+  ).toBeVisible();
   await fits();
   await main.getByRole("link", { name: "BEZQ.TA" }).click();
   await heading(page, "Bezeq");

@@ -138,4 +138,4 @@ def problem_of(one: Said, material: Material) -> Problem | str | None:
     said = " ".join(item.place.text for item in found if item.company == one.company)
     if OF_A_MARKET.search(one.text) and not OF_A_MARKET.search(said):
         return "market"
-    return of_an_answer(one, material)
+    return of_an_answer(one, material, open_time=True)

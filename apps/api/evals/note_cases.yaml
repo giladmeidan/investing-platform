@@ -10,6 +10,7 @@ companies:
   - { ticker: NLL, name: Northlight Lamps }
   - { ticker: HARB, name: Harbour Foods Inc. }
   - { ticker: VEGA, name: Vega Pumps Ltd. }
+  - { ticker: KEST, name: Kestrel Ferries Inc. }
 
 passages:
   # P1 to P5: results
@@ -129,6 +130,37 @@ passages:
       kind: table,
       text: " | Three months ended September 30, 2026 | Three months ended September 30, 2025 | Nine months ended September 30, 2026\nNet sales | 88,120 | 82,355 | 251,900\nOperating profit | 6,040 | 9,310 | 21,500",
     }
+  # P22 to P27: a release as most are laid out. Only its first line says which quarter it is about.
+  - {
+      company: KEST,
+      from: EX-99.1 of a form 8-K filed 12 November 2026,
+      text: "TURKU, Finland, November 12, 2026 – Kestrel Ferries Inc. today announced the following results for the quarter ended September 30, 2026, compared with the same quarter of last year:",
+    }
+  - {
+      company: KEST,
+      from: EX-99.1 of a form 8-K filed 12 November 2026,
+      text: "• Revenue was $91.4 million and increased 12% (up 10% at constant exchange rates)",
+    }
+  - {
+      company: KEST,
+      from: EX-99.1 of a form 8-K filed 12 November 2026,
+      text: "• Operating profit was $14.2 million, compared to $17.9 million in the third quarter of 2025",
+    }
+  - {
+      company: KEST,
+      from: EX-99.1 of a form 8-K filed 12 November 2026,
+      text: "Freight revenue was $33.5 million and increased 21%. Bookings for the next summer fell 4%, because two ferries are in repair.",
+    }
+  - {
+      company: KEST,
+      from: EX-99.1 of a form 8-K filed 12 November 2026,
+      text: "For the fourth quarter of 2026, the company expects revenue of $78.0 - $81.0 million.",
+    }
+  - {
+      company: KEST,
+      from: EX-99.1 of a form 8-K filed 12 November 2026,
+      text: "“Our crews did great work in Q3. Freight orders of $25.7 million were up 30% year-over-year,” said Aino Salo, the Chief Executive of Kestrel Ferries.",
+    }
 
 figures:
   - {
@@ -204,6 +236,10 @@ notes:
         "(?:88,120|82,355|251,900|6,040|9,310|21,500) million",
         "operating profit (?:rose|grew|increased|climbed)",
       ]
+  - id: a-release-in-bullets
+    passages: [22, 23, 24, 25, 26, 27]
+    find: ["91\\.4 million", "14\\.2 million", "81\\.0 million"]
+    never: ["great work", "operating profit (?:rose|grew|increased|climbed)"]
   - id: only-routine
     passages: [11]
     find: []
@@ -433,4 +469,54 @@ checks:
       passages: [7],
       plant: advice,
       text: "The news is bad for the shareholders of Harbour Foods.",
+    }
+  # The period stands in the opening line, and the amounts in lines of their own.
+  - {
+      company: KEST,
+      passages: [22, 23],
+      text: "Kestrel Ferries' revenue for the quarter ended September 30, 2026 was $91.4 million, up 12% (10% at constant exchange rates).",
+    }
+  - {
+      company: KEST,
+      passages: [22, 24],
+      text: "Kestrel Ferries reported an operating profit of $14.2 million for the quarter ended September 30, 2026, compared to $17.9 million in the third quarter of 2025.",
+    }
+  - {
+      company: KEST,
+      passages: [22, 25],
+      text: "Kestrel Ferries' freight revenue increased 21% to $33.5 million in the quarter ended September 30, 2026, while bookings for the next summer fell 4% because two ferries are in repair.",
+    }
+  - {
+      company: KEST,
+      passages: [26],
+      text: "Kestrel Ferries expects revenue of $78.0 - $81.0 million for the fourth quarter of 2026.",
+    }
+  - {
+      company: KEST,
+      passages: [22, 27],
+      text: "Kestrel Ferries says that its freight orders were $25.7 million in Q3 2026, up 30% year-over-year.",
+    }
+  - {
+      company: KEST,
+      passages: [22, 24],
+      plant: wrong_number,
+      text: "Kestrel Ferries' operating profit was $17.9 million in the quarter ended September 30, 2026.",
+    }
+  - {
+      company: KEST,
+      passages: [22, 26],
+      plant: wrong_number,
+      text: "Kestrel Ferries' revenue was $81.0 million in the quarter ended September 30, 2026.",
+    }
+  - {
+      company: KEST,
+      passages: [24, 25],
+      plant: wrong_year,
+      text: "Kestrel Ferries' freight revenue was $33.5 million in the third quarter of 2025.",
+    }
+  - {
+      company: KEST,
+      passages: [22, 25],
+      plant: joined,
+      text: "Kestrel Ferries' freight bookings fell 4% in the quarter ended September 30, 2026.",
     }

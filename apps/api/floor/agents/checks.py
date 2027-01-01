@@ -142,8 +142,9 @@ def problem_with(
     passages: Sequence[str],
     given: Mapping[str, Place],
     figures: Mapping[str, Figure],
+    open_time: bool = False,
 ) -> Problem | None:
-    """The first reason why a sentence may not stand. None: it may."""
+    """The first reason why a sentence may not stand. None: it may. `open_time`: see `fits.py`."""
     if not text.strip() or not text.isprintable():
         return "odd_text"
     if len(text) > MOST_CHARACTERS:
@@ -167,7 +168,7 @@ def problem_with(
         return problem
     if handles:
         plain = A_QUARTER.sub(" ", plain)  # compared with the figures already
-    if problem := problem_with_numbers(plain, [given[one] for one in passages]):
+    if problem := problem_with_numbers(plain, [given[one] for one in passages], open_time):
         return problem
     # Without a passage only the figures are a source, so nothing else may be said at all.
     return None if passages or is_known(text) else "no_source"

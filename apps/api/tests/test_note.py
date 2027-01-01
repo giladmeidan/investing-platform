@@ -11,6 +11,7 @@ import pytest
 from floor.agents.note import evals
 from floor.agents.note.checking import OF_A_MARKET, checked, problem_of
 from floor.agents.note.evals import Marks, bad, look_at, material_of, read_cases, result_of, total
+from floor.agents.note.material import Found, Material, place_of
 from floor.agents.note.prompts import VERSION, question_for_editor
 from floor.agents.note.shapes import Edited, Said
 from floor.agents.numbers import Place
@@ -103,6 +104,79 @@ def test_a_line_gets_its_period_from_the_heading_above_it() -> None:
     said = "Vega Pumps' net sales grew 7% to $88 million in the {} quarter of 2026."
     assert problem("VEGA", said.format("third"), "P18") is None
     assert problem("VEGA", said.format("second"), "P18") is not None
+
+
+OPENING = (
+    "TURKU, January 12, 2027 \u2013 Northlight Lamps today announced the following results for the "
+    "quarter ended December 31, 2026, compared with the same quarter of last year:"
+)
+LINE = "\u2022 Revenue was $64.7 million and increased 13% (up 11% at steady rates)"
+
+
+def in_a_release(text: str, line: str, cited: int = 2) -> str | None:
+    """What code has against a sentence on a line below the opening of a release."""
+    material = Material({"NLL": "Northlight Lamps"})
+    for at, one in enumerate([OPENING, line], start=1):
+        above = [OPENING] if at == 2 else []
+        place = place_of(one, "text", above, "Record Fourth Quarter")
+        material.passages[f"P{at}"] = Found("NLL", 1, at, "a release", "text", place)
+    names = ["P1", "P2"][-cited:]
+    return problem_of(Said(company="NLL", text=text, passages=names), material)
+
+
+@pytest.mark.parametrize("cited", [1, 2])
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        ("Revenue was $64.7 million in the quarter ended December 31, 2026, up 13%.", LINE),
+        (
+            "Revenue for the quarter ended December 31, 2026 rose 13% (11% at steady rates).",
+            LINE,
+        ),
+        (
+            "Profit was $2.4 million in the quarter ended December 31, 2026, against a loss of "
+            "$1.9 million in the quarter a year earlier.",
+            "\u2022 Profit was $2.4 million, compared to a loss of $1.9 million a year earlier",
+        ),
+        (
+            "Northlight expects revenue of $7.1 - $7.3 million for the first quarter of 2027.",
+            "For the first quarter of 2027 we expect revenue of $7.1 - $7.3 million.",
+        ),
+        (
+            "Northlight expects revenue of $7.1 million to $7.3 million for the first quarter of"
+            " 2027.",
+            "For the first quarter of 2027 we expect revenue of $7.1 - $7.3 million.",
+        ),
+    ],
+)
+def test_a_release_names_its_period_once(text: str, line: str, cited: int) -> None:
+    assert in_a_release(text, line, cited) is None
+
+
+@pytest.mark.parametrize(
+    ("text", "line"),
+    [
+        # A period that no passage has, and none at all where the line has one.
+        ("Revenue was $64.7 million in the quarter ended September 30, 2026.", LINE),
+        ("Revenue was $64.7 million in 2025.", LINE),
+        ("Revenue was $5.1 million.", "Revenue was $5.1 million in the third quarter of 2026."),
+        # The line names another one than the sentence.
+        (
+            "Revenue was $4.4 million in the quarter ended December 31, 2026.",
+            "Revenue was $5.1 million, compared to $4.4 million in the fourth quarter of 2025.",
+        ),
+        (
+            "Revenue was $5.1 million in the quarter ended December 31, 2026.",
+            "Revenue was $5.1 million in the nine months ended September 30, 2026.",
+        ),
+        # The other checks are as strict as ever.
+        ("Revenue was $64.7 billion in the quarter ended December 31, 2026.", LINE),
+        ("Revenue fell 13% in the quarter ended December 31, 2026.", LINE),
+        ("Net profit was $64.7 million in the quarter ended December 31, 2026.", LINE),
+    ],
+)
+def test_a_period_that_the_line_does_not_leave_open(text: str, line: str) -> None:
+    assert in_a_release(text, line) is not None
 
 
 def test_a_repurchase_in_the_source_is_no_move() -> None:
