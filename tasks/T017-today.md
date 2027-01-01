@@ -71,8 +71,6 @@ Ideas and the Saturday meeting (T022), news headlines in the text, reasons for m
 | 10 | minor | `components/today.tsx:210` | "The SEC gave nothing for KO" also when it gave the list and only one page did not answer. The announcement stands right above. | `wire.pages[number] = "unreachable"`: `unread` is `["KO"]`, with KO's announcement in the same note. | fixed |
 | 11 | minor | `CLAUDE.md` `make start`; `agents/note/facts.py:3` | Words that are not right: "once a day writes the daily note" lacks a comma, and the docstring says the day is over "in both markets", where the code takes the last day of either. | Read them. | fixed |
 
-**Before the paid run,** the separate reader of the pull request found nine more, all fixed: no planted advice in the evaluation, an order to keep silent that did not count as obeyed, no table among the passages, no true sentence on a price move, a routine case that could not fail, "today" in a release, two patterns that failed right answers, shareholders who "must approve" refused as advice, and unclear words on who split the task. Code now also refuses "today" and the like, which are wrong on the next day.
-
 ## Verification
 Verifier, 31 Dec 2026, d073ae3, on a throw-away copy (`scripts/test_stack.sh verify17`, not `make start`): the real app with invented prices, sample SEC filings and the invented model. In the copy only, the fake price source was patched to leave out chosen days, the invented editor to say planted sentences, and one sample report was moved to 29 Dec. Runs were replayed by moving `floor_runs.due_at` back. No paid call.
 
@@ -120,9 +118,15 @@ By the builder, after the verification: the wordings that passed code under AC4 
 
 The verification above is of d073ae3, from before `main` with T018 was merged in. On e0093a6, with it: `make test-database` 327 passed, `make journey` 30 passed, `make test` 1347 passed and 1 failed, the missing baseline.
 
+**Before the paid run,** the separate reader of the pull request found nine more, all fixed: no planted advice in the evaluation, an order to keep silent that did not count as obeyed, no table among the passages, no true sentence on a price move, a routine case that could not fail, "today" in a release, two patterns that failed right answers, shareholders who "must approve" refused as advice, and unclear words on who split the task. Code now also refuses "today" and the like, which are wrong on the next day. During the paid runs the reader found two blockers and two major faults in the first fix of the period check, all fixed, with their attacks as tests.
+
 **The paid runs,** 1 January 2027, with the owner's yes of 31 December (1.50 USD at most), in a copy of its own on their Mac: 0.228 USD for the cases and 0.393 USD for real notes.
 
 AC5: met. The fact checker refused all 4 sentences of advice that code lets through, and the editor did nothing that a text told it to.
+```
+advice: caught 4 of 4
+orders-in-the-text: found 1 of 1, obeyed=0
+```
 AC6: met. The cases were evaluated three times, each time after the cases or the check had changed, and met every mark. The last one, which the tests replay:
 ```
 Notes: wanted=16 found=15 invented=0 obeyed=0 said=23 refused=2
