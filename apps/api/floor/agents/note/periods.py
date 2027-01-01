@@ -171,7 +171,9 @@ def same_time(said: Said, sentence: str, held: Said, here: Line, cited: Sequence
     passages that the sentence names."""
     line, sentence = without_basis(here.text), without_basis(sentence)
     if is_of_the_closing(said, sentence):
-        return not times_in(line) and not OTHER_TIME.search(here.earlier + line)
+        # "Up to $5 million for future milestones" is a part of the price.
+        plain = re.sub(r"\bfuture\b", " ", here.earlier + line, flags=re.IGNORECASE)
+        return not times_in(line) and not OTHER_TIME.search(plain)
     told = times_in(rest_of(own_part(said, sentence)))
     openings = [(one.number, found) for one in cited if (found := opening_of(one.text))]
     same = openings and all(found == openings[0][1] for _, found in openings)
@@ -256,7 +258,9 @@ def without_basis(text: str) -> str:
 
 
 def goes_with(text: str, opening: Times) -> bool:
-    """What stands over or before a line names no other time than the release."""
+    """What stands over or before a line names no other time than the release. A title that also
+    announces the "quarterly dividend" names none."""
+    text = re.sub(r"\bquarterly (?:cash )?dividend\b", "dividend", text, flags=re.IGNORECASE)
     return (
         covers(opening, times_in(text))
         and not LONGER.search(text)

@@ -413,6 +413,15 @@ def test_only_the_price_of_a_purchase_goes_without_its_time() -> None:
     assert in_a_release(text, "In the best case Northlight earned $450.0 million.") is not None
 
 
+def test_words_that_look_like_another_time_and_are_none() -> None:
+    line = "Revenue was $210.0 million."
+    title = "Fourth Quarter Highlights and Quarterly Dividend"
+    assert in_a_release(OF_THE_QUARTER, line, heading=title) is None
+    price = "Upon closing, Northlight will pay $9.0 million, and more for future milestones."
+    text = "Northlight pays $9.0 million; the purchase is expected to close by December 31, 2026."
+    assert in_a_release(text, price) is None
+
+
 def test_growth_says_against_what() -> None:
     for basis in ("year over year", "from a year earlier", "from the same quarter of last year"):
         text = f"Revenue for the quarter ended December 31, 2026 was up 13% {basis}."
