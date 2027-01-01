@@ -24,6 +24,7 @@ from floor.agents.numbers import (
     spans_in,
     years_alone,
 )
+from floor.agents.tables import Table, name_words, telling
 
 # "Third quarter of fiscal year 2026, ended August 4, 2026", also "fiscal 2026 third quarter".
 PERIOD = re.compile(
@@ -39,7 +40,24 @@ ALSO_GUIDES = re.compile(
     rf"{PERIOD.pattern}",
     re.IGNORECASE,
 )
+A_RANGE = re.compile(
+    r"\d(?: \w+illion)? to [$€£₪]|\bbetween\b|\bplus or minus\b|±|\+/-", re.IGNORECASE
+)
+HAS_BEEN = re.compile(
+    r"\b(?:was|were|rose|fell|grew|increased|decreased|declined|reached|totall?ed|had|earned"
+    r"|amounted|came)\b",
+    re.IGNORECASE,
+)
 OF_A_RELEASE = re.compile(r"\bissued (?:a|its) (?:press|news|earnings) release\b", re.IGNORECASE)
+QUARTERLY_DIVIDEND = re.compile(r"\bquarterly (?:cash )?dividend\b", re.IGNORECASE)
+FULL_DATE = re.compile(
+    rf"\b(?:{MONTH} \d{{1,2}}|\d{{1,2}} {MONTH}),? (?:19|20)\d\d\b", re.IGNORECASE
+)
+ANY_TIME = re.compile(
+    r"\b(?:\w*years?|yearly|annual\w*|quarter\w*|Q[1-4]|[1-4]Q|H[12]|[12]H|FY\w*|(?:19|20)\d\d"
+    r"|months?|weeks?|half|seasons?|to[- ]date|YTD)\b",
+    re.IGNORECASE,
+)
 OPENS = re.compile(r"\b(?:announc|report)\w*\b.{0,80}\bresults\b", re.IGNORECASE)
 # Beside a quarter, a release can also be about a longer time. Then its lines can be of either.
 LONGER = re.compile(
@@ -61,6 +79,20 @@ AGAINST = re.compile(
 )
 RESPECTIVELY = re.compile(r"\brespectively\b", re.IGNORECASE)
 PER_SHARE = re.compile(r"\bper (?:\w+ ){0,2}share\b|\bEPS\b", re.IGNORECASE)
+KIND = re.compile(
+    r"\b(?:non-gaap|adjusted|core|basic|diluted|non-?controlling|minorit\w+|pre-?tax|gross"
+    r"|continuing|discontinued)\b",
+    re.IGNORECASE,
+)
+STRICT = {"non gaap", "adjusted", "noncontrolling", "non controlling", "minority", "minorities"}
+IN_QUARTERS = re.compile(
+    r"\bquarter|\bthree[ -]months?\b|\bQ[1-4]\b|\b[1-4]Q\b|\b3 months\b", re.IGNORECASE
+)
+A_WHOLE_YEAR = re.compile(
+    r"\b(?:full|fiscal|whole)[- ]year\b|\bFY\w*|\byears? ended\b|\btwelve[ -]months?\b"
+    r"|\bannual\b",
+    re.IGNORECASE,
+)
 NEXT_PART = re.compile(r", (?:and|while|with|but)\b|;")
 YEAR_ON_YEAR = re.compile(r"\byear[- ](?:over|on)[- ]year\b|\byoy\b", re.IGNORECASE)
 A_YEAR_BEFORE = re.compile(rf"(?:{YEAR_BEFORE.pattern})(?:[- ](?:period|quarter))?", re.IGNORECASE)
@@ -86,7 +118,7 @@ OTHER_TIME = re.compile(
     re.IGNORECASE,
 )
 NOT_YET = re.compile(
-    r"\b(?:expect\w*|will|would|could|should|may|might|forecast\w*|guid\w+|outlook|project\w*"
+    r"\b(?:expect\w*|sees?|seen|will|would|could|should|may|might|forecast\w*|guid\w+|outlook|project\w*"
     r"|target\w*|plan\w*|anticipat\w*|estimat\w*|aim\w*|goals?|on track|within reach"
     r"|potential\w*|pro forma|if)\b",
     re.IGNORECASE,
@@ -121,6 +153,9 @@ def opening_of(text: str) -> Times | None:
     """What a release is about, when that is one quarter and nothing else."""
     text = ALSO_GUIDES.sub(" ", text)
     found = periods_in(text)
+    rest = PERIOD.sub(" ", rest_of(QUARTERLY_DIVIDEND.sub("dividend", FULL_DATE.sub(" ", text))))
+    if ANY_TIME.search(rest):
+        return None  # "... and for 2026", "along with its yearly results"
     if not OPENS.search(text) or LONGER.search(text) or len(found) != 1:
         return None
     return found[0] if len(SPAN.findall(text)) <= len(found[0].spans) + 1 else None
@@ -236,6 +271,11 @@ def same_time(
         return False  # "up 14% (3% for its margin, which fell)"
     own = times_in(main)
     if not own:
+        if A_RANGE.search(line) or (
+            # The release has an outlook too, and its lines often have no verb at all.
+            any(ALSO_GUIDES.search(one.text) for one in cited) and not HAS_BEEN.search(main)
+        ):
+            return False
         return opening is not None and is_plain(main) and covers(opening, told)
     if OTHER_TIME.search(PERIOD.sub(" ", main)) or len(own.spans) != 1:
         return False
@@ -263,12 +303,15 @@ def is_in_turn(said: Said, sentence: str, held: Said, line: str) -> bool:
         amounts = [one for one in numbers_in(half) if one.is_amount]
         per_share = held.number.scale is None
         near = said.near + sentence[said.number.end : said.number.end + 12]
+        names = names_in_turn(half)
         return (
             len(years) == 1
             and said.years == {years[0]}
             and is_compared(sentence, said.number.start) == (begin > 0)
             and [one.scale is None for one in amounts] == [False, True]
             and (PER_SHARE.search(near) is not None) == per_share
+            and len(names) == 2
+            and same_name(near, names[per_share])
             and not (spans_in(line) or moments_in(line) or LONGER.search(half))
             and not (spans_in(sentence) or moments_in(sentence))
             and not (OTHER_TIME.search(half) or NOT_YET.search(line))
@@ -282,8 +325,17 @@ def release_of(beside: Sequence[Cited]) -> Times | None:
     return found[0] if len(found) == 1 else None
 
 
-def with_its_only_year(said: Said, sentence: str) -> Said | None:
-    """ "It updated its 2026 outlook and expects 2026 sales of $5": one year, told twice."""
+def with_its_only_year(said: Said, sentence: str, heading: str, text: str) -> Said | None:
+    """ "It updated its 2026 outlook and expects 2026 sales of $5": one year, told twice. Only for
+    an outlook whose heading alone has the year, and for the same thing measured."""
+    is_outlook = NOT_YET.search(heading) and NOT_YET.search(sentence[: said.number.start])
+    told = re.compile(r"\b(?:had|has|was|were|made|reached|reported|rose|fell|grew)\b", re.I)
+    if not is_outlook or told.search(sentence) or years_alone(text) or HAS_BEEN.search(text):
+        return None
+    if not telling(name_words(said.near)) & telling(name_words(text)):
+        return None
+    if years_alone(heading) != list(set(years_alone(sentence))):
+        return None
     years = set(years_alone(sentence))
     if said.years != {"?"} or len(years) != 1 or AGAINST.search(sentence):
         return None
@@ -291,6 +343,58 @@ def with_its_only_year(said: Said, sentence: str) -> Said | None:
     if spans_in(sentence) or moments_in(sentence) or OTHER_TIME.search(rest):
         return None
     return replace(said, years=frozenset(years))
+
+
+def names_in_turn(half: str) -> list[str]:
+    """ "Net income" and "diluted earnings per share", before their two amounts."""
+    first = next((one.start for one in numbers_in(half) if one.is_amount), 0)
+    words = re.sub(r" attributable to .*?(?= and | in (?:19|20)\d\d| of | were )", "", half[:first])
+    words = re.sub(r"\b(?:in (?:19|20)\d\d|were|was|of|to|with)\b|[$€£₪]", " ", words)
+    return re.split(r"\band\b", words)
+
+
+def same_name(near: str, name: str) -> bool:
+    """All its words, and no word more that makes it another measure."""
+    there, mine = name_words(name), name_words(near)
+    return bool(there) and there <= mine and kinds_in(near) == kinds_in(name)
+
+
+def kinds_in(text: str) -> set[str]:
+    return {one.lower().replace("-", " ") for one in KIND.findall(text)}
+
+
+def only_its_columns(table: str, said: Sequence[Said], sentence: str) -> str:
+    """A table without the cells that the sentence cannot mean: a quarter's amount for one that it
+    tells of a year, or the other way round, and another kind of profit than it names."""
+    grid = Table(table)
+    heads = {
+        column: " ".join(grid.heads(len(grid.grid), column))
+        for column in range(1, max(len(cells) for cells in grid.grid))
+    }
+    quarters = {at for at, head in heads.items() if IN_QUARTERS.search(head)}
+    years = {
+        at
+        for at, head in heads.items()
+        if at not in quarters and (A_WHOLE_YEAR.search(head) or years_alone(head))
+    }
+    kinds = kinds_in(sentence)
+
+    def is_meant(one: Said, row: int, column: int) -> bool:
+        in_quarter = bool(one.span) or THE_QUARTER.search(sentence) is not None
+        if (column in quarters and not in_quarter) or (quarters and column in years and in_quarter):
+            return False
+        return not (kinds_in(grid.grid[row][0]) & STRICT) - kinds
+
+    lines = []
+    for row, cells in enumerate(grid.grid):
+        kept = [cells[0]]
+        for column, cell in enumerate(cells[1:], start=1):
+            digits = {one.digits for one in numbers_in(cell) if not one.is_year}
+            mine = [one for one in said if one.number.digits in digits]
+            fits = not mine or any(is_meant(one, row, column) for one in mine)
+            kept.append(cell if fits else "\u2013")
+        lines.append(" | ".join(kept))
+    return "\n".join(lines)
 
 
 def named(opening: Times, cited: Sequence[Cited]) -> Times:
@@ -334,7 +438,7 @@ def without_basis(text: str) -> str:
 def goes_with(text: str, opening: Times) -> bool:
     """What stands over or before a line names no other time than the release. A title that also
     announces the "quarterly dividend" names none."""
-    text = re.sub(r"\bquarterly (?:cash )?dividend\b", "dividend", text, flags=re.IGNORECASE)
+    text = QUARTERLY_DIVIDEND.sub("dividend", text)
     return (
         covers(opening, times_in(text))
         and not LONGER.search(text)

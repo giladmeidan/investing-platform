@@ -23,13 +23,14 @@ from floor.agents.note.periods import (
     Line,
     half_a_range,
     one_end_of,
+    only_its_columns,
     opening_of,
     plainly,
     same_time,
     with_its_only_year,
 )
 from floor.agents.note.shapes import Said
-from floor.agents.numbers import Place
+from floor.agents.numbers import Place, said_in
 from floor.agents.numbers import Said as InSentence
 from floor.agents.shapes import Finding
 
@@ -196,33 +197,34 @@ def problem_of(one: Said, material: Material) -> Problem | str | None:
                 held,
                 line_of(item, line),
                 on_its_page(item, found),
-                on_other_pages(item, found),
+                on_other_pages(item, found, names_of(one.company, material.names[one.company])),
             )
             or is_of_the_only_year(said, sentence, held, line, item)
             for item in holding
         )
 
+    text = plainly(one_end_of(one.text, [item.place.text for item in found]))
     plain = replace(
         material,
         passages={
-            name: replace(item, place=for_the_check(item, material))
+            name: replace(item, place=for_the_check(item, material, text))
             for name, item in material.passages.items()
             if name in one.passages
         },
     )
     return of_an_answer(
-        one.model_copy(
-            update={"text": plainly(one_end_of(one.text, [item.place.text for item in found]))}
-        ),
+        one.model_copy(update={"text": text}),
         plain,
         same_time=of_one_time,
     )
 
 
-def for_the_check(item: Found, material: Material) -> Place:
+def for_the_check(item: Found, material: Material, sentence: str) -> Place:
     text = plainly(item.place.text)
     if item.place.is_table:
-        text = without_own_name(text, item.company, material.names[item.company])
+        if "attributable" not in sentence:  # else it matters whose part it is
+            text = without_own_name(text, item.company, material.names[item.company])
+        text = only_its_columns(text, said_in(sentence), sentence)
     return replace(item.place, text=text)
 
 
@@ -239,9 +241,10 @@ def without_own_name(table: str, ticker: str, name: str) -> str:
 def is_of_the_only_year(
     said: InSentence, sentence: str, held: InSentence, line: str, item: Found
 ) -> bool:
-    if (one := with_its_only_year(said, sentence)) is None:
+    text = plainly(item.place.text)
+    if (one := with_its_only_year(said, sentence, item.place.before, text)) is None:
         return False
-    place = with_its_time(replace(item.place, text=plainly(item.place.text)))
+    place = with_its_time(replace(item.place, text=text))
     start = place.text.index(line)
     problem = text_problem(one, held, years_around(place.text, start))
     return (problem or moment_problem(one, held, place.text, start)) is None
@@ -261,7 +264,10 @@ def on_its_page(item: Found, found: Sequence[Found]) -> list[Cited]:
     ]
 
 
-def on_other_pages(item: Found, found: Sequence[Found]) -> list[Cited]:
+def on_other_pages(item: Found, found: Sequence[Found], name: re.Pattern[str]) -> list[Cited]:
+    """For a line under a title with the company's name. An exhibit can be about another one."""
+    if not any(name.search(text) for _, text in item.over):
+        return []
     return [
         Cited(one.number, plainly(one.place.text), one.over)
         for one in found

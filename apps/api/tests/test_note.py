@@ -583,6 +583,25 @@ IN_TURN = (
         ("Diluted earnings per share were $214 million in 2026.", IN_TURN, False),
         ("Net income was $214 million in the fourth quarter of 2026.", IN_TURN, False),
         ("Net income was $214 million.", IN_TURN, False),
+        ("Cash flow was $214 million in 2026.", IN_TURN, False),
+        ("Non-GAAP net income was $214 million in 2026.", IN_TURN, False),
+        ("Basic earnings per share were $1.07 in 2026.", IN_TURN, False),
+        ("The dividend was $1.07 per share in 2026.", IN_TURN, False),
+        (
+            "Net income was $214 million in 2026.",
+            IN_TURN.replace("Net income and", "Dividends paid and"),
+            False,
+        ),
+        (
+            "Net income was $214 million in 2026.",
+            IN_TURN.replace("Net income and diluted earnings", "Operating cash flow and income"),
+            False,
+        ),
+        (
+            "Diluted earnings per share were $1.07 in 2026, up from $0.84 per share in 2025.",
+            IN_TURN,  # that was a loss
+            False,
+        ),
         (
             "Net income was $214 million in 2026.",
             IN_TURN.replace("in 2026", "in the last quarter of 2026"),
@@ -642,6 +661,9 @@ AHEAD = "The company is giving guidance for fiscal 2027 (ending June 30, 2027)."
         # An opening line that also tells of an outlook
         (OF_THE_QUARTER, "Revenue was $210.0 million.", GUIDES, True),
         (OF_THE_QUARTER, "We expect revenue of $210.0 million.", GUIDES, False),
+        (OF_THE_QUARTER, "Revenue: $210.0 million to $215.0 million.", GUIDES, False),
+        (OF_THE_QUARTER, "Revenue of $210.0 million, plus or minus 2%.", GUIDES, False),
+        (OF_THE_QUARTER, "Revenue of $210.0 million.", GUIDES, False),
         (
             "Revenue was $210.0 million in the first quarter of 2027.",
             "Revenue was $210.0 million.",
@@ -674,6 +696,8 @@ def test_other_words_for_the_same_time(text: str, line: str, opening: str, stand
         ("It updated its 2026 outlook and now expects 2026 sales of $5.1 - $5.3 billion.", False),
         ("In its 2027 outlook it now expects 2027 sales to rise from $5.1 - $5.3 billion.", False),
         ("Its 2027 outlook gives 2027 sales of $5.1 - $5.3 billion in the first quarter.", False),
+        ("It raised 2027 prices and had 2027 sales of $5.1 - $5.3 billion.", False),
+        ("It updated its 2027 outlook and expects 2027 profit of $5.1 - $5.3 billion.", False),
     ],
 )
 def test_one_year_that_is_named_twice(text: str, stands: bool) -> None:
@@ -691,6 +715,7 @@ TABLE = (
     "Total revenue | $782.0 - $790.0 million | $3,218.4 - $3,264.9 million\n"
     "Net income attributable to Northlight Lamps | $52.6 - $55.9 million | "
     "$438.5 - $463.7 million\n"
+    "Net income attributable to noncontrolling interest | $2.6 million | $8.5 million\n"
     "Diluted EPS | $1.35 | $5.49"
 )
 
@@ -709,6 +734,11 @@ TABLE = (
         ("expects total revenue of $3,218.4 - $3,264.9 billion for 2027.", False),
         ("expects total revenue of $3,218.4 million for 2027.", False),
         ("expects total revenue of $3,218.4 - $3,264.9 million for 2026.", False),
+        ("expects total revenue of $782.0 - $790.0 million for 2027.", False),
+        ("expects total revenue of $3,218.4 - $3,264.9 million for the third quarter.", False),
+        ("expects total revenue of $782.0 - $790.0 million for the third quarter of 2027.", True),
+        ("expects net income of $8.5 million for 2027.", False),
+        ("expects net income attributable to Northlight Lamps of $8.5 million for 2027.", False),
         ("expects 2027 diluted EPS of $5.49.", True),
         ("expects 2027 diluted EPS of $5.49 million.", False),
         ("expects total revenue of $5.49 per share for 2027.", False),
@@ -753,8 +783,10 @@ FORM = (
 def test_the_form_gives_the_days_of_the_quarter_in_its_release(
     line: str, form: str, announcement: int, stands: bool
 ) -> None:
+    title = "Northlight Lamps Reports Fourth Quarter Results"
     material = Material({"NLL": "Northlight Lamps"})
-    material.passages["P1"] = Found("NLL", 1, 4, "EX-99.1", "text", Place(line))
+    over = ((3, title),)
+    material.passages["P1"] = Found("NLL", 1, 4, "EX-99.1", "text", Place(line), over)
     material.passages["P2"] = Found("NLL", announcement, 9, "8-K", "text", Place(form))
     text = "Revenue was $64.7 million in the fourth quarter ended December 31, 2026."
     one = Said(company="NLL", text=text, passages=["P1", "P2"])
@@ -770,6 +802,12 @@ def test_the_form_gives_the_days_of_the_quarter_in_its_release(
         "quarter and 12 months ended December 31, 2026",
         "fiscal year, and the quarter ended December 31, 2026",
         "quarter/year ended December 31, 2026",
+        "quarter ended December 31, 2026 and for 2026",
+        "quarter ended December 31, 2026, and FY2026",
+        "quarter ended December 31, 2026 as well as the fiscal year",
+        "quarter ended December 31, 2026, along with its yearly results",
+        "quarter ended December 31, 2026, completing its 2026 fiscal year",
+        "quarter ended December 31, 2026 and the prior quarter",
     ],
 )
 def test_an_opening_line_on_two_times_lends_neither(period: str) -> None:
@@ -846,3 +884,12 @@ def test_the_last_evaluation_still_holds() -> None:
     checks = check_marks([look_at(one, CASES, ask, run) for one in CASES.checks])
     assert marks.model_dump() == kept["marks"] and checks.model_dump() == kept["checks"]
     assert [*bad(marks), *marks_missed(checks)] == []
+
+
+def test_the_year_of_another_sentence_is_not_that_of_the_outlook() -> None:
+    heading = "2026 Results"
+    place = Place("Sales were $5.1 billion. We plan to close a plant in 2028.", False, heading)
+    material = Material({"NLL": "Northlight Lamps"})
+    material.passages["P1"] = Found("NLL", 1, 2, "a", "text", place, ((1, heading),))
+    text = "It updated its 2028 outlook and expects 2028 sales of $5.1 billion."
+    assert problem_of(Said(company="NLL", text=text, passages=["P1"]), material) is not None
